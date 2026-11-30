@@ -83,6 +83,7 @@
   --tap-min: 48px;
   --button-h: 52px;
   --row-min-h: 64px;
+  --row-gap: 6px;                  /* 行の間（4px刻みの例外） */
   --check-hit: 56px;
 
   /* focus / motion */

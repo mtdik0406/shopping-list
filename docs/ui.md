@@ -245,7 +245,7 @@
 
 - **色**：`--color-*`。色の意味は第1章の4。
 - **文字**：本文は端末標準（Webフォントを読み込まない）。見出し・リスト名・数字・短いひと言は丸ゴシック（Zen Maru Gothic、太字のみ）。太字だけを自前配信し、Service Workerで保存する。
-- **余白**：`--space-*`。画面左右 `--space-4`、セクション間 `--space-5`。行の間は6px（トークンは未定義）。
+- **余白**：`--space-*`。画面左右 `--space-4`、セクション間 `--space-5`。行の間 `--row-gap`。
 - **角丸**：`--radius-sm` 小ボタン／`--radius-md` ボタン・入力・帯・アイコン台／`--radius-lg` 行・カード／`--radius-fab` 右下の＋／`--radius-xl` シート・ダイアログ／`--radius-full` チップ・ピル・チェック。
 - **動き**：チェックした瞬間の弾み（`--dur-check-pop`）、進捗バーの伸び（`--dur-progress`）、追加した行の光り（`--dur-row-flash`）だけ。`prefers-reduced-motion` では止める。
 - **アイコン**：Lucideに統一（パッケージは `package.json`）。線2px、24px（行内は20px）。アイコンだけのボタンには `aria-label` を付ける。回転矢印は同期の意味と誤解されるため使わない。
