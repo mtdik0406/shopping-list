@@ -2,7 +2,7 @@
 
 - 状態：承認
 - 日付：2026-11-24
-- 関連：`DEVELOPMENT_GUIDELINES.md`「承認ゲート」
+- 関連：`development.md`「承認ゲート」
 
 ## 背景
 

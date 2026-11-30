@@ -29,7 +29,7 @@
 
 あわせて次を決めた。
 
-- プロトタイプ（`ui-prototype/Main.dc.html`）と`UI_DESIGN.md`が食い違う場合は、`UI_DESIGN.md`と`tokens.css`を優先する。プロトタイプに残る定番画面の複数選択は作らない。
+- プロトタイプ（`ui-prototype/Main.dc.html`）と`ui.md`が食い違う場合は、`ui.md`と`tokens.css`を優先する。プロトタイプに残る定番画面の複数選択は作らない。
 
 ## 根拠
 
@@ -38,7 +38,7 @@
 
 ## 影響
 
-- `ARCHITECTURE.md`のデータモデル（members.nickname、requests）と、`UI_DESIGN.md`の画面の仕様は本ADRに従う。
+- `architecture.md`のデータモデル（members.nickname、requests）と、`ui.md`の画面の仕様は本ADRに従う。
 - A3の期間はPoC-02、A5の最終形はP01-10の結果で決め、必要なら本ADRを置き換える。
 
 ## 見直し条件

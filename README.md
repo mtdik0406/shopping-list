@@ -6,18 +6,18 @@
 
 | 文書                             | 内容                                                                                 |
 | -------------------------------- | ------------------------------------------------------------------------------------ |
-| `docs/PRODUCT_BRIEF.md`          | 企画                                                                                 |
-| `docs/REQUIREMENTS.md`           | 要件（FR-001〜037、NFR-001〜007、RISK-01〜10）                                       |
-| `docs/ACCEPTANCE_CRITERIA.md`    | 受け入れ条件（AC-01〜25、AC-N01〜N07）                                               |
-| `docs/ARCHITECTURE.md`           | アーキテクチャ                                                                       |
-| `docs/TECHNICAL_VALIDATION.md`   | 技術検証計画（PoC-01〜05、すべて未実施）                                             |
-| `docs/DEVELOPMENT_GUIDELINES.md` | 開発ガイドライン                                                                     |
-| `docs/UI_DESIGN.md`              | UI/UX設計                                                                            |
+| `docs/product.md`                | 企画                                                                                 |
+| `docs/requirements.md`           | 要件（FR-001〜037、NFR-001〜007、RISK-01〜10）                                       |
+| `docs/acceptance.md`             | 受け入れ条件（AC-01〜25、AC-N01〜N07）                                               |
+| `docs/architecture.md`           | アーキテクチャ                                                                       |
+| `docs/validation.md`             | 技術検証計画（PoC-01〜05、すべて未実施）                                             |
+| `docs/development.md`            | 開発ガイドライン                                                                     |
+| `docs/ui.md`                     | UI/UX設計                                                                            |
 | `docs/adr/`                      | 設計判断の記録                                                                       |
 | `docs/ui-prototype/Main.dc.html` | 操作できるプロトタイプのソース（挙動・文言の参照用。単体のブラウザでは表示できない） |
 | `src/shared/styles/tokens.css`   | デザイントークン                                                                     |
 
-要件（REQUIREMENTS・ACCEPTANCE_CRITERIA）は設計（ARCHITECTURE・UI_DESIGNなど）より優先する。
+要件（requirements・acceptance）は設計（architecture・uiなど）より優先する。
 
 ## 開発
 

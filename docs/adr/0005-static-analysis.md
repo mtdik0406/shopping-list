@@ -2,7 +2,7 @@
 
 - 状態：承認
 - 日付：2026-11-24
-- 関連：`DEVELOPMENT_GUIDELINES.md`「CI 必須の確認」
+- 関連：`development.md`「CI 必須の確認」
 
 ## 背景
 

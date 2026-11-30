@@ -1,7 +1,7 @@
-# ACCEPTANCE_CRITERIA — 家族共有型・買い物リストPWA
+# 受け入れ条件 — 家族共有型・買い物リストPWA
 
 - 版：v2.2
-- 正本：`PRODUCT_BRIEF.md`、`REQUIREMENTS.md`
+- 正本：`product.md`、`requirements.md`
 
 ## 1. 判定方針と前提
 

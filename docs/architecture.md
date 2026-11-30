@@ -1,8 +1,8 @@
-# 家族共有型・買い物リストPWA — ARCHITECTURE
+# アーキテクチャ — 家族共有型・買い物リストPWA
 
 - 版: v0.9.3
 - 状態: **PoC未実施。実装可能性を保証しない**
-- 正本: `PRODUCT_BRIEF.md`、`REQUIREMENTS.md`、`ACCEPTANCE_CRITERIA.md`。UIは`UI_DESIGN.md`・`tokens.css`
+- 正本: `product.md`、`requirements.md`、`acceptance.md`。UIは`ui.md`・`tokens.css`
 - 要件優先順位: 承認済み業務要件 > 本設計案。相違が生じた場合、要件を勝手に変更せず承認ゲートへ戻す。
 
 ## 1. 目的と設計原則
@@ -26,7 +26,7 @@ MVP（Googleログイン、2人グループ、招待承認、購入先、定番�
 | デプロイ | Firebase Hosting | Sparkの範囲から開始 |
 | テスト | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用 |
 | CI | GitHub Actions | lint、format、typecheck、test、rules、build、secret scan |
-| UI定義 | `UI_DESIGN.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは lucide-vue-next |
+| UI定義 | `ui.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは lucide-vue-next |
 | APIサーバー | 原則なし | 特権処理が要件を満たさなければ再設計・再承認 |
 
 外部依存の正確なバージョンは、実装開始時にサポート状況と互換性を再確認して固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
@@ -128,7 +128,7 @@ PWA Service Workerは静的アセット主体とし、認証済みFirestoreレ�
 
 ## 10. 品質・リリースゲート
 
-単体（Domainの例・境界値）、統合（Firestore Emulator・Rules許可/拒否）、E2E（主要フロー）、iPhone/Android実機（Redirect・PWA・オフライン・キャッシュ）を分ける。PoCのチェックリストは`TECHNICAL_VALIDATION.md`。
+単体（Domainの例・境界値）、統合（Firestore Emulator・Rules許可/拒否）、E2E（主要フロー）、iPhone/Android実機（Redirect・PWA・オフライン・キャッシュ）を分ける。PoCのチェックリストは`validation.md`。
 
 **実装着手条件**：安全性に影響する操作のPoC合格、または正式な代替方式の再承認。通常のUIや純粋なDomain試作と、本番安全性を要する機能の完成扱いを混同しない。
 
@@ -141,10 +141,10 @@ PWA Service Workerは静的アセット主体とし、認証済みFirestoreレ�
 | FR-016〜028、FR-037 | §4,5,6 | PoC-01,04（RISK-09） |
 | FR-029〜035 | §6,7 | PoC-01,03 |
 | NFR-001〜007 | §7,9,10 | PoC-03,04,05 |
-| AC-01〜25 / AC-N01〜N07 | TECHNICAL_VALIDATION.md | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
+| AC-01〜25 / AC-N01〜N07 | validation.md | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
 
-- RISKの定義はREQUIREMENTSの第7章（RISK-01〜10）、RISKとPoCの対応は`TECHNICAL_VALIDATION.md`のRISK台帳が正。
-- 主要リスク・代替案・再承認条件は`TECHNICAL_VALIDATION.md`とADRに記録。
+- RISKの定義はrequirementsの第7章（RISK-01〜10）、RISKとPoCの対応は`validation.md`のRISK台帳が正。
+- 主要リスク・代替案・再承認条件は`validation.md`とADRに記録。
 - 要件の範囲内で具体化した設計上の決定（A1〜A10）は`adr/0002-spec-details-within-requirements.md`。
 
 ## 12. 公式資料（確認日: 2026-11-23）
