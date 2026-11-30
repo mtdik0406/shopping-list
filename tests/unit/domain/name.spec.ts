@@ -35,6 +35,13 @@ describe('T-INV-01 名前の長さ', () => {
   })
 })
 
+describe('T-INV-01 空白として扱わない文字', () => {
+  it('ゼロ幅空白は取り除かず、1文字と数える', () => {
+    expect(parseProductName('\u200B')).toEqual({ ok: true, value: '\u200B' })
+    expect(countCharacters('\u200B')).toBe(1)
+  })
+})
+
 describe('T-INV-01 文字数は書記素で数える', () => {
   it.each([
     { label: '家族の絵文字（ZWJ）', text: '👨‍👩‍👧', count: 1 },
