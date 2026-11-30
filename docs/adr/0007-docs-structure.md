@@ -17,13 +17,13 @@
 
 - 選択肢2を採る。1つの事実は1つの文書にだけ書き、他の文書は ID（FR・AC・RISK・PoC・S-xx など）で参照する。
 - 分担：
-  - 値・範囲：要件（`REQUIREMENTS.md`）
-  - 確かめ方：受け入れ条件（`ACCEPTANCE_CRITERIA.md`）
-  - 画面・文言：UI 設計（`UI_DESIGN.md`）
-  - 実現方法：アーキテクチャ（`ARCHITECTURE.md`）
-  - RISK と PoC の対応・検証結果：技術検証（`TECHNICAL_VALIDATION.md`）
-  - 開発の進め方・承認ゲート：開発ガイドライン（`DEVELOPMENT_GUIDELINES.md`）
-  - 要件の範囲内での設計判断：ADR
+  - 値・範囲：要件（`requirements.md`）
+  - 確かめ方：受け入れ条件（`acceptance.md`）
+  - 画面・文言：UI 設計（`ui.md`）
+  - 実現方法：アーキテクチャ（`architecture.md`）
+  - RISK と PoC の対応・検証結果：技術検証（`validation.md`）
+  - 開発の進め方・承認ゲート：開発ガイドライン（`development.md`）
+  - 決定の理由：ADR（決めた値や振る舞いは、上の分担に従って各文書に書く）
   - 作業の単位と検討中の事項：GitHub Issue（検討中はラベル「検討中」）
 - 版番号は各文書の冒頭にだけ書く。
 - コードや設定ファイルに正本がある事実（ライブラリ名・版・設定値・色などのトークン値・コマンド）は、文書に書き写さず、そのファイルを参照する。
@@ -38,7 +38,7 @@
 ## 影響
 
 - 文書の改名で、他の文書・Issue・コードのコメントからの参照を直す必要がある。
-- 既存の文書にある書き写し（ARCHITECTURE・UI_DESIGNのライブラリ名、UI_DESIGNの色の値、READMEのIDの範囲とコマンドの表など）は、再構成③（Issue #14）で除く。
+- 既存の文書にある書き写し（architecture・uiのライブラリ名、uiの色の値、READMEのIDの範囲とコマンドの表など）は、再構成③（Issue #14）で除く。
 
 ## 見直し条件
 

@@ -2,7 +2,7 @@
 
 - 状態：承認
 - 日付：2026-11-24
-- 関連：`DEVELOPMENT_GUIDELINES.md`「CI 必須の確認」
+- 関連：`development.md`「CI 必須の確認」
 
 ## 背景
 
@@ -14,12 +14,12 @@ CI の lint・型検査・gitleaks・`pnpm audit` に加えて、どの静的解
 
 ## 決定
 
-| 道具 | 扱い |
-|---|---|
-| CodeQL（default setup、javascript-typescript・actions） | 有効にする |
-| knip（未使用のファイル・依存・export の検出） | PR-3 で入れる |
-| eslint-plugin-vuejs-accessibility | PR-7（共通部品）で入れる |
-| zizmor・actionlint・Semgrep | 入れない |
+| 道具                                                    | 扱い                         |
+| ------------------------------------------------------- | ---------------------------- |
+| CodeQL（default setup、javascript-typescript・actions） | 有効にする                   |
+| knip（未使用のファイル・依存・export の検出）           | Issue #4 で入れる            |
+| eslint-plugin-vuejs-accessibility                       | Issue #11 の共通部品で入れる |
+| zizmor・actionlint・Semgrep                             | 入れない                     |
 
 ## 根拠
 
@@ -27,7 +27,7 @@ CI の lint・型検査・gitleaks・`pnpm audit` に加えて、どの静的解
 
 ## 影響
 
-- knip は PR-3、eslint-plugin-vuejs-accessibility は PR-7 で CI に加える。
+- knip は Issue #4、eslint-plugin-vuejs-accessibility は Issue #11 の共通部品で CI に加える。
 
 ## 見直し条件
 

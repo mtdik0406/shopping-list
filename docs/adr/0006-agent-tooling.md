@@ -2,7 +2,7 @@
 
 - 状態：承認
 - 日付：2026-11-24
-- 関連：`DEVELOPMENT_GUIDELINES.md`「承認ゲート」
+- 関連：`development.md`「承認ゲート」
 
 ## 背景
 
@@ -17,8 +17,8 @@ AI エージェントで開発するため、MCP サーバーやプラグイン�
 
 - 今は何も入れない。
 - Firebase の MCP サーバー・プラグインは入れない。
-- PR-4 では、firebase/agent-skills の firebase-security-rules-auditor を読み物として参照する（インストールしない）。
-- PR-7 で Playwright MCP を入れる。ローカルスコープ・版を固定・`--isolated --caps=network` で使う。
+- Issue #5 では、firebase/agent-skills の firebase-security-rules-auditor を読み物として参照する（インストールしない）。
+- Issue #11 の共通部品で Playwright MCP を入れる。ローカルスコープ・版を固定・`--isolated --caps=network` で使う。
 - Chrome DevTools MCP は実機確認のときに検討する。使う場合は `--no-usage-statistics --no-performance-crux` を付ける。
 - typescript-lsp・GitHub MCP は入れない。
 
