@@ -127,7 +127,7 @@
   - 同名（nameKeyが一致）は合算する。担当はそのまま、購入済みなら未購入に戻す。
   - 合算後9超・101文字以上のときは追加せず、入力欄の上に短いエラーを出す。
   - IME変換中のEnterは無視する（`isComposing` / keyCode 229）。
-- **追加の後**：トースト「納豆 を追加［取り消す］」「牛乳 ×3（合算）［取り消す］」を入力欄の直上に6秒出し、該当行を1.8秒光らせる。
+- **追加の後**：トースト「納豆 を追加［取り消す］」「牛乳 ×3（合算）［取り消す］」を入力欄の直上に6秒出し、該当行を光らせる（`--dur-row-flash`）。
 - **そろったとき**：表示中の担当の未購入が0になったら「そろいました」、全体なら「全部そろいました」と出す。
 - **買い物を終える**：
   1. 何もチェックしていない間は出さない。
@@ -236,21 +236,21 @@
 
 ## 7. デザインシステム
 
-値は `tokens.css` を正とする。
+値は `tokens.css` を正とし、ここには使い分けを書く。
 
-- **色**：bg #F8F6F1、surface #FFFFFF、muted #EFEBE3、text #18201C、text-secondary #544E47、action #18201C、done #1E6B47、done-soft #E3F0E8、pending-soft #FFF1D6、danger #B3261E、danger-soft #FCE8E6、offline #2B3A33、me-soft #DCE9F7、partner-soft #F3E6D3、disabled #E8E4DB。
+- **色**：`--color-*`。色の意味は第1章の4。
 - **文字**：本文は端末標準（Webフォントを読み込まない）。見出し・リスト名・数字・短いひと言は丸ゴシック（Zen Maru Gothic、太字のみ）。
-- **余白**：4px刻み。画面左右16、行の間6、セクション間20。
-- **角丸**：10 小ボタン／12 ボタン・入力・帯・アイコン台／14〜16 行・カード／18 右下の＋／20 シート・ダイアログ／full チップ・ピル・チェック。
-- **動き**：チェックした瞬間の弾み（0.22秒）、進捗バーの伸び（0.3秒）、追加した行の光り（1.8秒）だけ。`prefers-reduced-motion` では止める。
-- **アイコン**：Lucide（`lucide-vue-next`）に統一。線2px、24px（行内は20px）。アイコンだけのボタンには `aria-label` を付ける。回転矢印は同期の意味と誤解されるため使わない。
+- **余白**：`--space-*`。画面左右 `--space-4`、セクション間 `--space-5`。行の間は6px（トークンは未定義）。
+- **角丸**：`--radius-sm` 小ボタン／`--radius-md` ボタン・入力・帯・アイコン台／`--radius-lg` 行・カード／`--radius-fab` 右下の＋／`--radius-xl` シート・ダイアログ／`--radius-full` チップ・ピル・チェック。
+- **動き**：チェックした瞬間の弾み（`--dur-check-pop`）、進捗バーの伸び（`--dur-progress`）、追加した行の光り（`--dur-row-flash`）だけ。`prefers-reduced-motion` では止める。
+- **アイコン**：Lucideに統一（パッケージは `package.json`）。線2px、24px（行内は20px）。アイコンだけのボタンには `aria-label` を付ける。回転矢印は同期の意味と誤解されるため使わない。
 
 ### 主なコンポーネント
 
 | コンポーネント | 責務 | 注意 |
 |---|---|---|
 | AppButton | primary／secondary／danger／ghost、unavailableReason | 押せない状態でも押下を受け、理由をトーストで出す |
-| AppToast | message、undo | 画面下（買い物画面では入力欄の直上）。取り消し付き6秒、なし3.2秒 |
+| AppToast | message、undo | 画面下（買い物画面では入力欄の直上）。表示時間は取り消し付き `--dur-toast-undo`、なし `--dur-toast` |
 | StatusBar | offline／pending／failed／rejected／info | アイコン＋2〜10文字＋ボタン。rejectedは確認まで保持 |
 | BottomSheet・ConfirmDialog | — | フォーカストラップ、Esc・Androidの戻るで閉じる、閉じたら呼び出し元へフォーカスを戻す |
 | StoreIcon | iconKey（12種） | 未設定は store |

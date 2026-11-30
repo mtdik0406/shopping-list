@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.5
+- 版: v0.9.6
 
 ## リポジトリ推奨構成
 
@@ -12,9 +12,7 @@ src/
   shared/{components,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
   main.ts
 tests/{unit,integration,security-rules,e2e}/
-docs/{product,requirements,acceptance,architecture,validation,development,ui}.md
-docs/ui-prototype/Main.dc.html   # 操作できるプロトタイプのソース（参照用）
-docs/adr/
+docs/   # 文書の一覧は docs/README.md
 firestore.rules
 firestore.indexes.json
 firebase.json
@@ -27,25 +25,27 @@ firebase.json
 - 安全性・整合性に関わる機能は、対応するPoCがPASSするか、代替方式を人が承認するまで完成扱いにしない。Emulatorの結果だけでRISKを閉じない。
 - 次は必ず利用者の承認を受ける：Blaze移行、Cloud Billingのリンク、Cloud Functionsの導入、要件・受け入れ条件・UI設計の変更・緩和・延期、Security Rulesの権限拡大、個人データ保持の拡大、30日以内消去目標の扱いの変更、PoCがFAILしたときの代替設計。
 - 次は実行前に確認する：GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）、Firebaseプロジェクトの作成・設定、Hostingへのデプロイ、本番環境の操作、元に戻せない削除。
-- PR-7以降（計画は Issue #11）は、PoC結果の報告後に改めて利用者の承認を受けてから着手する。
+- Issue #11 に計画した作業は、PoC結果の報告後に改めて利用者の承認を受けてから着手する。
 - 開発用Firebaseプロジェクト（Spark）は利用者が作成する。Hostingへのデプロイは毎回確認する。
 
 ## Pull Request運用
 
-- main直コミット禁止、feature branch→PR→CI→レビュー→Squash merge。mergeは利用者が行う。
+- main直コミット禁止、feature branch→PR→CI→レビュー→Squash merge。利用者の承認を受けてmergeする。
 - 作業はGitHub IssueとマイルストーンでPRの単位に管理し、PRは`Closes #n`でIssueと結ぶ。検討中の事項はラベル「検討中」のIssueで扱い、決まったらADRか該当する文書に書く。
 - commit: `feat: 商品の数量合算を追加`、`fix: 終了後の購入チェックを拒否` のようにtype+日本語。
 - 重要な設計変更はADRに「背景/選択肢/決定/根拠/影響/見直し条件」を記録。
-- AIエージェントには `docs/` の正本（product、requirements、acceptance、architecture、validation、ui、本書）を明示する。要件変更・課金プラン変更・Security Rulesの権限拡大・個人データ保持の拡大を無断で行わせない。
+- AIエージェントには `docs/README.md` を示し、そこに挙げた文書を正本として読ませる。要件変更・課金プラン変更・Security Rulesの権限拡大・個人データ保持の拡大を無断で行わせない。
 
 ## CI 必須の確認
 
-1. pnpm による再現性のある依存インストール（`pnpm-lock.yaml` どおり。依存関係のインストール時スクリプトは許可したものだけ、公開から1日未満の版は入れない）
-2. ESLint / Prettier --check / `tsc --noEmit` / stylelint（`tokens.css` 以外での色の直接指定を禁止）
+検査のコマンドは `package.json` の `scripts`、実行条件は `.github/workflows/` が正本。
+
+1. 再現性のある依存インストール（設定は `pnpm-workspace.yaml`、理由はADR 0003）
+2. 静的な検査（lint・整形・型・スタイル）
 3. Vitest（ドメイン、アプリケーション）
 4. Firebase Emulator Suite + Rulesの許可/拒否テスト
 5. Vite build、PWA manifest検査
-6. gitleaks、Dependabot、GitHub Actionsの権限最小化、`pnpm audit`（PRごとと毎週。pnpm 12のlockfileではDependabotのセキュリティアラートが出ないため）
+6. 秘密情報の検出、依存関係の更新と脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
 7. Playwrightの代表的利用フロー（Emulator上、画面幅320・375・414px）。実機試験は別ゲート。
 
 ## テスト戦略
@@ -69,11 +69,11 @@ firebase.json
 - `docs/` の文書には、現在の決定と現在の姿だけを書く。工程（STEP）・承認状態・改訂記録・変更の経緯は書かない。経緯はgitの履歴・PR・ADRに残す。
 - mainへのmergeをもって、その文書の内容を承認したものとする。整理前（工程と承認状態を本文に書いていた時点）の基準は`adr/0001-docs-current-state-only.md`に記録する。
 - 未検証の事項は、検証して結果を記録するまで未検証と明示し続ける（`validation.md`）。
-- 1つの事実は1つの場所にだけ書く。コードや設定ファイルに正本がある事実（ライブラリ名・版・設定値・トークン値・コマンド）は書き写さずにファイルを参照し、IDの総数や範囲は定義する文書の外に書かない（ADR 0007）。
+- 1つの事実は1つの場所にだけ書く。コードや設定ファイルに正本がある事実（ライブラリ名・版・設定値・トークン値・コマンド）は書き写さずにファイルを参照し、IDの総数や範囲は定義する文書の外に書かない（ADR 0007）。どの事実をどこに書くかは`README.md`に示す。
 - 版番号は各文書の冒頭の版の行にだけ書く。他の文書はファイル名・章・ID（FR・NFR・AC・RISK・PoC、P01-xx・P02-xxなどの検証項目、S-xx、T-INV-xx、ADRなど）で参照し、版番号を付けない。参照は常にmainの最新版を指す。ただしADRは記録なので、当時の版番号を書いてよい。
 - 意味を変えない字句の修正（参照の書き方・表記の統一など）では版を上げない。
 - 文書の改訂は文書だけのPRで行い、別のエージェントにレビューさせる。
 
 ## Claude Codeへの最初の指示テンプレート
 
-> `docs/` の正本（`product.md`、`requirements.md`、`acceptance.md`、`architecture.md`、`validation.md`、本書、`ui.md`、`adr/`）を読み、未検証事項（RISK-01〜10、PoC-01〜05）と承認ゲートを要約する。PoC対象の最小検証計画を実行単位に分解し、承認済みMVP要件を変更せず、Security Rules/トランザクション/削除/オフラインの成立条件を優先して確認する。BlazeやCloud Functionsの導入は独断で行わない。計画の承認前に実装を始めない。
+> `docs/README.md` に挙げた文書を読み、未検証事項（RISK、PoC）と承認ゲートを要約する。PoC対象の最小検証計画を実行単位に分解し、承認済みMVP要件を変更せず、Security Rules/トランザクション/削除/オフラインの成立条件を優先して確認する。BlazeやCloud Functionsの導入は独断で行わない。計画の承認前に実装を始めない。

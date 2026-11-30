@@ -9,7 +9,7 @@
 
 MVP（Googleログイン、2人グループ、招待承認、購入先、定番商品、買い物リスト、購入チェック、履歴・引継ぎ、オフライン同期）をClaude Codeで実装するための技術上の指針。Vue 3/TypeScript/Firebaseを維持し、早期完成、運用費原則0円、保守性、セキュリティを優先。UI詳細設計・アプリ実装は対象外。
 
-**本書の位置づけ**: 本書は候補構成と検証方針を定める。RISK-01〜10の重要な不確定点は解決・合格していない。安全性や整合性を伴う本番実装・一般公開について、検証結果なしに承認済みとみなさない。Sparkで成立しない場合、Blaze移行や業務要件変更を自動的に行わず再承認を受ける。
+**本書の位置づけ**: 本書は候補構成と検証方針を定める。`requirements.md`第7章のRISKの重要な不確定点は解決・合格していない。安全性や整合性を伴う本番実装・一般公開について、検証結果なしに承認済みとみなさない。Sparkで成立しない場合、Blaze移行や業務要件変更を自動的に行わず再承認を受ける。
 
 ## 2. 技術スタック
 
@@ -25,8 +25,8 @@ MVP（Googleログイン、2人グループ、招待承認、購入先、定番�
 | キャッシュ | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC |
 | デプロイ | Firebase Hosting | Sparkの範囲から開始 |
 | テスト | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用 |
-| CI | GitHub Actions | lint、format、typecheck、test、rules、build、secret scan |
-| UI定義 | `ui.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは lucide-vue-next |
+| CI | GitHub Actions | 必須の確認は`development.md`「CI 必須の確認」 |
+| UI定義 | `ui.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは`ui.md`第7章 |
 | APIサーバー | 原則なし | 特権処理が要件を満たさなければ再設計・再承認 |
 
 外部依存の正確なバージョンは、実装開始時にサポート状況と互換性を再確認して固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
@@ -134,16 +134,16 @@ PWA Service Workerは静的アセット主体とし、認証済みFirestoreレ�
 
 ## 11. 追跡性・未解決事項
 
-| 要件領域 | 設計箇所 | 技術ゲート |
+| 要件領域（`requirements.md`の節） | 設計箇所 | 技術ゲート |
 |---|---|---|
-| FR-001〜010 | §4,5,7,8 | PoC-02,04 |
-| FR-011〜015、FR-036 | §4,5 | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12） |
-| FR-016〜028、FR-037 | §4,5,6 | PoC-01,04（RISK-09） |
-| FR-029〜035 | §6,7 | PoC-01,03 |
-| NFR-001〜007 | §7,9,10 | PoC-03,04,05 |
-| AC-01〜25 / AC-N01〜N07 | validation.md | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
+| 3.1 アカウント・グループ | §4,5,7,8 | PoC-02,04 |
+| 3.2 購入先・定番商品 | §4,5 | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12） |
+| 3.3 買い物リストと商品 | §4,5,6 | PoC-01,04（RISK-09） |
+| 3.4 共有・オフライン・競合・例外 | §6,7 | PoC-01,03 |
+| 4 非機能要件（NFR） | §7,9,10 | PoC-03,04,05 |
+| `acceptance.md`のAC・AC-N | `validation.md` | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
 
-- RISKの定義はrequirementsの第7章（RISK-01〜10）、RISKとPoCの対応は`validation.md`のRISK台帳が正。
+- RISKの定義は`requirements.md`第7章、RISKとPoCの対応は`validation.md`のRISK台帳が正。
 - 主要リスク・代替案・再承認条件は`validation.md`とADRに記録。
 - 要件の範囲内で具体化した設計上の決定（A1〜A10）は`adr/0002-spec-details-within-requirements.md`。
 
