@@ -1,33 +1,33 @@
-# 家族共有型・買い物リストPWA — ARCHITECTURE
+# アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.3
+- 版: v0.9.4
 - 状態: **PoC未実施。実装可能性を保証しない**
-- 正本: `PRODUCT_BRIEF.md`、`REQUIREMENTS.md`、`ACCEPTANCE_CRITERIA.md`。UIは`UI_DESIGN.md`・`tokens.css`
+- 正本: `product.md`、`requirements.md`、`acceptance.md`。UIは`ui.md`・`tokens.css`
 - 要件優先順位: 承認済み業務要件 > 本設計案。相違が生じた場合、要件を勝手に変更せず承認ゲートへ戻す。
 
 ## 1. 目的と設計原則
 
 MVP（Googleログイン、2人グループ、招待承認、購入先、定番商品、買い物リスト、購入チェック、履歴・引継ぎ、オフライン同期）をClaude Codeで実装するための技術上の指針。Vue 3/TypeScript/Firebaseを維持し、早期完成、運用費原則0円、保守性、セキュリティを優先。UI詳細設計・アプリ実装は対象外。
 
-**本書の位置づけ**: 本書は候補構成と検証方針を定める。RISK-01〜10の重要な不確定点は解決・合格していない。安全性や整合性を伴う本番実装・一般公開について、検証結果なしに承認済みとみなさない。Sparkで成立しない場合、Blaze移行や業務要件変更を自動的に行わず再承認を受ける。
+**本書の位置づけ**: 本書は候補構成と検証方針を定める。`requirements.md`第7章のRISKの重要な不確定点は解決・合格していない。安全性や整合性を伴う本番実装・一般公開について、検証結果なしに承認済みとみなさない。Sparkで成立しない場合、Blaze移行や業務要件変更を自動的に行わず再承認を受ける。
 
 ## 2. 技術スタック
 
-| 種別 | 採用案 | 備考 |
-|---|---|---|
-| UI | Vue 3 Composition API、TypeScript strict | SPA / 静的配信 |
-| ビルド | Vite | ロックファイルで互換版を固定 |
-| 状態管理 | Pinia | 画面状態・セッション状態。Firestoreの正本を複製しない |
-| ルーティング | Vue Router | 認証ガードはUX用であり認可境界ではない |
-| PWA | vite-plugin-pwa | Service Workerはアプリ殻/静的アセット主体 |
-| 認証 | Firebase Authentication / Google provider | モバイルはRedirect候補。ドメイン構成をPoC検証 |
-| DB・リアルタイム | Cloud Firestore Standard | サーバーデータの正本 |
-| キャッシュ | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC |
-| デプロイ | Firebase Hosting | Sparkの範囲から開始 |
-| テスト | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用 |
-| CI | GitHub Actions | lint、format、typecheck、test、rules、build、secret scan |
-| UI定義 | `UI_DESIGN.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは lucide-vue-next |
-| APIサーバー | 原則なし | 特権処理が要件を満たさなければ再設計・再承認 |
+| 種別             | 採用案                                                      | 備考                                                  |
+| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
+| UI               | Vue 3 Composition API、TypeScript strict                    | SPA / 静的配信                                        |
+| ビルド           | Vite                                                        | ロックファイルで互換版を固定                          |
+| 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない |
+| ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                |
+| PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
+| 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証         |
+| DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
+| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC                  |
+| デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
+| テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                          |
+| CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」         |
+| UI定義           | `ui.md`・`tokens.css`                                       | Storybook / Figmaは任意。アイコンは`ui.md`第7章       |
+| APIサーバー      | 原則なし                                                    | 特権処理が要件を満たさなければ再設計・再承認          |
 
 外部依存の正確なバージョンは、実装開始時にサポート状況と互換性を再確認して固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
 
@@ -62,9 +62,9 @@ groups/{groupId}
 
 `users`: uid、currentGroupId(nullまたは1件)、accountStatus、createdAt。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に保持し、`users` には複製しない案を第一候補とする（アカウント削除時の消去対象）。グループの管理者UID、メンバー集合はgroup側に記録。二重管理する際は一つのトランザクションで変更しRulesで前後関係を検証。**正本の所属表現およびRulesのアクセス呼出し回数はPoCで確定**。
 
-`groups`: adminUid、status(active/deleting)、memberCount、versionなど。`members`: uid、role(admin/member)、joinedAt、nickname（前後空白除去後1〜20文字。ADR 0002 A1）。最大2人、1ユーザー1グループを必ずサーバー側で検証する。役割はクライアント入力だけで自由変更不可。
+`groups`: adminUid、status(active/deleting)、memberCount、versionなど。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）。membersにメールアドレスを保存しない。最大2人、1ユーザー1グループを必ずサーバー側で検証する。役割はクライアント入力だけで自由変更不可。
 
-`invitations`: createdAt、expiresAt、status(active/revoked/consumed)、opaque tokenのハッシュまたは不可推測ID、利用成立時刻。`requests`: applicantUid、nickname、申請時に通知済みのGoogle由来email、requestedAt、status(pending/approved/rejected/invalidated)。期限内の申請はリンク失効後も承認可能。承認・拒否・無効の確定時に申請のemailとnicknameを削除し、statusと理由だけを残す。申請文書は申請者が結果を確認した時点か一定期間の経過後に削除する（期間はPoC-02で確定。ADR 0002 A3）。取り消しは申請も無効化、最初の承認1件のみ有効。**URLトークンを秘密として扱い、申請者が他人のメールを偽装・閲覧できないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
+`invitations`: createdAt、expiresAt、status(active/revoked/consumed)、opaque tokenのハッシュまたは不可推測ID、利用成立時刻。`requests`: applicantUid、nickname、申請時に通知済みのGoogle由来email、requestedAt、status(pending/approved/rejected/invalidated)。期限内の申請はリンク失効後も承認可能。承認・拒否・無効の確定時に申請のemailとnicknameを削除し、statusと理由（リンクの取消・他の人の承認など）だけを残す。申請文書は申請者が結果を確認した時点か一定期間の経過後に削除する（期間はPoC-02で確定）。取り消しは申請も無効化、最初の承認1件のみ有効。**URLトークンを秘密として扱い、申請者が他人のメールを偽装・閲覧できないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
 `stores`: name、nameKey、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）。名前はtrim後1〜50文字。同一グループで重複不可。既存リスト/定番商品が参照する購入先の削除は拒否。参照存在確認をコレクション横断でRulesのみで達成できるかはPoC対象（単純なクエリ不存在チェックをRulesでできると仮定しない）。
 
@@ -89,7 +89,7 @@ groups/{groupId}
 - CreateGroup / IssueInvitation / RequestJoin / ReviewJoinRequest / LeaveOrRemoveMember / DeleteGroup
 - ManageStore（iconKeyを含む） / ManageStaple（usualQtyを含む） / AddListItemFromStaple / SaveListItemAsStaple（FR-036）
 - UpdateNickname
-- CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。同時操作との整合はPoC-01で確認し、成立しなければ範囲を狭める）
+- CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。範囲は`ui.md` S-12、同時操作との整合はPoC-01で確認し、成立しなければ範囲を狭める）
 - ObserveSharedList / QueueOfflineToggle / RetrySync / ResolveRejectedSync
 
 購入先の削除拒否、利用中リスト削除と遅延書き込みの拒否、同時参加承認、脱退時の担当者再割当、終了直後の全書き込み拒否、削除処理の完走性は、Security RulesとWebトランザクションだけで成立するかPoCを要する。多数文書の再割当・大量削除を単一トランザクションで無制限に処理できると仮定しない。
@@ -128,24 +128,24 @@ PWA Service Workerは静的アセット主体とし、認証済みFirestoreレ�
 
 ## 10. 品質・リリースゲート
 
-単体（Domainの例・境界値）、統合（Firestore Emulator・Rules許可/拒否）、E2E（主要フロー）、iPhone/Android実機（Redirect・PWA・オフライン・キャッシュ）を分ける。PoCのチェックリストは`TECHNICAL_VALIDATION.md`。
+単体（Domainの例・境界値）、統合（Firestore Emulator・Rules許可/拒否）、E2E（主要フロー）、iPhone/Android実機（Redirect・PWA・オフライン・キャッシュ）を分ける。PoCのチェックリストは`validation.md`。
 
 **実装着手条件**：安全性に影響する操作のPoC合格、または正式な代替方式の再承認。通常のUIや純粋なDomain試作と、本番安全性を要する機能の完成扱いを混同しない。
 
 ## 11. 追跡性・未解決事項
 
-| 要件領域 | 設計箇所 | 技術ゲート |
-|---|---|---|
-| FR-001〜010 | §4,5,7,8 | PoC-02,04 |
-| FR-011〜015、FR-036 | §4,5 | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12） |
-| FR-016〜028、FR-037 | §4,5,6 | PoC-01,04（RISK-09） |
-| FR-029〜035 | §6,7 | PoC-01,03 |
-| NFR-001〜007 | §7,9,10 | PoC-03,04,05 |
-| AC-01〜25 / AC-N01〜N07 | TECHNICAL_VALIDATION.md | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
+| 要件領域（`requirements.md`の節） | 設計箇所        | 技術ゲート                                                  |
+| --------------------------------- | --------------- | ----------------------------------------------------------- |
+| 3.1 アカウント・グループ          | §4,5,7,8        | PoC-02,04                                                   |
+| 3.2 購入先・定番商品              | §4,5            | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12）  |
+| 3.3 買い物リストと商品            | §4,5,6          | PoC-01,04（RISK-09）                                        |
+| 3.4 共有・オフライン・競合・例外  | §6,7            | PoC-01,03                                                   |
+| 4 非機能要件（NFR）               | §7,9,10         | PoC-03,04,05                                                |
+| `acceptance.md`のAC・AC-N         | `validation.md` | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
 
-- RISKの定義はREQUIREMENTSの第7章（RISK-01〜10）、RISKとPoCの対応は`TECHNICAL_VALIDATION.md`のRISK台帳が正。
-- 主要リスク・代替案・再承認条件は`TECHNICAL_VALIDATION.md`とADRに記録。
-- 要件の範囲内で具体化した設計上の決定（A1〜A10）は`adr/0002-spec-details-within-requirements.md`。
+- RISKの定義は`requirements.md`第7章、RISKとPoCの対応は`validation.md`のRISK台帳が正。
+- 主要リスク・代替案・再承認条件は`validation.md`とADRに記録。
+- 要件の範囲内で具体化した仕様の理由は`adr/0002-spec-details-within-requirements.md`。
 
 ## 12. 公式資料（確認日: 2026-11-23）
 

@@ -1,5 +1,5 @@
-# 承認済みの文書と引き継ぎ版のトークンは整形しない
-docs/
+# 引き継いだプロトタイプとトークンは整形しない
+docs/ui-prototype/
 src/shared/styles/tokens.css
 dist/
 coverage/
