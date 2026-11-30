@@ -25,7 +25,7 @@ firebase.json
 - 安全性・整合性に関わる機能は、対応するPoCがPASSするか、代替方式を人が承認するまで完成扱いにしない。Emulatorの結果だけでRISKを閉じない。
 - 次は必ず利用者の承認を受ける：Blaze移行、Cloud Billingのリンク、Cloud Functionsの導入、要件・受け入れ条件・UI設計の変更・緩和・延期、Security Rulesの権限拡大、個人データ保持の拡大、30日以内消去目標の扱いの変更、PoCがFAILしたときの代替設計。
 - 次は実行前に確認する：GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）、Firebaseプロジェクトの作成・設定、Hostingへのデプロイ、本番環境の操作、元に戻せない削除。
-- Issue #11 に計画した作業は、PoC結果の報告後に改めて利用者の承認を受けてから着手する。
+- PoC（Issue #5〜#7）より後の作業（画面実装など。計画は Issue #11）は、PoC結果の報告後に改めて利用者の承認を受けてから着手する。
 - 開発用Firebaseプロジェクト（Spark）は利用者が作成する。Hostingへのデプロイは毎回確認する。
 
 ## Pull Request運用
@@ -34,18 +34,18 @@ firebase.json
 - 作業はGitHub IssueとマイルストーンでPRの単位に管理し、PRは`Closes #n`でIssueと結ぶ。検討中の事項はラベル「検討中」のIssueで扱い、決まったらADRか該当する文書に書く。
 - commit: `feat: 商品の数量合算を追加`、`fix: 終了後の購入チェックを拒否` のようにtype+日本語。
 - 重要な設計変更はADRに「背景/選択肢/決定/根拠/影響/見直し条件」を記録。
-- AIエージェントには `docs/README.md` を示し、そこに挙げた文書を正本として読ませる。要件変更・課金プラン変更・Security Rulesの権限拡大・個人データ保持の拡大を無断で行わせない。
+- AIエージェントには `docs/README.md` を示し、「文書」の表に挙げた文書を正本として読ませる（プロトタイプは参照用で、正本ではない）。要件変更・課金プラン変更・Security Rulesの権限拡大・個人データ保持の拡大を無断で行わせない。
 
 ## CI 必須の確認
 
-検査のコマンドは `package.json` の `scripts`、実行条件は `.github/workflows/` が正本。
+検査のコマンドは `package.json` の `scripts`、実行条件は `.github/workflows/`、Dependabotの設定は `.github/dependabot.yml` が正本。必須の項目は次のとおり。
 
 1. 再現性のある依存インストール（設定は `pnpm-workspace.yaml`、理由はADR 0003）
 2. 静的な検査（lint・整形・型・スタイル）
 3. Vitest（ドメイン、アプリケーション）
 4. Firebase Emulator Suite + Rulesの許可/拒否テスト
 5. Vite build、PWA manifest検査
-6. 秘密情報の検出、依存関係の更新と脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
+6. 秘密情報の検出、Dependabotによる依存関係の更新、脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
 7. Playwrightの代表的利用フロー（Emulator上、画面幅320・375・414px）。実機試験は別ゲート。
 
 ## テスト戦略
