@@ -14,12 +14,12 @@ CI の lint・型検査・gitleaks・`pnpm audit` に加えて、どの静的解
 
 ## 決定
 
-| 道具 | 扱い |
-|---|---|
-| CodeQL（default setup、javascript-typescript・actions） | 有効にする |
-| knip（未使用のファイル・依存・export の検出） | Issue #4 で入れる |
-| eslint-plugin-vuejs-accessibility | Issue #11 の共通部品で入れる |
-| zizmor・actionlint・Semgrep | 入れない |
+| 道具                                                    | 扱い                         |
+| ------------------------------------------------------- | ---------------------------- |
+| CodeQL（default setup、javascript-typescript・actions） | 有効にする                   |
+| knip（未使用のファイル・依存・export の検出）           | Issue #4 で入れる            |
+| eslint-plugin-vuejs-accessibility                       | Issue #11 の共通部品で入れる |
+| zizmor・actionlint・Semgrep                             | 入れない                     |
 
 ## 根拠
 

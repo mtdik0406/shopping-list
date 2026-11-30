@@ -2,29 +2,29 @@
 
 ## 文書
 
-| 文書 | 書くこと |
-|---|---|
-| [product.md](product.md) | 目的、対象ユーザー、提供価値、成功基準 |
-| [requirements.md](requirements.md) | 期待する動作、値と範囲、用語、RISK の定義（FR・NFR・RISK） |
-| [acceptance.md](acceptance.md) | 確かめ方（AC・AC-N・T-INV） |
-| [architecture.md](architecture.md) | 実現方法（構成、データモデル、同期、権限、削除） |
-| [ui.md](ui.md) | 画面、文言、見た目と操作（S-xx） |
-| [validation.md](validation.md) | RISK と PoC の対応、検証の手順と結果（PoC・Pnn-nn） |
-| [development.md](development.md) | 開発の進め方、承認ゲート、テスト、文書の書き方 |
-| [adr/](adr/README.md) | 決定の理由 |
-| `ui-prototype/Main.dc.html` | 操作できるプロトタイプのソース（挙動・文言の参照用。単体のブラウザでは表示できない） |
+| 文書                               | 書くこと                                                                             |
+| ---------------------------------- | ------------------------------------------------------------------------------------ |
+| [product.md](product.md)           | 目的、対象ユーザー、提供価値、成功基準                                               |
+| [requirements.md](requirements.md) | 期待する動作、値と範囲、用語、RISK の定義（FR・NFR・RISK）                           |
+| [acceptance.md](acceptance.md)     | 確かめ方（AC・AC-N・T-INV）                                                          |
+| [architecture.md](architecture.md) | 実現方法（構成、データモデル、同期、権限、削除）                                     |
+| [ui.md](ui.md)                     | 画面、文言、見た目と操作（S-xx）                                                     |
+| [validation.md](validation.md)     | RISK と PoC の対応、検証の手順と結果（PoC・Pnn-nn）                                  |
+| [development.md](development.md)   | 開発の進め方、承認ゲート、テスト、文書の書き方                                       |
+| [adr/](adr/README.md)              | 決定の理由                                                                           |
+| `ui-prototype/Main.dc.html`        | 操作できるプロトタイプのソース（挙動・文言の参照用。単体のブラウザでは表示できない） |
 
 要件（requirements・acceptance）は、設計（architecture・ui など）より優先する。
 
 ## 文書の外にある正本
 
-| 事実 | 正本 |
-|---|---|
-| ライブラリと版、コマンド | `package.json`、`pnpm-lock.yaml` |
-| Node.js の版 | `.nvmrc` |
-| 依存のインストールの制限 | `pnpm-workspace.yaml` |
-| CI の検査と実行条件 | `.github/workflows/` |
-| 色・書体・余白などの値 | `src/shared/styles/tokens.css` |
+| 事実                     | 正本                                     |
+| ------------------------ | ---------------------------------------- |
+| ライブラリと版、コマンド | `package.json`、`pnpm-lock.yaml`         |
+| Node.js の版             | `.nvmrc`                                 |
+| 依存のインストールの制限 | `pnpm-workspace.yaml`                    |
+| CI の検査と実行条件      | `.github/workflows/`                     |
+| 色・書体・余白などの値   | `src/shared/styles/tokens.css`           |
 | 作業の単位、検討中の事項 | GitHub Issue（検討中はラベル「検討中」） |
 
 1つの事実は1か所にだけ書き、ほかの文書からは ID かファイル名で参照する（書き方は [development.md](development.md)「文書の書き方と改訂」）。

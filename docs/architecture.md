@@ -13,21 +13,21 @@ MVP（Googleログイン、2人グループ、招待承認、購入先、定番�
 
 ## 2. 技術スタック
 
-| 種別 | 採用案 | 備考 |
-|---|---|---|
-| UI | Vue 3 Composition API、TypeScript strict | SPA / 静的配信 |
-| ビルド | Vite | ロックファイルで互換版を固定 |
-| 状態管理 | Pinia | 画面状態・セッション状態。Firestoreの正本を複製しない |
-| ルーティング | Vue Router | 認証ガードはUX用であり認可境界ではない |
-| PWA | vite-plugin-pwa | Service Workerはアプリ殻/静的アセット主体 |
-| 認証 | Firebase Authentication / Google provider | モバイルはRedirect候補。ドメイン構成をPoC検証 |
-| DB・リアルタイム | Cloud Firestore Standard | サーバーデータの正本 |
-| キャッシュ | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC |
-| デプロイ | Firebase Hosting | Sparkの範囲から開始 |
-| テスト | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用 |
-| CI | GitHub Actions | 必須の確認は`development.md`「CI 必須の確認」 |
-| UI定義 | `ui.md`・`tokens.css` | Storybook / Figmaは任意。アイコンは`ui.md`第7章 |
-| APIサーバー | 原則なし | 特権処理が要件を満たさなければ再設計・再承認 |
+| 種別             | 採用案                                                      | 備考                                                  |
+| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
+| UI               | Vue 3 Composition API、TypeScript strict                    | SPA / 静的配信                                        |
+| ビルド           | Vite                                                        | ロックファイルで互換版を固定                          |
+| 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない |
+| ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                |
+| PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
+| 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証         |
+| DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
+| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC                  |
+| デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
+| テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                          |
+| CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」         |
+| UI定義           | `ui.md`・`tokens.css`                                       | Storybook / Figmaは任意。アイコンは`ui.md`第7章       |
+| APIサーバー      | 原則なし                                                    | 特権処理が要件を満たさなければ再設計・再承認          |
 
 外部依存の正確なバージョンは、実装開始時にサポート状況と互換性を再確認して固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
 
@@ -134,14 +134,14 @@ PWA Service Workerは静的アセット主体とし、認証済みFirestoreレ�
 
 ## 11. 追跡性・未解決事項
 
-| 要件領域（`requirements.md`の節） | 設計箇所 | 技術ゲート |
-|---|---|---|
-| 3.1 アカウント・グループ | §4,5,7,8 | PoC-02,04 |
-| 3.2 購入先・定番商品 | §4,5 | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12） |
-| 3.3 買い物リストと商品 | §4,5,6 | PoC-01,04（RISK-09） |
-| 3.4 共有・オフライン・競合・例外 | §6,7 | PoC-01,03 |
-| 4 非機能要件（NFR） | §7,9,10 | PoC-03,04,05 |
-| `acceptance.md`のAC・AC-N | `validation.md` | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
+| 要件領域（`requirements.md`の節） | 設計箇所        | 技術ゲート                                                  |
+| --------------------------------- | --------------- | ----------------------------------------------------------- |
+| 3.1 アカウント・グループ          | §4,5,7,8        | PoC-02,04                                                   |
+| 3.2 購入先・定番商品              | §4,5            | 一意性/参照整合性をPoC-01で検証（RISK-08、P01-09・11・12）  |
+| 3.3 買い物リストと商品            | §4,5,6          | PoC-01,04（RISK-09）                                        |
+| 3.4 共有・オフライン・競合・例外  | §6,7            | PoC-01,03                                                   |
+| 4 非機能要件（NFR）               | §7,9,10         | PoC-03,04,05                                                |
+| `acceptance.md`のAC・AC-N         | `validation.md` | 全項目は実装後受入。PoCで代表的な高リスクシナリオを先行検証 |
 
 - RISKの定義は`requirements.md`第7章、RISKとPoCの対応は`validation.md`のRISK台帳が正。
 - 主要リスク・代替案・再承認条件は`validation.md`とADRに記録。
