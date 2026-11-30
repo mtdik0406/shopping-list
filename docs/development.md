@@ -22,10 +22,11 @@ firebase.json
 
 業務ルールの置き場所と依存の向きは、次のとおりとする。
 
-- 業務ルールは、そのルールを扱う`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない。
-- `shared/domain/`には、複数の`features/*`の間で一致していないと要件を満たせない業務ルールだけを置く。追加するPRには、一致が必要な要件のIDを書く。
+- 業務ルールは、そのルールを扱う`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない（例：リストの数量といつもの数量）。意味が同じルールは1か所にだけ書く（理由はADR 0004）。
+- `shared/domain/`には、複数の`features/*`の間で一致していないと要件を満たせない業務ルールだけを置く（例：商品名の同一視、FR-013・FR-019）。追加するPRには、一致が必要な要件のIDを書く。
 - `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く。文字数の上限などの業務上の値は、呼び出し側から渡す。
 - 依存の向きは`features/*/domain`→`shared/domain`→`shared/utils`とする。`features/*/domain`から`shared/utils`を直接参照してよい。`shared/`から`features/`は参照しない。
+- `features/*/domain`と`shared/domain`の業務ルールは、純粋関数で書く（理由はADR 0004）。
 - `features/*/domain`と`shared/domain`は、Vue・Pinia・Firebaseに依存しない。
 
 ## 承認ゲート
