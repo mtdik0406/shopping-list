@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.6
+- 版: v0.9.7
 
 ## リポジトリ推奨構成
 
@@ -9,7 +9,7 @@ src/
   app/{router,providers}/
   features/{auth,groups,invitations,stores,staples,shopping-lists}/
     [feature]/{components,application,domain,infrastructure}/
-  shared/{components,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
+  shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
   main.ts
 tests/{unit,integration,security-rules,e2e}/
 docs/   # 文書の一覧は docs/README.md
@@ -18,7 +18,15 @@ firestore.indexes.json
 firebase.json
 ```
 
-小規模MVPを優先し、featureに不要なフォルダを予め大量作成しない。Domain層の純粋関数にはFirebase SDKを入れない。Applicationでユースケースを調停し、Repositoryインターフェース越しにFirestoreへアクセス。Piniaはローカル画面状態を保持するがサーバー正本の二重管理を避ける。UIの見た目・振る舞い・文言は `docs/ui.md` と `tokens.css` に従い、プロトタイプのHTMLは移植せずVueで作り直す。
+小規模MVPを優先し、featureに不要なフォルダを予め大量作成しない。Applicationでユースケースを調停し、Repositoryインターフェース越しにFirestoreへアクセス。Piniaはローカル画面状態を保持するがサーバー正本の二重管理を避ける。UIの見た目・振る舞い・文言は `docs/ui.md` と `tokens.css` に従い、プロトタイプのHTMLは移植せずVueで作り直す。
+
+業務ルールの置き場所と依存の向きは、次のとおりとする。
+
+- 業務ルールは、そのルールを扱う`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない。
+- `shared/domain/`には、複数の`features/*`の間で一致していないと要件を満たせない業務ルールだけを置く。追加するPRには、一致が必要な要件のIDを書く。
+- `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く。文字数の上限などの業務上の値は、呼び出し側から渡す。
+- 依存の向きは`features/*/domain`→`shared/domain`→`shared/utils`とする。`features/*/domain`から`shared/utils`を直接参照してよい。`shared/`から`features/`は参照しない。
+- `features/*/domain`と`shared/domain`は、Vue・Pinia・Firebaseに依存しない。
 
 ## 承認ゲート
 
