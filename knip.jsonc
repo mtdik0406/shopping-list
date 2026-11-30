@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // 画面の実装（Issue #11）で使う。使い始めたら設定のヒントがエラーになるので、この行を消す。
+  "ignoreDependencies": ["@lucide/vue"],
+  "treatConfigHintsAsErrors": true,
+}

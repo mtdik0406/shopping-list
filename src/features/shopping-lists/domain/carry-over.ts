@@ -1,0 +1,35 @@
+import type { ListItem, NewItem } from './item'
+
+interface SourceList {
+  readonly storeId: string
+  readonly items: readonly ListItem[]
+}
+
+interface CarryOver {
+  readonly storeId: string
+  readonly items: readonly NewItem[]
+}
+
+/** 引き継ぎの候補（FR-027）。 */
+export function carryOverCandidates(items: readonly ListItem[]): ListItem[] {
+  return items.filter((item) => !item.purchased)
+}
+
+/** 選んだ未購入の商品を、同じ購入先の新しいリストへ写す内容を作る（FR-027・028）。 */
+export function carryOver(
+  source: SourceList,
+  selectedIds: ReadonlySet<string>,
+  memberUids: readonly string[],
+  operatorUid: string,
+): CarryOver {
+  const items = carryOverCandidates(source.items)
+    .filter((item) => selectedIds.has(item.id))
+    .map(({ name, quantity, assigneeUid }): NewItem => ({
+      name,
+      quantity,
+      // 仮：履歴には以前のメンバーの担当が残るが、新しい商品の担当は所属メンバーに限る（FR-022）。
+      assigneeUid: memberUids.includes(assigneeUid) ? assigneeUid : operatorUid,
+      purchased: false,
+    }))
+  return { storeId: source.storeId, items }
+}
