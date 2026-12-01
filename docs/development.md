@@ -20,18 +20,20 @@ firebase.json
 
 小規模MVPを優先し、featureに不要なフォルダを予め大量作成しない。Applicationでユースケースを調停し、Repositoryインターフェース越しにFirestoreへアクセス。Piniaはローカル画面状態を保持するがサーバー正本の二重管理を避ける。UIの見た目・振る舞い・文言は `docs/ui.md` と `tokens.css` に従い、プロトタイプのHTMLは移植せずVueで作り直す。
 
-業務ルールの置き場所と依存の向きは、次のとおりとする。
+業務ルールの置き場所と依存の向きは、次のとおりとする（理由はADR 0008）。
 
 - 業務ルールは、そのルールを扱う`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない（例：リストの数量といつもの数量）。意味が同じルールは1か所にだけ書く（理由はADR 0004）。
-- `shared/domain/`には、複数の`features/*`の間で一致していないと要件を満たせない業務ルールのうち、持ち主の`features/*`を1つに決められないもの、または持ち主に置くと依存が循環するものだけを置く（例：商品名の同一視、FR-013・FR-019）。追加するPRには、一致が必要な要件のIDを書く。
-- `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く。文字数の上限などの業務上の値は、呼び出し側から渡す。
+- `shared/domain/`には、意味が同じ業務ルールで、複数の`features/*`の間で一致していないと要件を満たせないもののうち、持ち主の`features/*`を1つに決められないもの、または持ち主に置くと依存が循環するものだけを置く（例：商品名の長さと同一視、FR-013・FR-015・FR-019・FR-036）。追加するPRには、一致が必要な要件のIDを書く。IDがない要件は、文書名と章で示す。
+- `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く（例：書記素を数える処理）。
 - `features/*/domain`から参照してよいアプリ内のコードは、同じ`features/*`の`domain`、下の表にある参照先の`domain`、`shared/domain`、`shared/utils`だけとする。
 - `shared/domain`から参照してよいアプリ内のコードは`shared/domain`と`shared/utils`だけ、`shared/utils`からは`shared/utils`だけとする。`shared/`から`features/`は参照しない。
 - `features/*`の`components`・`application`・`infrastructure`は、`shared/domain`と`shared/utils`を直接参照してよい。
+- `application`は、同じ`features/*`の`domain`に加えて、調整に必要なほかの`features/*`の`domain`も参照してよい。判定は`application`に書かず、そのルールを置いた`domain`に書く。
+- `components`からの`features/*`の参照、`application`どうしの参照、Repositoryインターフェースの置き場所は、最初のユースケースを作るときに決める。
 - `features/*/domain`と`shared/domain`の業務ルールは、純粋関数で書く（理由はADR 0004）。
-- `features/*/domain`・`shared/domain`・`shared/utils`は、Vue・Pinia・Firebaseに、直接にも間接にも依存しない。
+- `features/*/domain`・`shared/domain`・`shared/utils`は、Vue・Pinia・Firebase・検証ライブラリに、直接にも間接にも依存しない（検証ライブラリの理由はADR 0004）。
 
-ほかの`features/*`の`domain`への参照は、次の表の向きに限る。必要になるまで参照を増やさない。相手を指すだけなら、Entity全体ではなくIDの型を使う。向きを追加・変更するPRには、関係を示す要件のIDを書く。循環は認めない。
+`features/*/domain`からほかの`features/*/domain`への参照は、型だけの参照も含めて、次の表の向きに限る。必要になるまで参照を増やさない。相手を指すだけなら、Entity全体ではなくIDを使う。IDの型は、それが指すものを持つ`features/*/domain`に置き、表の向きで参照できないときは`string`を使う。`shared/domain`にはIDの型を置かない。向きを追加・変更するPRには、関係を示す要件のIDを書く。循環は認めない。
 
 | 参照元の`domain` | 参照先の`domain` | 関係                                                                                                  |
 | ---------------- | ---------------- | ----------------------------------------------------------------------------------------------------- |
@@ -40,7 +42,7 @@ firebase.json
 | `shopping-lists` | `groups`         | 商品の担当者は所属メンバー（FR-022）                                                                  |
 | `invitations`    | `groups`         | 申請が承認されるとメンバーになる（FR-005、FR-006）。グループが2人の間はリンクを発行できない（FR-004） |
 
-`staples`と`shopping-lists`の間のやり取り（FR-015、FR-036）と、脱退・除外のときの担当の再割り当て（FR-007）は、`application`で調整する。
+表にない向きの連携は、`application`で調整する（例：`staples`と`shopping-lists`の間のやり取りはFR-015・FR-036、脱退・除外のときの担当の再割り当てはFR-007、グループの削除はFR-008、購入先の削除はFR-012）。
 
 ## 承認ゲート
 

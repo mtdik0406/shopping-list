@@ -2,16 +2,16 @@
 
 ## 文書
 
-| 文書                               | 書くこと                                                   |
-| ---------------------------------- | ---------------------------------------------------------- |
-| [product.md](product.md)           | 目的、対象ユーザー、提供価値、成功基準                     |
-| [requirements.md](requirements.md) | 期待する動作、値と範囲、用語、RISK の定義（FR・NFR・RISK） |
-| [acceptance.md](acceptance.md)     | 確かめ方（AC・AC-N・T-INV）                                |
-| [architecture.md](architecture.md) | 実現方法（構成、データモデル、同期、権限、削除）           |
-| [ui.md](ui.md)                     | 画面、文言、見た目と操作（S-xx）                           |
-| [validation.md](validation.md)     | RISK と PoC の対応、検証の手順と結果（PoC・Pnn-nn）        |
-| [development.md](development.md)   | 開発の進め方、承認ゲート、テスト、文書の書き方             |
-| [adr/](adr/README.md)              | 決定の理由                                                 |
+| 文書                               | 書くこと                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| [product.md](product.md)           | 目的、対象ユーザー、提供価値、成功基準                                       |
+| [requirements.md](requirements.md) | 期待する動作、値と範囲、用語、RISK の定義（FR・NFR・RISK）                   |
+| [acceptance.md](acceptance.md)     | 確かめ方（AC・AC-N・T-INV）                                                  |
+| [architecture.md](architecture.md) | 実現方法（構成、データモデル、同期、権限、削除）                             |
+| [ui.md](ui.md)                     | 画面、文言、見た目と操作（S-xx）                                             |
+| [validation.md](validation.md)     | RISK と PoC の対応、検証の手順と結果（PoC・Pnn-nn）                          |
+| [development.md](development.md)   | 開発の進め方、リポジトリの構成と依存の向き、承認ゲート、テスト、文書の書き方 |
+| [adr/](adr/README.md)              | 決定の理由                                                                   |
 
 `ui-prototype/Main.dc.html` は、操作できるプロトタイプのソース（挙動・文言の参照用で、正本ではない。単体のブラウザでは表示できない）。食い違うときの扱いは [ui.md](ui.md) の冒頭に書く。
 
