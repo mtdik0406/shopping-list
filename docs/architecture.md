@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.5
+- 版: v0.9.6
 - 状態: **PoC未実施。実装可能性を保証しない**
 - 正本: `product.md`、`requirements.md`、`acceptance.md`。UIは`ui.md`・`tokens.css`
 - 要件優先順位: 承認済み業務要件 > 本設計案。相違が生じた場合、要件を勝手に変更せず承認ゲートへ戻す。
@@ -44,7 +44,7 @@ iPhone Safari/PWA, Android Chrome/PWA
             optional local persistent cache / outbox metadata
 ```
 
-UI層からFirestoreを直接変更しない。ドメイン層はFirebaseに依存しない。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
+UI層からFirestoreを直接変更しない。ドメイン層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
 
 ## 4. データモデル（設計候補、PoCにより改訂あり）
 
