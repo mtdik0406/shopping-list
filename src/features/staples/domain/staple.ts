@@ -1,14 +1,11 @@
-import type { NameError } from '@/shared/utils/name'
-import {
-  parseProductName,
-  parseQuantity,
-  type QuantityError,
-  toNameKey,
-} from '@/shared/utils/product'
+import { parseUsualQuantity, type UsualQuantityError } from './usual-quantity'
+import type { StoreId } from '@/features/stores/domain/store'
+import type { NameError } from '@/shared/domain/name-policy'
+import { parseProductName, toNameKey } from '@/shared/domain/product-name'
 import { err, ok, type Result } from '@/shared/utils/result'
 
 interface StapleValues {
-  readonly storeId: string
+  readonly storeId: StoreId
   readonly name: string
   readonly usualQty: number
 }
@@ -27,11 +24,11 @@ export function checkStaple(
   input: StapleValues,
 ): Result<
   StapleValues,
-  NameError | QuantityError | { readonly code: 'staple-duplicate'; readonly name: string }
+  NameError | UsualQuantityError | { readonly code: 'staple-duplicate'; readonly name: string }
 > {
   const name = parseProductName(input.name)
   if (!name.ok) return name
-  const usualQty = parseQuantity(input.usualQty)
+  const usualQty = parseUsualQuantity(input.usualQty)
   if (!usualQty.ok) return usualQty
 
   const key = toNameKey(name.value)

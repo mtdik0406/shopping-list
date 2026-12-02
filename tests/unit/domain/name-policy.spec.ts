@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { parseNickname } from '@/features/groups/domain/nickname'
 import { resolveListName } from '@/features/shopping-lists/domain/list'
 import { checkStoreName } from '@/features/stores/domain/store'
-import { countCharacters } from '@/shared/utils/name'
-import { parseProductName } from '@/shared/utils/product'
+import { parseProductName } from '@/shared/domain/product-name'
+import { countGraphemes } from '@/shared/utils/grapheme'
 
 const date = { year: 2026, month: 11, day: 24 }
 
@@ -38,7 +38,7 @@ describe('T-INV-01 名前の長さ', () => {
 describe('T-INV-01 空白として扱わない文字', () => {
   it('ゼロ幅空白は取り除かず、1文字と数える', () => {
     expect(parseProductName('\u200B')).toEqual({ ok: true, value: '\u200B' })
-    expect(countCharacters('\u200B')).toBe(1)
+    expect(countGraphemes('\u200B')).toBe(1)
   })
 })
 
@@ -52,7 +52,7 @@ describe('T-INV-01 文字数は書記素で数える', () => {
     { label: '半角カナと濁点', text: 'ｶﾞ', count: 1 },
     { label: '組文字', text: '㌔', count: 1 },
   ])('$label', ({ text, count }) => {
-    expect(countCharacters(text)).toBe(count)
+    expect(countGraphemes(text)).toBe(count)
   })
 
   it('NFKC で長くなる名前も、入力したままの文字数で判定する', () => {

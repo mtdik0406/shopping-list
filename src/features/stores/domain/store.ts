@@ -1,10 +1,12 @@
-import { type NameError, parseName } from '@/shared/utils/name'
+import { type NameError, parseName } from '@/shared/domain/name-policy'
 import { err, type Result } from '@/shared/utils/result'
+
+export type StoreId = string
 
 const MAX_STORE_NAME_LENGTH = 50
 
 interface Store {
-  readonly id: string
+  readonly id: StoreId
   readonly name: string
 }
 
@@ -14,7 +16,7 @@ interface Store {
  */
 export function checkStoreName(
   stores: readonly Store[],
-  editingId: string | null,
+  editingId: StoreId | null,
   input: string,
 ): Result<string, NameError | { readonly code: 'store-duplicate'; readonly name: string }> {
   const name = parseName(input, MAX_STORE_NAME_LENGTH)

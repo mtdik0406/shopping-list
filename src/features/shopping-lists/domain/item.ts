@@ -1,17 +1,13 @@
-import type { NameError } from '@/shared/utils/name'
-import {
-  MAX_QUANTITY,
-  parseProductName,
-  parseQuantity,
-  type QuantityError,
-  toNameKey,
-} from '@/shared/utils/product'
+import { MAX_QUANTITY, parseQuantity, type QuantityError } from './quantity'
+import type { UserUid } from '@/features/groups/domain/user-uid'
+import type { NameError } from '@/shared/domain/name-policy'
+import { parseProductName, toNameKey } from '@/shared/domain/product-name'
 import { err, ok, type Result } from '@/shared/utils/result'
 
 export interface ItemValues {
   readonly name: string
   readonly quantity: number
-  readonly assigneeUid: string
+  readonly assigneeUid: UserUid
 }
 
 export interface NewItem extends ItemValues {
@@ -37,7 +33,7 @@ export type AddItemError =
 export function addItem(
   items: readonly ListItem[],
   input: ItemValues,
-  memberUids: readonly string[],
+  memberUids: readonly UserUid[],
 ): Result<Addition, AddItemError> {
   const name = parseProductName(input.name)
   if (!name.ok) return name

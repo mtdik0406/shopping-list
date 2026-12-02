@@ -1,12 +1,13 @@
+import type { StoreId } from '@/features/stores/domain/store'
 import { type CalendarDate, formatCalendarDate } from '@/shared/utils/calendar-date'
-import { type NameError, parseName } from '@/shared/utils/name'
+import { type NameError, parseName } from '@/shared/domain/name-policy'
 import { ok, type Result } from '@/shared/utils/result'
 
 const MAX_LIST_NAME_LENGTH = 50
 
 interface ListBase {
   readonly name: string
-  readonly storeId: string
+  readonly storeId: StoreId
 }
 
 export interface ActiveList extends ListBase {

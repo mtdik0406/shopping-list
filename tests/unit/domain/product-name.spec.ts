@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_QUANTITY, parseQuantity, toNameKey } from '@/shared/utils/product'
-
-describe('T-INV-01 数量', () => {
-  it.each([1, 9])('%d を受け付ける', (quantity) => {
-    expect(parseQuantity(quantity)).toEqual({ ok: true, value: quantity })
-  })
-
-  it.each([0, 10, 1.5, -1, NaN, Infinity])('%d を拒否する', (quantity) => {
-    expect(parseQuantity(quantity)).toEqual({ ok: false, error: { code: 'quantity-invalid' } })
-  })
-
-  it('初期値は1', () => {
-    expect(DEFAULT_QUANTITY).toBe(1)
-  })
-})
+import { toNameKey } from '@/shared/domain/product-name'
 
 describe('T-INV-02 商品名の正規化（NFKC と小文字化）', () => {
   it.each([

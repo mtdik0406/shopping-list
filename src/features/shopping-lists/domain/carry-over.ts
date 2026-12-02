@@ -1,12 +1,14 @@
 import type { ListItem, NewItem } from './item'
+import type { UserUid } from '@/features/groups/domain/user-uid'
+import type { StoreId } from '@/features/stores/domain/store'
 
 interface SourceList {
-  readonly storeId: string
+  readonly storeId: StoreId
   readonly items: readonly ListItem[]
 }
 
 interface CarryOver {
-  readonly storeId: string
+  readonly storeId: StoreId
   readonly items: readonly NewItem[]
 }
 
@@ -19,8 +21,8 @@ export function carryOverCandidates(items: readonly ListItem[]): ListItem[] {
 export function carryOver(
   source: SourceList,
   selectedIds: ReadonlySet<string>,
-  memberUids: readonly string[],
-  operatorUid: string,
+  memberUids: readonly UserUid[],
+  operatorUid: UserUid,
 ): CarryOver {
   const items = carryOverCandidates(source.items)
     .filter((item) => selectedIds.has(item.id))

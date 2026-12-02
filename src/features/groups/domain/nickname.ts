@@ -1,4 +1,4 @@
-import { type NameError, parseName } from '@/shared/utils/name'
+import { type NameError, parseName } from '@/shared/domain/name-policy'
 import type { Result } from '@/shared/utils/result'
 
 const MAX_NICKNAME_LENGTH = 20
