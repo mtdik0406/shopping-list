@@ -35,10 +35,29 @@ describe('T-INV-01 名前の長さ', () => {
   })
 })
 
-describe('T-INV-01 空白として扱わない文字', () => {
-  it('ゼロ幅空白は取り除かず、1文字と数える', () => {
-    expect(parseProductName('\u200B')).toEqual({ ok: true, value: '\u200B' })
-    expect(countGraphemes('\u200B')).toBe(1)
+describe('T-INV-01 見えない文字', () => {
+  it.each([
+    { label: 'ゼロ幅空白', input: '​' },
+    { label: 'ゼロ幅接合子', input: '‍' },
+    { label: 'ワードジョイナー', input: '⁠' },
+    { label: 'ソフトハイフン', input: '­' },
+    { label: 'ハングルの埋め字', input: 'ㅤ' },
+    { label: '異体字セレクタ', input: '️' },
+    { label: '空白との組み合わせ', input: ' ​　‍ ' },
+  ])('$label だけの名前を拒否する', ({ input }) => {
+    expect(parseProductName(input)).toEqual({ ok: false, error: { code: 'name-empty' } })
+  })
+
+  it('見える文字と一緒なら取り除かず、1文字と数える', () => {
+    expect(parseProductName('牛乳​')).toEqual({ ok: true, value: '牛乳​' })
+    expect(countGraphemes('​')).toBe(1)
+  })
+
+  it('ゼロ幅接合子を含む絵文字は受け付ける', () => {
+    expect(parseProductName('\u{1F468}‍\u{1F469}‍\u{1F467}')).toEqual({
+      ok: true,
+      value: '\u{1F468}‍\u{1F469}‍\u{1F467}',
+    })
   })
 })
 
