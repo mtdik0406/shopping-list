@@ -11,8 +11,8 @@
 ## 実施方法
 
 - Emulatorは`demo-`で始まるプロジェクトID（`.firebaserc`。Rulesのテストでは`initializeTestEnvironment`にも同じIDを渡す）で起動する。`demo-`のプロジェクトは実際の設定とリソースを持たず、コードはEmulatorとだけやり取りし、Emulatorが動いていないサービスへのアクセスは失敗する（Firebase公式「Connect your app to the Cloud Firestore Emulator」）。これにより、テストの接続先はEmulatorに固定される。アプリの接続先は、アプリがFirebaseを使い始めるときにEmulatorに固定する。firebase-toolsはdevDependencyとする。
-- firebase-toolsの`engines`はNode 24までを列挙しており、`.nvmrc`の版のNodeで動くことは公式には明記されていない（未検証。CIのジョブ「Security Rules（Emulator）」は`.nvmrc`の版のNodeで動いている）。
-- Firestore Emulatorの実行にはJavaが要る。firebase-tools 15で21未満のJavaの対応が削除された（firebase-toolsのv15.0.0のリリースノート）。公式ドキュメントの「JDK 11以上」の記述は古い。CIで入れる版の正本は`.github/workflows/ci.yml`。
+- firebase-toolsが`.nvmrc`の版のNodeに対応することは、公式に明記されていない（未検証）。CIのジョブ「Security Rules（Emulator）」は、この版のNodeで成功している。
+- Firestore Emulatorの実行にはJavaが要る。必要な版はfirebase-toolsのリリースノートに従う（公式ドキュメントのJDKの版の記述は古い）。CIで入れる版の正本は`.github/workflows/ci.yml`。
 - 段階1（Node + Vitest + `@firebase/rules-unit-testing` + Web SDK）：Rulesの許可・拒否、トランザクション、同時操作の競合（100回以上）。
 - 段階2（Playwright Chromium・WebKit + 永続キャッシュ）：オフライン → 再読み込み → 相手の終了・削除 → 復帰（P01-04・07・08）。WebKitはiOS Safariと同一ではないため、ここだけでPASSにしない。
 - 競合の試験では、処理が重なったことと、確定した順序ごとの件数を記録する。一方の順序しか出なければ、もう一方の順序も順に実行して確かめる。
