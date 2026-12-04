@@ -27,5 +27,6 @@
 | CI の実装と実行条件（必須の項目は development.md） | `.github/workflows/`、`.github/dependabot.yml` |
 | 色・書体・余白などの値                             | `src/shared/styles/tokens.css`                 |
 | 作業の単位、検討中の事項                           | GitHub Issue（検討中はラベル「検討中」）       |
+| AI エージェントへの指示、hook と権限の設定         | `AGENTS.md`、`.claude/settings.json`           |
 
 1つの事実は1か所にだけ書き、ほかの文書からは ID かファイル名で参照する（書き方は [development.md](development.md)「文書の書き方と改訂」）。
