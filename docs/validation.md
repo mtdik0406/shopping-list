@@ -10,7 +10,7 @@
 
 ## 実施方法
 
-- Emulatorは`demo-`で始まるプロジェクトID（`.firebaserc`）で起動する。アプリの接続先は、アプリがFirebaseを使い始めるときにEmulatorに固定する。firebase-toolsはdevDependencyとする。
+- Emulatorは`demo-`で始まるプロジェクトID（`.firebaserc`）で起動する。PoCでアプリを動かすときは、アプリの接続先をEmulatorにする。firebase-toolsはdevDependencyとする。
 - 段階1（Node + Vitest + `@firebase/rules-unit-testing` + Web SDK）：Rulesの許可・拒否、トランザクション、同時操作の競合（100回以上）。
 - 段階2（Playwright Chromium・WebKit + 永続キャッシュ）：オフライン → 再読み込み → 相手の終了・削除 → 復帰（P01-04・07・08）。WebKitはiOS Safariと同一ではないため、ここだけでPASSにしない。
 - 競合の試験では、処理が重なったことと、確定した順序ごとの件数を記録する。一方の順序しか出なければ、もう一方の順序も順に実行して確かめる。
