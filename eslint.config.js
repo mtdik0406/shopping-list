@@ -1,3 +1,4 @@
+import js from '@eslint/js'
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
 import prettierConfig from 'eslint-config-prettier'
 import pluginVue from 'eslint-plugin-vue'
@@ -13,6 +14,7 @@ export default defineConfigWithVueTs(
     name: 'app/globals',
     languageOptions: { globals: { ...globals.browser } },
   },
+  js.configs.recommended,
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.strictTypeChecked,
   {
