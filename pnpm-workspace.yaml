@@ -1,3 +1,14 @@
 strictDepBuilds: true
-allowBuilds: {}
+# 次のスクリプトは不要なので実行しない。
+# @firebase/util：Firebase App Hosting の自動設定を生成する。protobufjs：版の確認だけ。
+# re2：Hosting の Emulator（superstatic）が使うネイティブモジュール。Hosting は使わない。
+allowBuilds:
+  '@firebase/util': false
+  protobufjs: false
+  re2: false
 minimumReleaseAge: 1440
+# pnpm audit の high を解消する（どちらも開発用の依存の下にある）。
+# tar：firebase-tools が App Hosting のデプロイでだけ使う。@grpc/grpc-js：firebase の Firestore SDK が使う。
+overrides:
+  'tar@<8.0.4': 8.1.2
+  '@grpc/grpc-js@<1.13.6': 1.14.7
