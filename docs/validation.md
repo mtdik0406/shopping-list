@@ -1,6 +1,6 @@
 # 技術検証計画と判定台帳 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.5
+- 版: v0.9.6
 - **実行ステータス：PoC-01〜05すべて未実施。テスト成功、費用0円、30日削除の達成を保証しない。**
 - 共通原則: Emulator結果は実機挙動を証明しない。Firebase公式の仕様記述だけでアプリ固有の競合・削除処理を合格としない。
 
@@ -10,7 +10,8 @@
 
 ## 実施方法
 
-- Emulatorは`demo-`で始まるプロジェクトIDで起動し、アプリの接続先をEmulatorに固定する（`demo-`の扱いは着手時に公式で確認する）。firebase-toolsはdevDependencyとする。
+- Emulatorは`demo-`で始まるプロジェクトID（`.firebaserc`）で起動する。`demo-`のプロジェクトは実際の設定とリソースを持たず、コードはEmulatorとだけやり取りし、Emulatorが動いていないサービスへのアクセスは失敗する（Firebase公式「Connect your app to the Cloud Firestore Emulator」）。これにより、テストの接続先はEmulatorに固定される。アプリの接続先は、アプリがFirebaseを使い始めるときにEmulatorに固定する。firebase-toolsはdevDependencyとする。
+- firebase-toolsがNode 26で動くことは、公式には明記されていない（未検証。動作はCIで確かめている）。
 - 段階1（Node + Vitest + `@firebase/rules-unit-testing` + Web SDK）：Rulesの許可・拒否、トランザクション、同時操作の競合（100回以上）。
 - 段階2（Playwright Chromium・WebKit + 永続キャッシュ）：オフライン → 再読み込み → 相手の終了・削除 → 復帰（P01-04・07・08）。WebKitはiOS Safariと同一ではないため、ここだけでPASSにしない。
 - 競合の試験では、処理が重なったことと、確定した順序ごとの件数を記録する。一方の順序しか出なければ、もう一方の順序も順に実行して確かめる。
