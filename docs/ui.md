@@ -1,6 +1,6 @@
 # UI設計 — 家族共有型・買い物リストPWA
 
-- 版：v1.0.5
+- 版：v1.0.6
 - 正本：`product.md`、`requirements.md`、`acceptance.md`、`architecture.md`、`validation.md`、`development.md`
 - 付属：`tokens.css`（デザイントークン）、Designキャンバス「買い物リストPWA STEP4 UI/UX」（操作できるプロトタイプほか5ボード）
 
@@ -237,7 +237,7 @@
 | オフラインで使えない操作 | 「オフラインのため使えません」                                                                 |
 | 結果                     | 「納豆 を追加」「牛乳 ×3（合算）」「保存しました」「履歴に移しました」「リストを削除しました」 |
 
-- 文字数は書記素単位（`Intl.Segmenter`）を候補とし、domainのテストで確定する。
+- 名前の空・文字数・同一視の判定は`architecture.md`「入力規則」に従う。
 - UIはdomainの判定結果だけを表示し、独自に正規化しない。
 
 ## 7. デザインシステム
