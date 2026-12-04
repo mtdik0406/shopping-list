@@ -21,7 +21,7 @@
 - ADR の追加と変更、要件・受け入れ条件・UI 設計の解釈が分かれる点
 - `AGENTS.md`・`.claude/` の hook と設定の変更
 
-PR の merge、main への push・commit、Firebase へのデプロイ、`--no-verify` は hook（`.claude/hooks/guard-bash.sh`）でも拒否する。hook は引用符の外にあるコマンドを見るので、PR の本文はヒアドキュメントではなく `--body-file` で渡す。
+PR の merge と Firebase へのデプロイは `.claude/settings.json` の `permissions.deny` でも拒否し、main への push は GitHub のブランチ保護で拒否する。どちらも想定外の呼び出し方までは防がないので、迂回しない。
 
 ## 層と境界
 
