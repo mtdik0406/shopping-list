@@ -19,8 +19,9 @@
 - Security Rules で許可する範囲の確定と変更
 - 依存の追加（`package.json`）
 - ADR の追加と変更、要件・受け入れ条件・UI 設計の解釈が分かれる点
+- `AGENTS.md`・`.claude/` の hook と設定の変更
 
-PR の merge、main への push・commit、Firebase へのデプロイ、`--no-verify` は hook（`.claude/hooks/guard-bash.sh`）でも拒否する。
+PR の merge、main への push・commit、Firebase へのデプロイ、`--no-verify` は hook（`.claude/hooks/guard-bash.sh`）でも拒否する。hook は引用符の外にあるコマンドを見るので、PR の本文はヒアドキュメントではなく `--body-file` で渡す。
 
 ## 層と境界
 
