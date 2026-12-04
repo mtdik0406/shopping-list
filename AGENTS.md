@@ -11,22 +11,13 @@
 
 ## 利用者に判断を求めること
 
-次は実行も確定もせず、選択肢と推奨を示して利用者に判断を求める。それ以外は自律的に進める。
+何を止めて聞き、何を PR に明記して進め、何を自律的に進めるかは、`docs/development.md`「承認ゲート」に従う。レビューの分担は同じ文書の「Pull Request運用」に従う。
 
-- `docs/development.md`「承認ゲート」に挙げた操作と変更
-- PR の merge、main への push・commit
-- Firestore に保存するデータの形（フィールド名・型・ドキュメントの階層）の確定と変更
-- Security Rules で許可する範囲の確定と変更
-- 依存の追加（`package.json`）
-- ADR の追加と変更、要件・受け入れ条件・UI 設計の解釈が分かれる点
-- `AGENTS.md`・`.claude/` の hook と設定の変更
-
-PR の merge と Firebase へのデプロイは `.claude/settings.json` の `permissions.deny` でも拒否し、main への push は GitHub のブランチ保護で拒否する。どちらも想定外の呼び出し方までは防がないので、迂回しない。
+PR の merge と Firebase へのデプロイ（どちらも承認ゲートの区分1）は、`.claude/settings.json` の `permissions.deny` でも拒否し、main への push は GitHub のブランチ保護で拒否する。どちらも想定外の呼び出し方までは防がないので、迂回しない。
 
 ## 層と境界
 
 - 置き場所と参照の向きは `docs/development.md`「リポジトリ推奨構成」と ADR 0008 に従う。`domain` と `shared` の向きは ESLint（`eslint.boundaries.js`）が検査する。
-- 「最初のユースケースを作るときに決める」とした点に当たったら、黙って決めずに、案を ADR の草案として PR に含め、利用者に判断を求める。
 - 業務ルールは `domain` に純粋関数で書き、`components`・`application` に判定を書かない。
 
 ## 作業の進め方

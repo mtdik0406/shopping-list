@@ -8,5 +8,14 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "eslint.config.js", "eslint.boundaries.js", "stylelint.config.js"]
+  "include": [
+    "vite.config.ts",
+    "vitest.rules.config.ts",
+    "playwright.config.ts",
+    "eslint.config.js",
+    "eslint.boundaries.js",
+    "stylelint.config.js",
+    "tests/security-rules/**/*.ts",
+    "tests/e2e/**/*.ts"
+  ]
 }
