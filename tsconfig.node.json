@@ -8,5 +8,5 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "eslint.config.js", "stylelint.config.js"]
+  "include": ["vite.config.ts", "eslint.config.js", "eslint.boundaries.js", "stylelint.config.js"]
 }
