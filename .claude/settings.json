@@ -5,7 +5,9 @@
       "Bash(gh api *merge*)",
       "Bash(firebase deploy *)",
       "Bash(pnpm exec firebase deploy *)",
-      "Bash(npx firebase deploy *)"
+      "Bash(npx firebase deploy *)",
+      "Bash(npx *firebase-tools* deploy*)",
+      "Bash(pnpm dlx *firebase-tools* deploy*)"
     ]
   },
   "hooks": {
