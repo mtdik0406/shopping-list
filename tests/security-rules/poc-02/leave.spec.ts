@@ -6,7 +6,13 @@ import {
 import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv, readAsAdmin, writeAsAdmin } from './env'
-import { clearMembership, createGroup, joinByInvitation, removeMember } from './operations'
+import {
+  clearMembership,
+  createGroup,
+  createInvitation,
+  joinByInvitation,
+  removeMember,
+} from './operations'
 import { groupWithInvitation, type Scenario } from './scenario'
 
 let env: RulesTestEnvironment
@@ -73,6 +79,14 @@ describe('P02-07 脱退・除外', () => {
     await expectNoAccess(s)
     await assertSucceeds(clearMembership(s.db('B'), 'B'))
     await assertSucceeds(createGroup(s.db('B'), 'B', 'B'))
+  })
+
+  it('除外の直後に同じグループへ招待し直されたら、残った所属の印を消して参加できる', async () => {
+    const s = await twoMembersWithLists()
+    await removeMember(s.db('A'), 'A', s.groupId, 'B')
+    const fresh = await createInvitation(s.db('A'), s.groupId, 'b@example.com')
+    expect(await joinByInvitation(s.db('B'), 'B', s.groupId, fresh, 'B')).toBe('joined')
+    expect((await readAsAdmin(env, `groups/${s.groupId}`))?.memberUids).toEqual(['A', 'B'])
   })
 
   it('所属しているうちは、本人が所属を消せない', async () => {

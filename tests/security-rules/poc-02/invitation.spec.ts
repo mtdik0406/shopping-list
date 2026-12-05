@@ -23,6 +23,7 @@ import {
   revokeInvitation,
 } from './operations'
 import { rawCreateInvitation, rawJoin } from './raw'
+import { expectGroupInvariants } from './invariants'
 import { groupWithInvitation } from './scenario'
 
 // validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
@@ -101,16 +102,16 @@ describe('P02-03 期限（サーバーの時刻）', () => {
     const future = Timestamp.fromMillis(Date.now() + 24 * HOUR)
     await revokeInvitation(admin, s.groupId, s.invitationId)
     // 時刻のほかは成立する書き込みにして、時刻の検査だけで拒否されることを確かめる。
-    const create = (id: string, createdAt: unknown) =>
-      rawCreateInvitation(admin, s.groupId, id, {
+    const create = (createdAt: unknown) =>
+      rawCreateInvitation(admin, s.groupId, {
         inviteeEmail: 'b@example.com',
         createdAt,
         status: 'active',
       })
-    await assertFails(create('future', future))
-    await assertSucceeds(create('server', serverTimestamp()))
-    await assertFails(rawJoin(s.db('B'), 'B', s.groupId, 'server', { consumedAt: future }))
-    await assertSucceeds(rawJoin(s.db('B'), 'B', s.groupId, 'server'))
+    await assertFails(create(future))
+    const id = await assertSucceeds(create(serverTimestamp()))
+    await assertFails(rawJoin(s.db('B'), 'B', s.groupId, id, { consumedAt: future }))
+    await assertSucceeds(rawJoin(s.db('B'), 'B', s.groupId, id))
   })
 })
 
@@ -154,6 +155,25 @@ describe('P02-04 取消', () => {
       expect(after).not.toHaveProperty('inviteeEmail')
       const members = (await readAsAdmin(env, `groups/${s.groupId}`))?.memberUids as string[]
       expect(members).toEqual(joined ? ['A', 'B'] : ['A'])
+      await expectGroupInvariants(env, s.groupId)
+    }
+  })
+})
+
+describe('P02-04 取消（読まずに直接書き込む参加）', () => {
+  it(`取消と、読まずに直接書き込む参加を同時に送っても、どちらか一方だけが成立する（${REPEAT.toString()}回）`, async () => {
+    for (let i = 0; i < REPEAT; i++) {
+      await env.clearFirestore()
+      const s = await groupWithInvitation(env)
+      const [revoked, joined] = await settle('取消と、読まずに直接書き込む参加', [
+        revokeInvitation(s.db('A'), s.groupId, s.invitationId, { clientChecks: false }),
+        rawJoin(s.db('B'), 'B', s.groupId, s.invitationId),
+      ])
+      expect([revoked, joined].filter(Boolean)).toHaveLength(1)
+      const after = await invitation(s.groupId, s.invitationId)
+      expect(after?.status).toBe(joined ? 'consumed' : 'revoked')
+      expect(after).not.toHaveProperty('inviteeEmail')
+      await expectGroupInvariants(env, s.groupId)
     }
   })
 })
@@ -163,7 +183,7 @@ describe('P02-10 有効な招待は1件', () => {
     const s = await groupWithInvitation(env)
     await assertFails(createInvitation(s.db('A'), s.groupId, 'c@example.com'))
     await assertFails(
-      rawCreateInvitation(s.db('A'), s.groupId, 'x', {
+      rawCreateInvitation(s.db('A'), s.groupId, {
         inviteeEmail: 'c@example.com',
         createdAt: serverTimestamp(),
         status: 'active',
@@ -192,6 +212,7 @@ describe('P02-10 有効な招待は1件', () => {
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       expect(await activeInvitations(groupId)).toHaveLength(1)
+      await expectGroupInvariants(env, groupId)
     }
   })
 

@@ -77,7 +77,7 @@ describe('P02-12 宛先のメールアドレスの削除', () => {
     const s = await groupWithInvitation(env)
     await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR)
     await assertFails(
-      rawCreateInvitation(s.db('A'), s.groupId, 'x', {
+      rawCreateInvitation(s.db('A'), s.groupId, {
         inviteeEmail: 'c@example.com',
         createdAt: serverTimestamp(),
         status: 'active',

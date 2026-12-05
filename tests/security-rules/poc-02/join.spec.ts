@@ -3,9 +3,18 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
+import { doc, getDoc, serverTimestamp, Timestamp, updateDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createEnv, HOUR, readAsAdmin, setInvitationAge, settle, token, type Token } from './env'
+import {
+  createEnv,
+  HOUR,
+  readAsAdmin,
+  setInvitationAge,
+  settle,
+  token,
+  type Token,
+  writeAsAdmin,
+} from './env'
 import {
   clearMembership,
   createGroup,
@@ -15,6 +24,7 @@ import {
   revokeInvitation,
 } from './operations'
 import { rawCreateInvitation, rawJoin } from './raw'
+import { expectGroupInvariants } from './invariants'
 import { groupWithInvitation } from './scenario'
 
 // validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
@@ -84,12 +94,13 @@ describe('P02-05 宛先の偽装', () => {
   it('宛先は前後の空白がなく小文字でなければ保存できない', async () => {
     const s = await groupWithInvitation(env)
     await revokeInvitation(s.db('A'), s.groupId, s.invitationId)
-    const write = (id: string, inviteeEmail: string) =>
-      rawCreateInvitation(s.db('A'), s.groupId, id, {
-        inviteeEmail,
-        createdAt: serverTimestamp(),
-        status: 'active',
-      })
+    const write = (inviteeEmail: string, id?: string) =>
+      rawCreateInvitation(
+        s.db('A'),
+        s.groupId,
+        { inviteeEmail, createdAt: serverTimestamp(), status: 'active' },
+        id,
+      )
     for (const bad of [
       'C@example.com',
       ' c@example.com',
@@ -99,9 +110,11 @@ describe('P02-05 宛先の偽装', () => {
       'a@example.com',
       `${'c'.repeat(243)}@example.com`,
     ]) {
-      await assertFails(write(`bad-${bad.length.toString()}-${bad.trim()}`, bad))
+      await assertFails(write(bad))
     }
-    await assertSucceeds(write('good', 'c@example.com'))
+    // 文書 ID は取消・参加の後も残るので、宛先を ID に入れる書き込みも拒否する（FR-006）。
+    await assertFails(write('c@example.com', 'c@example.com'))
+    await assertSucceeds(write('c@example.com'))
   })
 })
 
@@ -118,6 +131,21 @@ describe('P02-02 同時の参加', () => {
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       expect(await memberUids(s.groupId)).toEqual(['A', 'B'])
+      await expectGroupInvariants(env, s.groupId)
+    }
+  })
+
+  it(`読まずに直接書き込む参加を2台から同時に送っても、参加は1回だけ（${REPEAT.toString()}回）`, async () => {
+    for (let i = 0; i < REPEAT; i++) {
+      await env.clearFirestore()
+      const s = await groupWithInvitation(env)
+      const results = await settle('読まずに直接書き込む参加を2台から同時に送る', [
+        rawJoin(s.db('B'), 'B', s.groupId, s.invitationId),
+        rawJoin(s.db('B', 1), 'B', s.groupId, s.invitationId),
+      ])
+      expect(results.filter(Boolean)).toHaveLength(1)
+      expect(await memberUids(s.groupId)).toEqual(['A', 'B'])
+      await expectGroupInvariants(env, s.groupId)
     }
   })
 
@@ -154,6 +182,8 @@ describe('P02-02 同時の参加', () => {
       if (joined) expect(group).toBe(s.groupId)
       else expect(group).not.toBe(s.groupId)
       expect((await memberUids(s.groupId)).includes('B')).toBe(joined)
+      await expectGroupInvariants(env, s.groupId)
+      if (group !== null && group !== s.groupId) await expectGroupInvariants(env, group)
     }
   })
 
@@ -194,6 +224,15 @@ describe('P02-11 参加成立後の招待', () => {
     await assertFails(createInvitation(s.db('A'), s.groupId, 'c@example.com'))
     // 使用済みの招待で、宛先と同じメールアドレスを名乗る別の利用者も参加できない。
     await assertFails(rawJoin(s.db('D', 0, token('B')), 'D', s.groupId, s.invitationId))
+    // 人数の条件だけで拒否されることを確かめるため、2人のまま有効な招待を置く（通常の操作では作れない状態）。
+    await writeAsAdmin(env, `groups/${s.groupId}/invitations/${'d'.repeat(20)}`, {
+      inviteeEmail: 'd@example.com',
+      createdAt: Timestamp.now(),
+      status: 'active',
+    })
+    await writeAsAdmin(env, `groups/${s.groupId}`, { activeInvitationId: 'd'.repeat(20) })
+    await assertFails(rawJoin(s.db('D'), 'D', s.groupId, 'd'.repeat(20)))
+    expect(await memberUids(s.groupId)).toEqual(['A', 'B'])
   })
 
   it('1人に戻った後も、使用済み・取り消した・期限切れの招待では参加できず、新しい招待では参加できる', async () => {

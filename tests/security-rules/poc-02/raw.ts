@@ -1,6 +1,7 @@
 // 画面を通さない直接の書き込み。招待を読まずに書くので、拒否が読み取りではなく書き込みの Rules によることを確かめられる。
 import {
   arrayUnion,
+  collection,
   deleteField,
   doc,
   serverTimestamp,
@@ -58,15 +59,16 @@ export function rawJoin(
   return batch.commit()
 }
 
-/** 招待の作成を、前の招待の宛先を消さずに直接書く。 */
-export function rawCreateInvitation(
+/** 招待の作成を、前の招待の宛先を消さずに直接書く。ID を省くと自動生成の ID にする。 */
+export async function rawCreateInvitation(
   db: Firestore,
   groupId: string,
-  invitationId: string,
   data: Record<string, unknown>,
-): Promise<void> {
+  invitationId = doc(collection(db, `groups/${groupId}/invitations`)).id,
+): Promise<string> {
   const batch = writeBatch(db)
   batch.set(doc(db, `groups/${groupId}/invitations/${invitationId}`), data)
   batch.update(doc(db, `groups/${groupId}`), { activeInvitationId: invitationId })
-  return batch.commit()
+  await batch.commit()
+  return invitationId
 }

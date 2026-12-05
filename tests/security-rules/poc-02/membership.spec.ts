@@ -67,9 +67,11 @@ describe('P02-01 参加前の利用者', () => {
 })
 
 describe('P02-06 所属と管理者の偽装', () => {
-  it('別のグループに所属している利用者は申請できず、2つ目のグループも作れない', async () => {
+  it('別のグループに所属している利用者は参加できず、2つ目のグループも作れない', async () => {
     const s = await groupWithInvitation(env)
     await createGroup(s.db('B'), 'B', 'B')
+    // 宛先の本人でも、ほかのグループに所属している間は招待（宛先）を読めない（FR-005）。
+    await assertFails(getDoc(doc(s.db('B'), `groups/${s.groupId}/invitations/${s.invitationId}`)))
     await assertFails(rawJoin(s.db('B'), 'B', s.groupId, s.invitationId))
     await assertFails(
       joinByInvitation(s.db('B'), 'B', s.groupId, s.invitationId, 'B', { clientChecks: false }),
@@ -78,7 +80,7 @@ describe('P02-06 所属と管理者の偽装', () => {
     await assertFails(updateDoc(doc(s.db('B'), 'users/B'), { currentGroupId: s.groupId }))
   })
 
-  it('承認された利用者は、2つ目のグループを作れない', async () => {
+  it('参加した利用者は、2つ目のグループを作れない', async () => {
     const s = await groupWithInvitation(env)
     await joinByInvitation(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
     await assertFails(createGroup(s.db('B'), 'B', 'B', { clientChecks: false }))

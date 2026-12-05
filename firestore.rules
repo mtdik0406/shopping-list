@@ -29,7 +29,7 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.token.email_verified == true
         && 'inviteeEmail' in invitation
-        && request.auth.token.email.lower() == invitation.inviteeEmail;
+        && request.auth.token.email.trim().lower() == invitation.inviteeEmail;
     }
 
     function groupDoc(groupId) {
@@ -187,11 +187,14 @@ service cloud.firestore {
       match /invitations/{invitationId} {
         // 管理者は、有効な間に URL を再表示できる。宛先を消した後も読める。
         allow read: if isAdmin();
-        // 宛先の本人は、宛先が残っている招待を1件ずつ読める（期限切れを示すため）。一覧は読めない。
-        allow get: if isInvitee(resource.data);
+        // 宛先の本人は、どのグループにも所属していない間だけ、宛先が残っている招待を1件ずつ読める（期限切れを示すため）。一覧は読めない。
+        allow get: if isInvitee(resource.data)
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.currentGroupId == null;
 
         // 宛先（FR-004）：前後の空白がなく小文字で、メールアドレスの形の254文字以内。管理者自身ではない。
+        // 文書 ID は取消・参加の後も残るので、宛先を入れられないよう自動生成の形に限る。
         allow create: if isAdmin()
+          && invitationId.matches('[A-Za-z0-9]{20}')
           && request.resource.data.keys().hasOnly(['inviteeEmail', 'createdAt', 'status'])
           && request.resource.data.inviteeEmail is string
           && request.resource.data.inviteeEmail.size() <= 254

@@ -4,6 +4,7 @@ import {
   collection,
   deleteField,
   doc,
+  getDoc,
   getDocs,
   query,
   runTransaction,
@@ -150,6 +151,7 @@ export async function joinByInvitation(
 ): Promise<JoinResult> {
   const invitationRef = doc(db, `groups/${groupId}/invitations/${invitationId}`)
   const userRef = doc(db, `users/${uid}`)
+  if (clientChecks) await clearStaleMembership(db, uid)
   return runTransaction(
     db,
     counted(async (tx) => {
@@ -192,8 +194,8 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
       )
       const items: DocumentReference[] = []
       for (const list of lists.docs) {
-        // リストが同時に終了したときに、終了済みの商品の担当を書き換えないよう、リストも読む。
-        await tx.get(list.ref)
+        // リストが同時に終了したときに、終了済みの商品の担当を書き換えないよう、リストも読み直す。
+        if ((await tx.get(list.ref)).get('status') !== 'active') continue
         const assigned = await getDocs(
           query(collection(db, `${list.ref.path}/items`), where('assigneeUid', '==', uid)),
         )
@@ -206,6 +208,20 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
       if (actorUid === uid) tx.update(doc(db, `users/${uid}`), { currentGroupId: null })
     }),
   )
+}
+
+/**
+ * 除外された後に残った所属の印を消す。グループを読めれば所属しているので、そのままにする。
+ * 除外の直後に同じグループへ招待し直されたときに、参加済みと誤って判定しないため。
+ */
+async function clearStaleMembership(db: Firestore, uid: string) {
+  const current = (await getDoc(doc(db, `users/${uid}`))).get('currentGroupId') as string | null
+  if (current === null) return
+  const readable = await getDoc(doc(db, `groups/${current}`)).then(
+    () => true,
+    () => false,
+  )
+  if (!readable) await clearMembership(db, uid)
 }
 
 /** 除外された利用者が、次に開いたときに所属を消す。 */
