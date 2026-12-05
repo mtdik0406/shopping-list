@@ -51,7 +51,7 @@
 - `shared/domain` はすべての `features/*` から参照できるので、必要な範囲より広く公開される。
 - `features/*` は境界づけられたコンテキストより細かい単位なので、DDD では同じコンテキストのモデルに入るもの（例：定番とリストの商品名）を `shared/domain` に置いている。コンテキストを定義したら、そのコンテキストへ移す。
 - いつもの数量はリストの数量の初期値になるので（FR-015）、いつもの数量として有効な値がリストの数量としても有効なことをテストで確かめる（`development.md`「テスト戦略」）。
-- 参照の向きは dependency-cruiser で検査する（`.dependency-cruiser.mjs`）。
+- `domain` と `shared` からの参照の向きは dependency-cruiser で検査する（`.dependency-cruiser.mjs`）。import 先をファイルに解決してから判定するので、`..` や別名による書き方の違いで検査を迂回できない。
 
 ## 見直し条件
 
