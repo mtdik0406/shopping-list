@@ -3,7 +3,17 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { collection, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore'
+import { createHash } from 'node:crypto'
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv, readAsAdmin, writeAsAdmin } from './env'
 import {
@@ -33,13 +43,34 @@ afterAll(async () => {
 async function twoMembersWithLists(): Promise<Scenario> {
   const s = await groupWithInvitation(env)
   await joinByInvitation(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1`, { status: 'active' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1/items/a`, { assigneeUid: 'A' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1/items/b1`, { assigneeUid: 'B' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1/items/b2`, { assigneeUid: 'B' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L2`, { status: 'closed' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L2/items/h`, { assigneeUid: 'B' })
+  const list = { name: 'L', storeId: 'S', storeNameAtClose: null, closedAt: null, revision: 0 }
+  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1`, { ...list, status: 'active' })
+  await writeAsAdmin(env, `groups/${s.groupId}/lists/L2`, { ...list, status: 'closed' })
+  for (const [path, assigneeUid] of [
+    ['L1/items/a', 'A'],
+    ['L1/items/b1', 'B'],
+    ['L1/items/b2', 'B'],
+    ['L2/items/h', 'B'],
+  ] as const) {
+    await writeAsAdmin(env, `groups/${s.groupId}/lists/${path}`, item(path, assigneeUid))
+  }
   return s
+}
+
+function item(name: string, assigneeUid: string) {
+  return {
+    name,
+    nameKey: name.toLowerCase(),
+    quantity: 1,
+    assigneeUid,
+    purchased: false,
+    updatedAt: serverTimestamp(),
+    lastOpId: 'seed',
+  }
+}
+
+function hashing(value: string) {
+  return createHash('sha256').update(value).digest('hex').toUpperCase()
 }
 
 async function expectReassigned(s: Scenario) {
@@ -97,12 +128,34 @@ describe('P02-07 脱退・除外', () => {
   it('脱退した利用者を担当にした商品は書けない', async () => {
     const s = await twoMembersWithLists()
     await removeMember(s.db('A'), 'A', s.groupId, 'B')
-    await assertFails(
-      setDoc(doc(s.db('A'), `groups/${s.groupId}/lists/L1/items/n`), { assigneeUid: 'B' }),
-    )
-    await assertFails(
-      updateDoc(doc(s.db('A'), `groups/${s.groupId}/lists/L1/items/a`), { assigneeUid: 'B' }),
-    )
+    const db = s.db('A')
+    const list = doc(db, `groups/${s.groupId}/lists/L1`)
+    const touch = { revision: increment(1), updatedAt: serverTimestamp() }
+    const nameKey = 'n'
+    const id = hashing(nameKey)
+    const write = (assigneeUid: string) => {
+      const batch = writeBatch(db)
+      batch.set(doc(db, `groups/${s.groupId}/lists/L1/items/${id}`), {
+        ...item('n', assigneeUid),
+        nameKey,
+      })
+      batch.update(list, touch)
+      return batch.commit()
+    }
+    await assertSucceeds(write('A'))
+    await assertFails(write('B'))
+    const update = (assigneeUid: string) => {
+      const batch = writeBatch(db)
+      batch.update(doc(db, `groups/${s.groupId}/lists/L1/items/a`), {
+        assigneeUid,
+        updatedAt: serverTimestamp(),
+        lastOpId: 'x',
+      })
+      batch.update(list, touch)
+      return batch.commit()
+    }
+    await assertFails(update('B'))
+    await assertSucceeds(update('A'))
   })
 
   it('メンバーの文書を消さずに、グループのメンバーの一覧だけを減らせない', async () => {
