@@ -9,6 +9,30 @@ export interface ClientOptions {
 export type Write =
   { type: 'update'; path: string; data: Record<string, unknown> } | { type: 'delete'; path: string }
 
+/** 試作の操作記録（outbox）。SDK とは別に、利用者の操作と、その結果を端末に残す。 */
+export interface OperationRecord {
+  opId: string
+  groupId: string
+  listId: string
+  itemId: string
+  purchased: boolean
+  /** unknown：前の起動で送った操作で、サーバーに残っておらず、拒否の理由も見つからない。 */
+  state: 'pending' | 'confirmed' | 'rejected' | 'unknown'
+  reason: 'list-closed' | 'list-deleted' | 'no-access' | null
+}
+
+export type Operation =
+  | { name: 'createStore'; groupId: string; storeName: string }
+  | { name: 'createList'; groupId: string; storeId: string; listName: string }
+  | {
+      name: 'addItem'
+      groupId: string
+      listId: string
+      item: { name: string; quantity: number; assigneeUid: string }
+    }
+  | { name: 'closeList'; groupId: string; listId: string }
+  | { name: 'deleteList'; groupId: string; listId: string }
+
 export type ClientEvent =
   | {
       kind: 'snapshot'
@@ -19,14 +43,19 @@ export type ClientEvent =
       fromCache: boolean
     }
   | { kind: 'listen-error'; path: string; code: string }
-  | { kind: 'commit-settled'; label: string; ok: boolean; code: string | null }
+  | { kind: 'settled'; label: string; ok: boolean; value: unknown; code: string | null }
   | { kind: 'pending-writes-settled'; ok: boolean; code: string | null }
+  | { kind: 'reconciled'; records: OperationRecord[] }
 
 interface Client {
   start(options: ClientOptions): Promise<void>
   watch(path: string): void
   commit(label: string, writes: Write[]): void
+  run(label: string, operation: Operation): void
+  check(groupId: string, listId: string, itemId: string, purchased: boolean): void
+  reconcile(): void
   waitForPendingWrites(): void
+  records(): OperationRecord[]
   events(): ClientEvent[]
 }
 

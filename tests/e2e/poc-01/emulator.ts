@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import type { BrowserContext, Page } from '@playwright/test'
-import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore'
-import type { ClientEvent, ClientOptions, Write } from './client/protocol'
+import { collection, doc, getDoc, getDocs, setDoc, type Firestore } from 'firebase/firestore'
+import { expect } from '@playwright/test'
+import type { ClientEvent, ClientOptions, Operation, Write } from './client/protocol'
 
 /** `firebase emulators:exec` が渡すプロジェクトと Emulator の場所。 */
 function emulator() {
@@ -38,6 +39,17 @@ export async function readAsAdmin(path: string) {
     data = (await getDoc(doc(context.firestore() as unknown as Firestore, path))).data()
   })
   return data
+}
+
+export async function countAsAdmin(collectionPath: string) {
+  let count = 0
+  await (
+    await testEnv()
+  ).withSecurityRulesDisabled(async (context) => {
+    count = (await getDocs(collection(context.firestore() as unknown as Firestore, collectionPath)))
+      .size
+  })
+  return count
 }
 
 /** ブラウザ上の Web SDK の端末。オフラインは、ブラウザの通信の遮断と Emulator への接続の拒否で作る。 */
@@ -101,6 +113,71 @@ export class Device {
       },
       [label, writes] as const,
     )
+  }
+
+  run(label: string, operation: Operation) {
+    return this.page.evaluate(
+      ([name, op]) => {
+        window.client.run(name, op)
+      },
+      [label, operation] as const,
+    )
+  }
+
+  /** 操作の結果を待つ。 */
+  async settled(label: string, timeout = 10_000) {
+    let found: Extract<ClientEvent, { kind: 'settled' }> | undefined
+    await expect
+      .poll(
+        async () => {
+          found = (await this.events()).find(
+            (event): event is Extract<ClientEvent, { kind: 'settled' }> =>
+              event.kind === 'settled' && event.label === label,
+          )
+          return found !== undefined
+        },
+        { timeout },
+      )
+      .toBe(true)
+    if (!found) throw new Error(label)
+    return found
+  }
+
+  check(groupId: string, listId: string, itemId: string, purchased: boolean) {
+    return this.page.evaluate(
+      ([g, l, i, p]) => {
+        window.client.check(g, l, i, p)
+      },
+      [groupId, listId, itemId, purchased] as const,
+    )
+  }
+
+  /** 送信待ちがなくなるのを待ち、操作記録の結果が決まるまで照合を繰り返す。 */
+  async reconcile() {
+    await this.page.evaluate(() => {
+      window.client.reconcile()
+    })
+    let records: Extract<ClientEvent, { kind: 'reconciled' }>['records'] | undefined
+    await expect
+      .poll(async () => {
+        const events = await this.events()
+        const failure = events.find((e) => e.kind === 'settled' && e.label === '照合')
+        if (failure) throw new Error(JSON.stringify(failure))
+        records = events.findLast((e) => e.kind === 'reconciled')?.records
+        if (records?.some((r) => r.state === 'pending')) {
+          await this.page.evaluate(() => {
+            window.client.reconcile()
+          })
+          return false
+        }
+        return records !== undefined
+      })
+      .toBe(true)
+    return records ?? []
+  }
+
+  records() {
+    return this.page.evaluate(() => window.client.records())
   }
 
   waitForPendingWrites() {
