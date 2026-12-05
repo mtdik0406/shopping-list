@@ -22,6 +22,6 @@ export function checkStoreName(
   const name = parseName(input, MAX_STORE_NAME_LENGTH)
   if (!name.ok) return name
 
-  const duplicate = stores.find((s) => s.id !== editingId && s.name.trim() === name.value)
+  const duplicate = stores.find((s) => s.id !== editingId && s.name === name.value)
   return duplicate ? err({ code: 'store-duplicate', name: duplicate.name }) : name
 }
