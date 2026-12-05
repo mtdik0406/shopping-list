@@ -20,6 +20,8 @@ export interface RawJoinOptions {
   memberExtra?: Record<string, unknown>
   /** グループに加える UID。既定は書き込む本人。 */
   joiningUid?: string
+  /** 参加の後の memberUids を、追加ではなくこの値で上書きする。 */
+  memberUids?: string[]
 }
 
 export function rawJoin(
@@ -32,7 +34,7 @@ export function rawJoin(
   const batch = writeBatch(db)
   if (options.skip !== 'group') {
     batch.update(doc(db, `groups/${groupId}`), {
-      memberUids: arrayUnion(options.joiningUid ?? uid),
+      memberUids: options.memberUids ?? arrayUnion(options.joiningUid ?? uid),
       activeInvitationId: null,
     })
   }
