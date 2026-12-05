@@ -57,6 +57,15 @@ const child = spawn(
   ['emulators:exec', '--config', configPath, '--project', projectId, '--only', 'firestore', script],
   { stdio: 'inherit' },
 )
+child.on('error', (error) => {
+  rmSync(dir, { recursive: true, force: true })
+  console.error(`firebase を起動できない（pnpm run から実行する）: ${error.message}`)
+  process.exit(1)
+})
+// ラッパーだけにシグナルが届いても、Emulator と一時の設定が残らないように転送する。
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => child.kill(signal))
+}
 child.on('exit', (code, signal) => {
   rmSync(dir, { recursive: true, force: true })
   process.exit(code ?? (signal ? 1 : 0))

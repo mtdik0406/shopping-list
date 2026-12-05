@@ -48,11 +48,14 @@ export async function repeatConcurrently<P>(
 ): Promise<void> {
   const prepared: P[] = []
   for (let i = 0; i < REPEAT; i++) prepared.push(await prepare(i))
-  await Promise.all(
+  // 1回が失敗しても残りの回を待つ。待たずに終えると、残りの書き込みが次の試験の clearFirestore と重なる。
+  const results = await Promise.allSettled(
     prepared.map((p, i) =>
       run({ ...s, a: device(env, 'A', i + 1), b: device(env, 'B', i + 1) }, p, i),
     ),
   )
+  const failed = results.find((r) => r.status === 'rejected')
+  if (failed) throw failed.reason
 }
 
 export interface Outcome<T> {
