@@ -15,7 +15,7 @@
     "vitest.rules.config.ts",
     "playwright.config.ts",
     "eslint.config.js",
-    "eslint.boundaries.js",
+    ".dependency-cruiser.mjs",
     "stylelint.config.js",
     "tests/security-rules/**/*.ts",
     "tests/e2e/**/*.ts"
