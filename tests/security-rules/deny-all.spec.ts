@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import {
   assertFails,
   initializeTestEnvironment,
@@ -22,10 +21,12 @@ const PATHS = ['groups/g1', 'groups/g1/lists/l1', 'users/u1', 'anything/x/nested
 let env: RulesTestEnvironment
 
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'demo-shopping-list',
-    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
-  })
+  // Rules は渡さず、Emulator が firebase.json から読み込んだものを検証する。
+  const projectId = process.env.GCLOUD_PROJECT ?? ''
+  if (!projectId.startsWith('demo-')) {
+    throw new Error(`demo- で始まるプロジェクトで実行すること: ${projectId}`)
+  }
+  env = await initializeTestEnvironment({ projectId })
 })
 
 beforeEach(async () => {

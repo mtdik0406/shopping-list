@@ -15,6 +15,6 @@ export default defineConfig({
   webServer: {
     command: `pnpm run build && pnpm exec vite preview --port ${String(PORT)} --strictPort`,
     url: `http://localhost:${String(PORT)}`,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 })
