@@ -91,6 +91,14 @@ describe('P02-06 所属と管理者の偽装', () => {
     await assertFails(updateDoc(doc(s.db('B'), 'users/B'), { currentGroupId: s.groupId }))
   })
 
+  it('承認された利用者は、2つ目のグループを作れない', async () => {
+    const s = await groupWithInvitation(env)
+    await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
+    await approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B')
+    await expect(createGroup(s.db('B'), 'B', 'B')).rejects.toThrow()
+    await assertFails(updateDoc(doc(s.db('B'), 'users/B'), { currentGroupId: null }))
+  })
+
   it('一般メンバーは管理者の操作をできない', async () => {
     const s = await groupWithInvitation(env)
     await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')

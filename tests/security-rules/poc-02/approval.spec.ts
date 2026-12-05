@@ -12,7 +12,8 @@ import {
 } from './operations'
 import { groupWithInvitation, type Scenario } from './scenario'
 
-const REPEAT = 30
+// validation.md「実施方法」：同時操作の競合は100回以上。
+const REPEAT = 100
 
 let env: RulesTestEnvironment
 
@@ -105,9 +106,9 @@ describe('P02-02 同時の承認', () => {
       const s = await groupWithInvitation(env)
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
       await requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C')
-      const results = await settle([
+      const results = await settle('B と C の承認を2台の端末から同時に送ると、参加は1人だけ', [
         approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'C'),
+        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C'),
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       const joined = await expectJoinedOnce(s.groupId)
@@ -165,9 +166,9 @@ describe('P02-11 参加成立時の無効化', () => {
     for (let i = 0; i < REPEAT; i++) {
       await env.clearFirestore()
       const s = await oldAndNew()
-      const results = await settle([
+      const results = await settle('(a) 新旧の申請を同時に承認する', [
         approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B'),
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'C'),
+        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C'),
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       await expectJoinedOnce(s.groupId)
@@ -180,10 +181,13 @@ describe('P02-11 参加成立時の無効化', () => {
       const s = await groupWithInvitation(env)
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
       await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR)
-      const [approved] = await settle([
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-        issueInvitation(s.db('A'), s.groupId),
-      ])
+      const [approved] = await settle(
+        '(b) 期限切れのリンクの申請の承認と、新しいリンクの発行を同時に行う',
+        [
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          issueInvitation(s.db('A', 1), s.groupId),
+        ],
+      )
       expect(approved).toBe(true)
       await expectJoinedOnce(s.groupId)
     }
@@ -194,10 +198,13 @@ describe('P02-11 参加成立時の無効化', () => {
       await env.clearFirestore()
       const s = await groupWithInvitation(env)
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
-      const [approved] = await settle([
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-        requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C'),
-      ])
+      const [approved] = await settle(
+        '(c) 有効なリンクの申請の承認と、別の利用者の申請を同時に行う',
+        [
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C'),
+        ],
+      )
       expect(approved).toBe(true)
       expect(await expectJoinedOnce(s.groupId)).toBe('B')
     }
@@ -232,9 +239,9 @@ describe('P02-11 参加成立時の無効化', () => {
       for (let i = 0; i < REPEAT; i++) {
         await env.clearFirestore()
         const s = await bothLinks()
-        const results = await settle([
+        const results = await settle('両方を同時に承認する', [
           approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B'),
-          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B'),
         ])
         expect(results.filter(Boolean)).toHaveLength(1)
         await expectJoinedOnce(s.groupId)
@@ -263,10 +270,13 @@ describe('1利用者1グループ（FR-002）', () => {
       await env.clearFirestore()
       const s = await groupWithInvitation(env)
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
-      const results = await settle([
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-        createGroup(s.db('B'), 'B', 'B'),
-      ])
+      const results = await settle(
+        '承認と、申請者自身のグループの作成を同時に行っても、所属は1つだけ',
+        [
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          createGroup(s.db('B'), 'B', 'B'),
+        ],
+      )
       expect(results.filter(Boolean)).toHaveLength(1)
       const user = await readAsAdmin(env, 'users/B')
       const group = await readAsAdmin(env, `groups/${String(user?.currentGroupId)}`)

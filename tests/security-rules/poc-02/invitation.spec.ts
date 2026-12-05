@@ -18,7 +18,8 @@ import { createEnv, HOUR, readAsAdmin, setInvitationAge, settle } from './env'
 import { approveRequest, issueInvitation, requestJoin, revokeInvitation } from './operations'
 import { groupWithInvitation } from './scenario'
 
-const REPEAT = 30
+// validation.md「実施方法」：同時操作の競合は100回以上。
+const REPEAT = 100
 // Emulator の時刻を操作できないので、期限の前後は通信の遅れより十分に大きい幅で作る。
 const MARGIN = 10_000
 
@@ -124,10 +125,13 @@ describe('P02-04 取消', () => {
     for (let i = 0; i < REPEAT; i++) {
       await env.clearFirestore()
       const s = await groupWithInvitation(env)
-      const [revoked] = await settle([
-        revokeInvitation(s.db('A'), s.groupId, s.invitationId),
-        requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B'),
-      ])
+      const [revoked] = await settle(
+        '取消と申請を同時に行っても、取り消したリンクに承認待ちの申請が残らない',
+        [
+          revokeInvitation(s.db('A'), s.groupId, s.invitationId),
+          requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B'),
+        ],
+      )
       expect(revoked).toBe(true)
       const request = await readAsAdmin(
         env,
@@ -143,10 +147,13 @@ describe('P02-04 取消', () => {
       const s = await groupWithInvitation(env)
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
       await requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C')
-      const [revoked, approved] = await settle([
-        revokeInvitation(s.db('A'), s.groupId, s.invitationId),
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-      ])
+      const [revoked, approved] = await settle(
+        '取消と承認を同時に行うと、どちらか一方だけが成立する',
+        [
+          revokeInvitation(s.db('A'), s.groupId, s.invitationId),
+          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B'),
+        ],
+      )
       expect(revoked).not.toBe(approved)
       const group = await readAsAdmin(env, `groups/${s.groupId}`)
       const invitation = await readAsAdmin(env, `groups/${s.groupId}/invitations/${s.invitationId}`)
@@ -180,10 +187,10 @@ describe('P02-10 有効なリンクは1本', () => {
       await env.clearFirestore()
       const s = await groupWithInvitation(env)
       await revokeInvitation(s.db('A'), s.groupId, s.invitationId)
-      const results = await settle([
-        issueInvitation(s.db('A'), s.groupId),
-        issueInvitation(s.db('A'), s.groupId),
-      ])
+      const results = await settle(
+        '有効なリンクがないときに2台から同時に発行すると、有効なリンクは1本',
+        [issueInvitation(s.db('A'), s.groupId), issueInvitation(s.db('A', 1), s.groupId)],
+      )
       expect(results.filter(Boolean)).toHaveLength(1)
       const active = await activeInvitations(s.groupId)
       expect(active).toHaveLength(1)
