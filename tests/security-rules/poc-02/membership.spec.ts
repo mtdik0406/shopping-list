@@ -14,10 +14,11 @@ import {
   type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { createEnv, writeAsAdmin } from './env'
+import { createEnv } from './env'
 import { createGroup, joinByInvitation, removeMember } from './operations'
 import { rawJoin } from './raw'
 import { groupWithInvitation, type Scenario } from './scenario'
+import { seedList, sharedWrites } from './shared-writes'
 
 let env: RulesTestEnvironment
 
@@ -34,29 +35,37 @@ afterAll(async () => {
 })
 
 async function withList(s: Scenario) {
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L`, { status: 'active' })
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L/items/x`, { assigneeUid: 'A' })
+  await seedList(env, s.groupId)
 }
 
 /** 共有データへの読み書きをすべて拒否されることを確かめる。 */
-async function expectNoSharedAccess(db: Firestore, groupId: string) {
+async function expectNoSharedAccess(db: Firestore, uid: string, groupId: string) {
   await assertFails(getDoc(doc(db, `groups/${groupId}`)))
   await assertFails(getDocs(collection(db, `groups/${groupId}/members`)))
   await assertFails(getDoc(doc(db, `groups/${groupId}/members/A`)))
   await assertFails(getDocs(collection(db, `groups/${groupId}/invitations`)))
   await assertFails(getDoc(doc(db, `groups/${groupId}/lists/L`)))
   await assertFails(getDocs(collection(db, `groups/${groupId}/lists/L/items`)))
-  await assertFails(setDoc(doc(db, `groups/${groupId}/lists/M`), { status: 'active' }))
-  await assertFails(updateDoc(doc(db, `groups/${groupId}/lists/L/items/x`), { assigneeUid: 'A' }))
-  await assertFails(deleteDoc(doc(db, `groups/${groupId}/lists/L`)))
+  // メンバーなら成立する書き込み（対照は「メンバーは共有データを書ける」）。
+  for (const write of Object.values(sharedWrites(db, uid, groupId))) await assertFails(write())
 }
+
+describe('対照', () => {
+  it('メンバーは、共有データを書ける', async () => {
+    const s = await groupWithInvitation(env)
+    await withList(s)
+    for (const write of Object.values(sharedWrites(s.db('A'), 'A', s.groupId))) {
+      await assertSucceeds(write())
+    }
+  })
+})
 
 describe('P02-01 参加前の利用者', () => {
   it('参加前は、宛先の本人も宛先でない利用者も共有データにアクセスできない', async () => {
     const s = await groupWithInvitation(env)
     await withList(s)
     for (const uid of ['B', 'C']) {
-      await expectNoSharedAccess(s.db(uid), s.groupId)
+      await expectNoSharedAccess(s.db(uid), uid, s.groupId)
       await assertFails(getDocs(collection(s.db(uid), `groups/${s.groupId}/invitations`)))
     }
     await assertSucceeds(
@@ -103,7 +112,7 @@ describe('P02-06 所属と管理者の偽装', () => {
     const s = await groupWithInvitation(env)
     await withList(s)
     const db = s.db('D')
-    await expectNoSharedAccess(db, s.groupId)
+    await expectNoSharedAccess(db, 'D', s.groupId)
     await assertFails(getDoc(doc(db, 'users/A')))
     await assertFails(updateDoc(doc(db, 'users/A'), { currentGroupId: null }))
     await assertFails(

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// 所属・招待は PoC-02（validation.md）の候補。リスト・商品の値と状態の検査は PoC-01（#6）で加える。
+// 所属・招待は PoC-02、購入先・定番・リスト・商品は PoC-01 段階1（validation.md）の結果。
 // 同時の操作は、クライアントのトランザクションが読んだ文書の版で検出する。
 // Rules が get() で読む別の文書の分離は、公式の資料に記載がない。
 service cloud.firestore {
@@ -233,14 +233,245 @@ service cloud.firestore {
           && request.resource.data.consumedAt == request.time;
       }
 
-      // PoC-02 では所属の検査と担当の付け替えだけを見る。値と状態の検査は PoC-01（#6）で加える。
+      function storePath(storeId) {
+        return /databases/$(database)/documents/groups/$(groupId)/stores/$(storeId);
+      }
+
+      function storeNamePath(key) {
+        return /databases/$(database)/documents/groups/$(groupId)/storeNames/$(key);
+      }
+
+      function listPath(listId) {
+        return /databases/$(database)/documents/groups/$(groupId)/lists/$(listId);
+      }
+
+      function sha256Hex(value) {
+        return hashing.sha256(value).toHexString();
+      }
+
+      // 名前の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+      function validName(value, max) {
+        return value is string && value.size() >= 1 && value.size() <= max;
+      }
+
+      // 操作 ID は書き込んだ本人の UID で始める（ADR 0014）。相手の操作 ID を残したまま商品を変えられない。
+      function ownOpId(value) {
+        return validName(value, 200) && value.split(':')[0] == request.auth.uid;
+      }
+
+      // JavaScript の trim が除く文字（Rules の trim() が除く文字は資料に書かれていない）。
+      function trimmed(value) {
+        return !value.matches('(?s)([\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}].*|.*[\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}])');
+      }
+
+      function validProductName(data) {
+        return validName(data.name, 1000) && validName(data.nameKey, 1000);
+      }
+
+      function validQuantity(value) {
+        return value is int && value >= 1 && value <= 9;
+      }
+
+      // 参照する文書を作るときに購入先の版を進める。購入先の削除は版を読んでから参照を探すので、
+      // 探した後に増えた参照があれば、削除のトランザクションが失敗する（ADR 0013）。
+      function touchesStore(storeId) {
+        return getAfter(storePath(storeId)).data.revision == get(storePath(storeId)).data.revision + 1;
+      }
+
+      // FR-011：前後の空白を除いた名前で重複を禁止する。名前のハッシュを ID にした索引の文書で一意にする。
+      match /stores/{storeId} {
+        function validStore(data) {
+          return validName(data.name, 500)
+            && trimmed(data.name)
+            && (data.iconKey == null
+              || data.iconKey in ['cart', 'pill', 'bread', 'fish', 'veg', 'home', 'tool', 'shirt', 'cafe', 'gift', 'store', 'book']);
+        }
+
+        function indexedAfter(name) {
+          return getAfter(storeNamePath(sha256Hex(name))).data.storeId == storeId;
+        }
+
+        allow read: if isMember();
+
+        allow create: if isMember()
+          && storeId.matches('[A-Za-z0-9]{20}')
+          && request.resource.data.keys().hasOnly(['name', 'iconKey', 'revision'])
+          && validStore(request.resource.data)
+          && request.resource.data.revision == 0
+          && indexedAfter(request.resource.data.name);
+
+        allow update: if isMember()
+          && changedOnly(['revision'])
+          && request.resource.data.revision == resource.data.revision + 1;
+
+        allow update: if isMember()
+          && changedOnly(['name', 'iconKey'])
+          && validStore(request.resource.data)
+          && (request.resource.data.name == resource.data.name
+            || (indexedAfter(request.resource.data.name)
+              && !existsAfter(storeNamePath(sha256Hex(resource.data.name)))));
+
+        // FR-012：参照の有無は Rules で確かめられないので、クライアントが版を読んでから探す（ADR 0013）。
+        allow delete: if isMember()
+          && !existsAfter(storeNamePath(sha256Hex(resource.data.name)));
+      }
+
+      match /storeNames/{key} {
+        allow read: if isMember();
+
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['storeId'])
+          && request.resource.data.storeId is string
+          && sha256Hex(getAfter(storePath(request.resource.data.storeId)).data.name) == key;
+
+        allow delete: if isMember()
+          && (!existsAfter(storePath(resource.data.storeId))
+            || sha256Hex(getAfter(storePath(resource.data.storeId)).data.name) != key);
+      }
+
+      // FR-013：同じ購入先で正規化後の商品名が同じ定番は、文書 ID が同じになるので2件にならない（ADR 0012）。
+      match /staples/{stapleId} {
+        function validStaple(data) {
+          return validProductName(data)
+            && validQuantity(data.usualQty)
+            && data.storeId is string;
+        }
+
+        allow read: if isMember();
+
+        allow create: if isMember()
+          && request.resource.data.keys().hasOnly(['storeId', 'name', 'nameKey', 'usualQty'])
+          && validStaple(request.resource.data)
+          && stapleId == sha256Hex(request.resource.data.storeId + '/' + request.resource.data.nameKey)
+          && touchesStore(request.resource.data.storeId);
+
+        allow update: if isMember()
+          && changedOnly(['name', 'usualQty'])
+          && validStaple(request.resource.data);
+
+        allow delete: if isMember();
+      }
+
+      // 商品の書き込みは、同じ書き込みでリストの版を1つ進める。終了・削除もリストの文書を書くので、
+      // 同じ文書への書き込みとして順序が決まり、終了・削除の後の商品の書き込みは拒否される（ADR 0011）。
       match /lists/{listId} {
-        allow read, write: if isMember();
+        function validList(data) {
+          return validName(data.name, 500) && data.storeId is string;
+        }
+
+        function bumped() {
+          return request.resource.data.revision == resource.data.revision + 1
+            && request.resource.data.updatedAt == request.time;
+        }
+
+        allow read: if isMember();
+
+        allow create: if isMember()
+          && listId.matches('[A-Za-z0-9]{20}')
+          && request.resource.data.keys().hasOnly(['name', 'storeId', 'status', 'storeNameAtClose', 'closedAt', 'createdAt', 'updatedAt', 'revision'])
+          && validList(request.resource.data)
+          && request.resource.data.status == 'active'
+          && request.resource.data.storeNameAtClose == null
+          && request.resource.data.closedAt == null
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.revision == 0
+          && touchesStore(request.resource.data.storeId);
+
+        // 商品の書き込み・リスト名の変更・購入先の変更（FR-017）。
+        allow update: if isMember()
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'active'
+          && changedOnly(['name', 'storeId', 'revision', 'updatedAt'])
+          && validList(request.resource.data)
+          && bumped()
+          && (request.resource.data.storeId == resource.data.storeId
+            || touchesStore(request.resource.data.storeId));
+
+        // 終了（FR-025・026）：終了時の購入先の名前を固定する。
+        allow update: if isMember()
+          && resource.data.status == 'active'
+          && changedOnly(['status', 'storeNameAtClose', 'closedAt', 'revision', 'updatedAt'])
+          && request.resource.data.status == 'closed'
+          && request.resource.data.closedAt == request.time
+          && request.resource.data.storeNameAtClose == get(storePath(resource.data.storeId)).data.name
+          && bumped();
+
+        // 削除（FR-026・037）の始まり：これより後の商品の書き込みを拒否し、商品を消してからリストを消す。
+        allow update: if isMember()
+          && resource.data.status in ['active', 'closed']
+          && changedOnly(['status', 'revision', 'updatedAt'])
+          && request.resource.data.status == 'deleting'
+          && bumped();
+
+        allow delete: if isMember() && resource.data.status == 'deleting';
+
+        function listBefore() {
+          return get(listPath(listId)).data;
+        }
+
+        function listAfter() {
+          return getAfter(listPath(listId)).data;
+        }
+
+        function writable() {
+          return listBefore().status == 'active'
+            && listAfter().status == 'active'
+            && listAfter().revision == listBefore().revision + 1;
+        }
+
+        // 引き継ぎ（FR-027）：新しいリストと同じ書き込みで商品を作る。
+        function creatingList() {
+          return !exists(listPath(listId)) && listAfter().status == 'active';
+        }
+
+        function deleting() {
+          return listBefore().status == 'deleting';
+        }
 
         match /items/{itemId} {
-          allow read, delete: if isMember();
-          allow create, update: if isMember()
+          function validItem(data) {
+            return data.keys().hasOnly(['name', 'nameKey', 'quantity', 'assigneeUid', 'purchased', 'updatedAt', 'lastOpId'])
+              && validProductName(data)
+              && validQuantity(data.quantity)
+              && data.purchased is bool
+              && data.updatedAt == request.time
+              && ownOpId(data.lastOpId);
+          }
+
+          allow read: if isMember();
+
+          // FR-019・020：正規化後の商品名が同じ商品は、文書 ID が同じになるので2件にならない（ADR 0012）。
+          allow create: if isMember()
+            && (writable() || creatingList())
+            && validItem(request.resource.data)
+            && itemId == sha256Hex(request.resource.data.nameKey)
             && request.resource.data.assigneeUid in groupAfter().memberUids;
+
+          // 担当を変えないときは、以前のメンバーの担当のままでも書ける（ADR 0010 の除外と同時の追加）。
+          allow update: if isMember()
+            && writable()
+            && validItem(request.resource.data)
+            && request.resource.data.nameKey == resource.data.nameKey
+            && (request.resource.data.assigneeUid == resource.data.assigneeUid
+              || request.resource.data.assigneeUid in groupAfter().memberUids);
+
+          allow delete: if isMember() && (writable() || deleting());
+        }
+
+        // 追加・合算の操作 ID（P01-06）。同じ ID の再送を二重に適用しない。
+        match /ops/{opId} {
+          allow read: if isMember();
+
+          // 操作 ID の記録は、同じ書き込みでその操作 ID を最後の操作にした商品と結び付ける。
+          allow create: if isMember()
+            && writable()
+            && ownOpId(opId)
+            && request.resource.data.keys().hasOnly(['itemId', 'createdAt'])
+            && request.resource.data.createdAt == request.time
+            && getAfter(/databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/items/$(request.resource.data.itemId)).data.lastOpId == opId;
+
+          allow delete: if isMember() && deleting();
         }
       }
     }

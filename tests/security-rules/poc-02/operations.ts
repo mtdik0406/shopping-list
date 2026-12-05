@@ -193,16 +193,30 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
         query(collection(db, `groups/${groupId}/lists`), where('status', '==', 'active')),
       )
       const items: DocumentReference[] = []
+      const touched: { ref: DocumentReference; revision: number }[] = []
       for (const list of lists.docs) {
         // リストが同時に終了したときに、終了済みの商品の担当を書き換えないよう、リストも読み直す。
-        if ((await tx.get(list.ref)).get('status') !== 'active') continue
+        const current = await tx.get(list.ref)
+        if (current.get('status') !== 'active') continue
         const assigned = await getDocs(
           query(collection(db, `${list.ref.path}/items`), where('assigneeUid', '==', uid)),
         )
+        if (assigned.empty) continue
         items.push(...assigned.docs.map((d) => d.ref))
+        touched.push({ ref: list.ref, revision: current.get('revision') as number })
       }
       for (const ref of items) await tx.get(ref)
-      for (const ref of items) tx.update(ref, { assigneeUid: adminUid })
+      for (const ref of items) {
+        tx.update(ref, {
+          assigneeUid: adminUid,
+          updatedAt: serverTimestamp(),
+          lastOpId: `${actorUid}:${crypto.randomUUID()}`,
+        })
+      }
+      // 商品の書き込みはリストの版を進める（ADR 0011）。
+      for (const { ref, revision } of touched) {
+        tx.update(ref, { revision: revision + 1, updatedAt: serverTimestamp() })
+      }
       tx.delete(doc(db, `groups/${groupId}/members/${uid}`))
       tx.update(groupRef, { memberUids: [adminUid] })
       if (actorUid === uid) tx.update(doc(db, `users/${uid}`), { currentGroupId: null })
