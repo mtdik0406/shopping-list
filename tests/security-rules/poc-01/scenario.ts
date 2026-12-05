@@ -4,7 +4,13 @@ import type { Firestore } from 'firebase/firestore'
 import { device } from '../poc-02/env'
 import { joinByInvitation } from '../poc-02/operations'
 import { groupWithInvitation } from '../poc-02/scenario'
-import { createList, createStore, takeDeniedRetries, takeRetries } from './operations'
+import {
+  createList,
+  createStore,
+  takeDeniedRetries,
+  takeRetries,
+  takeRetriesOf,
+} from './operations'
 
 // validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=20 で実行する。
 export const REPEAT = Number(process.env.POC_REPEAT ?? '10')
@@ -29,6 +35,26 @@ export async function sharedList(env: RulesTestEnvironment): Promise<ListScenari
   return { groupId: s.groupId, storeId: store.storeId, listId, a, b }
 }
 
+/**
+ * 同時の試験を REPEAT 回、並行に行う。競合した操作は、SDK が約1秒待ってから試し直すので、順に行うと時間がかかる。
+ * 準備は購入先の版を進めるので、並行にすると準備どうしが競合する。準備は順に行い、競合させる操作と確認だけを並行にする。
+ * 回ごとに A・B の別の端末を使い、再試行を回ごとに数える（race に devices を渡す）。
+ */
+export async function repeatConcurrently<P>(
+  env: RulesTestEnvironment,
+  s: ListScenario,
+  prepare: (i: number) => Promise<P>,
+  run: (t: ListScenario, prepared: P, i: number) => Promise<void>,
+): Promise<void> {
+  const prepared: P[] = []
+  for (let i = 0; i < REPEAT; i++) prepared.push(await prepare(i))
+  await Promise.all(
+    prepared.map((p, i) =>
+      run({ ...s, a: device(env, 'A', i + 1), b: device(env, 'B', i + 1) }, p, i),
+    ),
+  )
+}
+
 export interface Outcome<T> {
   results: PromiseSettledResult<T>[]
   retried: boolean
@@ -40,15 +66,25 @@ export interface Outcome<T> {
  * 同時に送った操作の結果を返す。拒否は Rules か版の不一致によるものだけを認める。
  * POC_RECORD にファイルを指定すると、validation.md に記録する件数のために1行ずつ書き出す。
  */
-export async function race<T>(label: string, operations: Promise<T>[]): Promise<Outcome<T>> {
-  takeRetries()
-  takeDeniedRetries()
+export async function race<T>(
+  label: string,
+  operations: Promise<T>[],
+  devices?: Firestore[],
+): Promise<Outcome<T>> {
+  if (devices) takeRetriesOf(devices)
+  else {
+    takeRetries()
+    takeDeniedRetries()
+  }
   const results = await Promise.allSettled(operations)
   for (const result of results) {
     if (result.status === 'rejected' && !isServerRejection(result.reason)) throw result.reason
   }
-  const retried = takeRetries() > 0
-  const denied = takeDeniedRetries()
+  const counted = devices
+    ? takeRetriesOf(devices)
+    : { retries: takeRetries(), denied: takeDeniedRetries() }
+  const retried = counted.retries > 0
+  const denied = counted.denied
   const record = process.env.POC_RECORD
   if (record) {
     const summary = results.map((r) =>
