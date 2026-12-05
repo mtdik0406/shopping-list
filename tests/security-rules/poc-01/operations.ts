@@ -25,12 +25,35 @@ export function takeRetries(): number {
   return count
 }
 
-function transact<T>(db: Firestore, body: (tx: Transaction) => Promise<T>): Promise<T> {
-  let attempt = 0
-  return runTransaction(db, (tx) => {
-    if (attempt++ > 0) retries++
-    return body(tx)
-  })
+/**
+ * Emulator は、トランザクションで読んだ文書が消された・変わった後のコミットに、版の不一致ではなく
+ * Rules の拒否を返すことがある（validation.md PoC-01）。拒否されたら読み直して数回まで試し直し、
+ * 読み直した状態で操作が成り立たなければ、その理由を返す。
+ */
+async function transact<T>(db: Firestore, body: (tx: Transaction) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    let tries = 0
+    try {
+      return await runTransaction(db, (tx) => {
+        if (tries++ > 0) retries++
+        return body(tx)
+      })
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'permission-denied' || attempt >= 5) throw error
+      retries++
+      deniedRetries++
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt))
+    }
+  }
+}
+
+let deniedRetries = 0
+
+/** Rules の拒否を受けて試し直した回数。 */
+export function takeDeniedRetries(): number {
+  const count = deniedRetries
+  deniedRetries = 0
+  return count
 }
 
 /** Rules の `hashing.sha256(...).toHexString()` と同じ大文字の16進。 */
@@ -339,7 +362,7 @@ export interface ItemInput {
   assigneeUid: string
 }
 
-export interface ItemSnapshot {
+interface ItemSnapshot {
   quantity: number
   purchased: boolean
 }
