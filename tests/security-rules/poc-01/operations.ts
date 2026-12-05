@@ -25,12 +25,35 @@ export function takeRetries(): number {
   return count
 }
 
-function transact<T>(db: Firestore, body: (tx: Transaction) => Promise<T>): Promise<T> {
-  let attempt = 0
-  return runTransaction(db, (tx) => {
-    if (attempt++ > 0) retries++
-    return body(tx)
-  })
+/**
+ * Emulator は、トランザクションで読んだ文書が消された・変わった後のコミットに、版の不一致ではなく
+ * Rules の拒否を返すことがある（validation.md PoC-01）。拒否されたら読み直して数回まで試し直し、
+ * 読み直した状態で操作が成り立たなければ、その理由を返す。
+ */
+async function transact<T>(db: Firestore, body: (tx: Transaction) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    let tries = 0
+    try {
+      return await runTransaction(db, (tx) => {
+        if (tries++ > 0) retries++
+        return body(tx)
+      })
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'permission-denied' || attempt >= 5) throw error
+      retries++
+      deniedRetries++
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt))
+    }
+  }
+}
+
+let deniedRetries = 0
+
+/** Rules の拒否を受けて試し直した回数。 */
+export function takeDeniedRetries(): number {
+  const count = deniedRetries
+  deniedRetries = 0
+  return count
 }
 
 /** Rules の `hashing.sha256(...).toHexString()` と同じ大文字の16進。 */
@@ -41,9 +64,9 @@ export async function sha256Hex(value: string): Promise<string> {
     .toUpperCase()
 }
 
-/** 操作 ID。同じ操作を送り直すときは同じ値を使う。 */
-export function newOpId(): string {
-  return crypto.randomUUID()
+/** 操作 ID。`<uid>:` で始め、Rules は書き込んだ本人の ID であることを確かめる。同じ操作を送り直すときは同じ値を使う。 */
+export function newOpId(uid: string): string {
+  return `${uid}:${crypto.randomUUID()}`
 }
 
 const paths = (groupId: string) => ({
@@ -122,6 +145,7 @@ export async function deleteStore(
   db: Firestore,
   groupId: string,
   storeId: string,
+  { beforeCommit }: { beforeCommit?: () => Promise<void> } = {},
 ): Promise<DeleteStoreResult> {
   const p = paths(groupId)
   const storeRef = doc(db, p.store(storeId))
@@ -134,6 +158,7 @@ export async function deleteStore(
       query(collection(db, `groups/${groupId}/staples`), where('storeId', '==', storeId)),
     )
     if (!lists.empty || !staples.empty) return { type: 'store-in-use' }
+    await beforeCommit?.()
     tx.delete(storeRef)
     tx.delete(doc(db, p.storeName(await sha256Hex(store.get('name') as string))))
     return { type: 'deleted' }
@@ -339,7 +364,7 @@ export interface ItemInput {
   assigneeUid: string
 }
 
-export interface ItemSnapshot {
+interface ItemSnapshot {
   quantity: number
   purchased: boolean
 }
@@ -395,7 +420,7 @@ export async function addItem(
         updatedAt: serverTimestamp(),
         lastOpId: opId,
       })
-      tx.set(opRef, { createdAt: serverTimestamp() })
+      tx.set(opRef, { itemId, createdAt: serverTimestamp() })
       tx.update(listRef, bump())
       return { type: 'merged', itemId, revision, previous }
     }
@@ -408,7 +433,7 @@ export async function addItem(
       updatedAt: serverTimestamp(),
       lastOpId: opId,
     })
-    tx.set(opRef, { createdAt: serverTimestamp() })
+    tx.set(opRef, { itemId, createdAt: serverTimestamp() })
     tx.update(listRef, bump())
     return { type: 'added', itemId, revision }
   })

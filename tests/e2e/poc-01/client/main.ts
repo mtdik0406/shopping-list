@@ -23,6 +23,7 @@ import {
 import type { ClientEvent, Operation, OperationRecord } from './protocol'
 
 let db: Firestore | undefined
+let uid = ''
 const log: ClientEvent[] = []
 const RECORDS = 'poc-01-operation-records'
 
@@ -60,7 +61,7 @@ function perform(operation: Operation): Promise<unknown> {
     case 'createList':
       return createList(db, operation.groupId, operation.storeId, operation.listName)
     case 'addItem':
-      return addItem(db, operation.groupId, operation.listId, operation.item, newOpId())
+      return addItem(db, operation.groupId, operation.listId, operation.item, newOpId(uid))
     case 'closeList':
       return closeList(db, operation.groupId, operation.listId)
     case 'deleteList':
@@ -146,6 +147,7 @@ window.client = {
         new Error(`demo- で始まるプロジェクトで実行すること: ${options.projectId}`),
       )
     }
+    uid = options.uid
     const app = initializeApp({ projectId: options.projectId, apiKey: 'demo' })
     db = initializeFirestore(app, {
       localCache: options.persistent ? persistentLocalCache() : memoryLocalCache(),
@@ -193,7 +195,7 @@ window.client = {
   },
   check(groupId, listId, itemId, purchased) {
     const record: OperationRecord = {
-      opId: newOpId(),
+      opId: newOpId(uid),
       groupId,
       listId,
       itemId,

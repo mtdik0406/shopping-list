@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.10
+- 版: v0.9.11
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -64,13 +64,13 @@ groups/{groupId}
 
 `invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件以下に保つ（ADR 0010）。宛先と一致しない利用者が参加できず、招待の宛先も読めないことは、Emulatorで確かめた（`validation.md` PoC-02）。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
-`stores`: name、nameKey、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）。名前はtrim後1〜50文字。同一グループで重複不可。リスト・定番商品が参照する購入先の削除は拒否する。参照の有無をコレクションを横断してRulesだけで確かめられるかはPoCの対象（クエリで存在しないことをRulesで確かめられるとは仮定しない）。
+`stores`: name（前後の空白を除いて保存する）、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）、revision（参照を作るたびに1つ進める）。名前はtrim後1〜50文字。同一グループで重複不可とし、名前のSHA-256を文書IDにした索引 `storeNames/{key}`（storeId）で一意にする。リスト・定番商品が参照する購入先の削除は拒否する。Rulesはクエリで参照の不在を確かめられないので、削除はトランザクションで購入先を読んでから参照をクエリで探し、参照を作る書き込みは購入先の`revision`を進める。参照の不在はクライアントが確かめるので、画面を通さない書き込みでは参照中の購入先も削除できる（ADR 0013）。
 
-`staples`: storeId、name、nameKey、usualQty（1..9、既定1。FR-013）。担当者は持たない。購入先ごとに定番を選んでリストへ追加できる（追加時の数量の初期値＝usualQty）。定番を変更・削除しても、リストに追加済みの商品は変わらない。リストの商品からの定番登録（FR-036）はusualQty=1で作成する。
+`staples`: storeId、name、nameKey、usualQty（1..9、既定1。FR-013）。文書IDは `storeId + '/' + nameKey` のSHA-256とし、同じ購入先で正規化後の名前が同じ定番を2件にしない（ADR 0012）。名称変更・購入先変更でIDが変わるときは、新しいIDの文書へ移す。担当者は持たない。購入先ごとに定番を選んでリストへ追加できる（追加時の数量の初期値＝usualQty）。定番を変更・削除しても、リストに追加済みの商品は変わらない。リストの商品からの定番登録（FR-036）はusualQty=1で作成する。
 
-`lists`: name、storeId、status(active/closed)、storeNameAtClose、closedAt、createdAt、updatedAt、revision。複数のリストがactiveになれる。終了はオンラインでだけできる。終了時に参照する購入先の名前を固定し、終了後の変更をすべての経路で拒否する。履歴は手動で削除するまで保持し、再開できない。利用中リストも手動削除できる（FR-037）。削除後に届いた書き込みはRulesで拒否し、クライアントは未反映として通知する（RISK-09）。削除時はitemsの残存に注意する。購入予定日はリスト名の初期値を作るためだけに使い、保存しない。
+`lists`: name、storeId、status(active/closed/deleting)、storeNameAtClose、closedAt、createdAt、updatedAt、revision。複数のリストがactiveになれる。商品の書き込みは、同じ書き込みでリストの`revision`を1つ進める。終了・削除もリストの文書を書くので、終了・削除と商品の書き込みの順序が決まり、終了・削除の後の商品の書き込みはRulesで拒否する（ADR 0011）。終了はオンラインでだけできる。終了時に参照する購入先の名前を固定し、終了後の変更をすべての経路で拒否する。履歴は手動で削除するまで保持し、再開できない。利用中リストも手動削除できる（FR-037）。削除は、statusをdeletingにしてから商品を消し、最後にリストを消す。削除後に届いた書き込みはRulesで拒否し、クライアントは未反映として通知する（RISK-09）。画面を通さずに商品を残したままリストを消し、同じIDで作り直した場合は、残った商品へ書き込める（ADR 0011）。購入予定日はリスト名の初期値を作るためだけに使い、保存しない。
 
-`items`: name、nameKey、quantity(1..9)、assigneeUid、purchased(bool)、updatedAt、revision。リストごとのnameKeyの一意性を満たすため、`itemId`に衝突耐性のある正規化キー由来識別子を使う案、またはレジストリ文書＋トランザクション案を比較する。nameKeyのUnicode表現、長さ、ハッシュが衝突したときの扱いを決めるまで、IDの生成方式は固定しない。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で9を超える追加は拒否する。履歴の商品は、担当者が脱退した後も変更しない。
+`items`: name、nameKey、quantity(1..9)、assigneeUid、purchased(bool)、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012）。Rulesはnameの正規化を行えないので、nameKeyがnameから正しく作られたかは確かめない。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で9を超える追加は拒否する。追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt）で二重に適用しない。取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。履歴の商品は、担当者が脱退した後も変更しない。
 
 `SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。端末に記録し、送信はFirestore SDKの送信待ちだけが行う。**操作キューを2系統で並行して送信しない**。結果の決め方と、拒否を通知するまで保持する方法はADR 0016（提案）。記録の置き場所と、認証状態の変化の処理は最初のユースケースで決める。
 

@@ -4,9 +4,9 @@ import type { Firestore } from 'firebase/firestore'
 import { device } from '../poc-02/env'
 import { joinByInvitation } from '../poc-02/operations'
 import { groupWithInvitation } from '../poc-02/scenario'
-import { createList, createStore, takeRetries } from './operations'
+import { createList, createStore, takeDeniedRetries, takeRetries } from './operations'
 
-// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
+// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=20 で実行する。
 export const REPEAT = Number(process.env.POC_REPEAT ?? '10')
 
 export interface ListScenario {
@@ -32,6 +32,8 @@ export async function sharedList(env: RulesTestEnvironment): Promise<ListScenari
 export interface Outcome<T> {
   results: PromiseSettledResult<T>[]
   retried: boolean
+  /** Rules の拒否を受けて読み直した回数（operations.ts の transact）。 */
+  denied: number
 }
 
 /**
@@ -40,11 +42,13 @@ export interface Outcome<T> {
  */
 export async function race<T>(label: string, operations: Promise<T>[]): Promise<Outcome<T>> {
   takeRetries()
+  takeDeniedRetries()
   const results = await Promise.allSettled(operations)
   for (const result of results) {
     if (result.status === 'rejected' && !isServerRejection(result.reason)) throw result.reason
   }
   const retried = takeRetries() > 0
+  const denied = takeDeniedRetries()
   const record = process.env.POC_RECORD
   if (record) {
     const summary = results.map((r) =>
@@ -52,9 +56,9 @@ export async function race<T>(label: string, operations: Promise<T>[]): Promise<
         ? summarize(r.value)
         : `拒否(${String((r.reason as { code?: string }).code)})`,
     )
-    appendFileSync(record, `${JSON.stringify({ label, results: summary, retried })}\n`)
+    appendFileSync(record, `${JSON.stringify({ label, results: summary, retried, denied })}\n`)
   }
-  return { results, retried }
+  return { results, retried, denied }
 }
 
 function summarize(value: unknown): string {
@@ -62,7 +66,7 @@ function summarize(value: unknown): string {
   return '成立'
 }
 
-export function isServerRejection(reason: unknown): boolean {
+function isServerRejection(reason: unknown): boolean {
   const code = (reason as { code?: unknown } | null)?.code
   return (
     code === 'permission-denied' ||
