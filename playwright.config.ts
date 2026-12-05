@@ -20,6 +20,10 @@ export default defineConfig({
     ...(['chromium', 'webkit'] as const).map((browser) => ({
       name: `poc-01-${browser}`,
       testMatch: 'poc-01/**/*.spec.ts',
+      // 「何度実行しても同じ結果」を判定するので、再試行で通った試験を成功にしない。
+      retries: 0,
+      timeout: 120_000,
+      expect: { timeout: 15_000 },
       use: {
         ...devices[browser === 'chromium' ? 'Desktop Chrome' : 'Desktop Safari'],
         baseURL: `http://localhost:${String(POC_CLIENT_PORT)}`,
