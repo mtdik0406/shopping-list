@@ -77,6 +77,13 @@ describe('引き継ぎ（新しいリストと同じ書き込みで商品を作�
     await assertSucceeds(batch.commit())
   })
 
+  it('リストを作らずに、ないリストの商品だけを作れない', async () => {
+    const s = await sharedList(env)
+    const listRef = doc(collection(s.a, `groups/${s.groupId}/lists`))
+    const item = await newItem(s, '牛乳')
+    await assertFails(setDoc(doc(s.a, `${listRef.path}/items/${item.id}`), item.data))
+  })
+
   it('既にあるリストには、版を進めずに商品を作れない', async () => {
     const s = await sharedList(env)
     const item = await newItem(s, '牛乳')
@@ -124,6 +131,17 @@ describe('購入先名の索引', () => {
     const index = doc(s.a, `groups/${s.groupId}/storeNames/${await sha256Hex('スーパー')}`)
     await assertFails(updateDoc(index, { storeId: other.storeId }))
     await assertFails(setDoc(index, { storeId: other.storeId }))
+  })
+
+  it('同じ名前の購入先を作り、既存の索引をそれに付け替えられない', async () => {
+    const s = await sharedList(env)
+    const storeRef = doc(collection(s.a, `groups/${s.groupId}/stores`))
+    const batch = writeBatch(s.a)
+    batch.set(storeRef, { name: 'スーパー', iconKey: null, revision: 0 })
+    batch.set(doc(s.a, `groups/${s.groupId}/storeNames/${await sha256Hex('スーパー')}`), {
+      storeId: storeRef.id,
+    })
+    await assertFails(batch.commit())
   })
 })
 

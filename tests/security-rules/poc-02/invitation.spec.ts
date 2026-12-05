@@ -199,6 +199,7 @@ describe('P02-10 有効な招待は1件', () => {
     await setInvitationAge(env, s.groupId, next, 25 * HOUR)
     const last = await assertSucceeds(createInvitation(s.db('A'), s.groupId, 'c@example.com'))
     expect(await activeInvitations(s.groupId)).toEqual([last])
+    await expectGroupInvariants(env, s.groupId)
   })
 
   it(`有効な招待がないときに2台から同時に作成すると、有効な招待は1件（${REPEAT.toString()}回）`, async () => {

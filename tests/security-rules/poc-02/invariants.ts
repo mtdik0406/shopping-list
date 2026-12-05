@@ -7,7 +7,7 @@ import { HOUR } from './env'
  * 同時の操作の後に、グループについて常に成り立つべきことを確かめる（FR-003〜006）。
  * - メンバーは2人以下で、全員の所属の印がこのグループを指す。
  * - メンバー文書の集合が memberUids と一致し、memberUids の先頭が管理者。
- * - activeInvitationId があれば、最後に作った招待を指す。
+ * - activeInvitationId があれば、最後に作った招待を指す。有効な招待があれば、それを指す。
  * - 状態が active で期限内の招待は1件以下。
  * - 使用済み・取り消した招待に宛先が残っていない。
  */
@@ -30,6 +30,7 @@ export async function expectGroupInvariants(env: RulesTestEnvironment, groupId: 
     })
     expect(active.length).toBeLessThanOrEqual(1)
     const activeInvitationId = group.get('activeInvitationId') as string | null
+    if (active[0]) expect(activeInvitationId).toBe(active[0].id)
     if (activeInvitationId !== null) {
       const latest = invitations.docs.reduce((a, b) =>
         (a.get('createdAt') as Timestamp).toMillis() >= (b.get('createdAt') as Timestamp).toMillis()
