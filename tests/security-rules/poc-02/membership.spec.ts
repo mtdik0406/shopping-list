@@ -11,11 +11,12 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
   type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv } from './env'
-import { createGroup, joinByInvitation, removeMember } from './operations'
+import { createGroup, joinByInvitation } from './operations'
 import { rawJoin } from './raw'
 import { groupWithInvitation, type Scenario } from './scenario'
 import { seedList, sharedWrites } from './shared-writes'
@@ -103,7 +104,11 @@ describe('P02-06 所属と管理者の偽装', () => {
     await assertFails(updateDoc(doc(db, `groups/${s.groupId}`), { adminUid: 'B' }))
     await assertFails(updateDoc(doc(db, `groups/${s.groupId}/members/B`), { role: 'admin' }))
     await assertFails(getDocs(collection(db, `groups/${s.groupId}/invitations`)))
-    await assertFails(removeMember(db, 'B', s.groupId, 'A'))
+    // 管理者 A を除外し、B だけを残す書き込み。
+    const removeAdmin = writeBatch(db)
+    removeAdmin.update(doc(db, `groups/${s.groupId}`), { memberUids: ['B'] })
+    removeAdmin.delete(doc(db, `groups/${s.groupId}/members/A`))
+    await assertFails(removeAdmin.commit())
     await assertFails(deleteDoc(doc(db, `groups/${s.groupId}/members/A`)))
     await assertFails(updateDoc(doc(db, `groups/${s.groupId}`), { memberUids: ['B'] }))
   })
