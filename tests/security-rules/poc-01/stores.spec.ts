@@ -119,6 +119,30 @@ describe('P01-12 購入先の名前の重複（FR-011）', () => {
     )
   })
 
+  it('JavaScript の trim が除く空白（全角空白など）が前後に残る名前は、直接書いても登録できない', async () => {
+    const s = await sharedList(env)
+    for (const name of ['スーパー\u3000', '\u00A0スーパー', 'スーパー\uFEFF', 'スーパー\n']) {
+      const id = 'c'.repeat(20)
+      const batch = writeBatch(s.b)
+      batch.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), { name, iconKey: null, revision: 0 })
+      batch.set(doc(s.b, `groups/${s.groupId}/storeNames/${await sha256Hex(name)}`), {
+        storeId: id,
+      })
+      await assertFails(batch.commit())
+    }
+    const id = 'd'.repeat(20)
+    const ok = writeBatch(s.b)
+    ok.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), {
+      name: 'まち の 店',
+      iconKey: null,
+      revision: 0,
+    })
+    ok.set(doc(s.b, `groups/${s.groupId}/storeNames/${await sha256Hex('まち の 店')}`), {
+      storeId: id,
+    })
+    await assertSucceeds(ok.commit())
+  })
+
   it(`前後の空白が違う同じ名前を同時に登録・変更すると、同じ名前の購入先は1件（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { create: [0, 0], rename: [0, 0] }
@@ -344,6 +368,26 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
     expect(await changeListStore(s.b, s.groupId, s.listId, gone).catch((e: unknown) => e)).toEqual(
       new Error('store-not-found'),
     )
+  })
+
+  it('削除が購入先を読んだ後、参照を探す前に参照が作られると、削除は読み直して拒否する', async () => {
+    const s = await sharedList(env)
+    for (const kind of ['list', 'change', 'staple'] as const) {
+      const target = await store(s, `対象-${kind}`)
+      let injected = false
+      const result = await deleteStore(s.a, s.groupId, target, {
+        afterRead: async () => {
+          if (injected) return
+          injected = true
+          if (kind === 'list') await createList(s.b, s.groupId, target, 'L')
+          else if (kind === 'change') await changeListStore(s.b, s.groupId, s.listId, target)
+          else await createStaple(s.b, s.groupId, { storeId: target, name: '卵', usualQty: 1 })
+        },
+      })
+      expect(result).toEqual({ type: 'store-in-use' })
+      expect(await readAsAdmin(env, `groups/${s.groupId}/stores/${target}`)).toBeDefined()
+      if (kind === 'change') await changeListStore(s.a, s.groupId, s.listId, s.storeId)
+    }
   })
 
   it('索引を残したまま購入先を消すことはできない', async () => {

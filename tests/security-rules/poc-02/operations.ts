@@ -210,7 +210,7 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
         tx.update(ref, {
           assigneeUid: adminUid,
           updatedAt: serverTimestamp(),
-          lastOpId: crypto.randomUUID(),
+          lastOpId: `${actorUid}:${crypto.randomUUID()}`,
         })
       }
       // 商品の書き込みはリストの版を進める（ADR 0011）。

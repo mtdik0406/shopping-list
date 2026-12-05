@@ -254,6 +254,16 @@ service cloud.firestore {
         return value is string && value.size() >= 1 && value.size() <= max;
       }
 
+      // 操作 ID は書き込んだ本人の UID で始める（ADR 0014）。相手の操作 ID を残したまま商品を変えられない。
+      function ownOpId(value) {
+        return validName(value, 200) && value.split(':')[0] == request.auth.uid;
+      }
+
+      // JavaScript の trim が除く文字（Rules の trim() が除く文字は資料に書かれていない）。
+      function trimmed(value) {
+        return !value.matches('(?s)([\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}].*|.*[\\t\\n\\x{0B}\\f\\r \\x{A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}])');
+      }
+
       function validProductName(data) {
         return validName(data.name, 1000) && validName(data.nameKey, 1000);
       }
@@ -272,7 +282,7 @@ service cloud.firestore {
       match /stores/{storeId} {
         function validStore(data) {
           return validName(data.name, 500)
-            && data.name == data.name.trim()
+            && trimmed(data.name)
             && (data.iconKey == null
               || data.iconKey in ['cart', 'pill', 'bread', 'fish', 'veg', 'home', 'tool', 'shirt', 'cafe', 'gift', 'store', 'book']);
         }
@@ -426,7 +436,7 @@ service cloud.firestore {
               && validQuantity(data.quantity)
               && data.purchased is bool
               && data.updatedAt == request.time
-              && validName(data.lastOpId, 100);
+              && ownOpId(data.lastOpId);
           }
 
           allow read: if isMember();
@@ -453,10 +463,13 @@ service cloud.firestore {
         match /ops/{opId} {
           allow read: if isMember();
 
+          // 操作 ID の記録は、同じ書き込みでその操作 ID を最後の操作にした商品と結び付ける。
           allow create: if isMember()
             && writable()
-            && request.resource.data.keys().hasOnly(['createdAt'])
-            && request.resource.data.createdAt == request.time;
+            && ownOpId(opId)
+            && request.resource.data.keys().hasOnly(['itemId', 'createdAt'])
+            && request.resource.data.createdAt == request.time
+            && getAfter(/databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/items/$(request.resource.data.itemId)).data.lastOpId == opId;
 
           allow delete: if isMember() && deleting();
         }

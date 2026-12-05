@@ -3,7 +3,6 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
-import { createHash } from 'node:crypto'
 import {
   collection,
   doc,
@@ -13,6 +12,7 @@ import {
   serverTimestamp,
   updateDoc,
   writeBatch,
+  type Firestore,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv, readAsAdmin, writeAsAdmin } from './env'
@@ -24,6 +24,7 @@ import {
   removeMember,
 } from './operations'
 import { groupWithInvitation, type Scenario } from './scenario'
+import { item, sha256Hex } from './shared-writes'
 
 let env: RulesTestEnvironment
 
@@ -57,22 +58,6 @@ async function twoMembersWithLists(): Promise<Scenario> {
   return s
 }
 
-function item(name: string, assigneeUid: string) {
-  return {
-    name,
-    nameKey: name.toLowerCase(),
-    quantity: 1,
-    assigneeUid,
-    purchased: false,
-    updatedAt: serverTimestamp(),
-    lastOpId: 'seed',
-  }
-}
-
-function hashing(value: string) {
-  return createHash('sha256').update(value).digest('hex').toUpperCase()
-}
-
 async function expectReassigned(s: Scenario) {
   for (const id of ['a', 'b1', 'b2']) {
     expect((await readAsAdmin(env, `groups/${s.groupId}/lists/L1/items/${id}`))?.assigneeUid).toBe(
@@ -84,14 +69,28 @@ async function expectReassigned(s: Scenario) {
   expect(await readAsAdmin(env, `groups/${s.groupId}/members/B`)).toBeUndefined()
 }
 
+function updateItemA(db: Firestore, uid: string, groupId: string) {
+  const batch = writeBatch(db)
+  batch.update(doc(db, `groups/${groupId}/lists/L1/items/a`), {
+    purchased: true,
+    updatedAt: serverTimestamp(),
+    lastOpId: `${uid}:u`,
+  })
+  batch.update(doc(db, `groups/${groupId}/lists/L1`), {
+    revision: increment(1),
+    updatedAt: serverTimestamp(),
+  })
+  return batch.commit()
+}
+
 async function expectNoAccess(s: Scenario) {
   const db = s.db('B')
   await assertFails(getDoc(doc(db, `groups/${s.groupId}`)))
   await assertFails(getDocs(collection(db, `groups/${s.groupId}/members`)))
   await assertFails(getDocs(collection(db, `groups/${s.groupId}/lists/L1/items`)))
-  await assertFails(
-    updateDoc(doc(db, `groups/${s.groupId}/lists/L1/items/a`), { assigneeUid: 'A' }),
-  )
+  // メンバーなら成立する書き込み（対照は A）。
+  await assertFails(updateItemA(db, 'B', s.groupId))
+  await assertSucceeds(updateItemA(s.db('A'), 'A', s.groupId))
 }
 
 describe('P02-07 脱退・除外', () => {
@@ -131,13 +130,12 @@ describe('P02-07 脱退・除外', () => {
     const db = s.db('A')
     const list = doc(db, `groups/${s.groupId}/lists/L1`)
     const touch = { revision: increment(1), updatedAt: serverTimestamp() }
-    const nameKey = 'n'
-    const id = hashing(nameKey)
     const write = (assigneeUid: string) => {
+      const name = `n${assigneeUid}`
       const batch = writeBatch(db)
-      batch.set(doc(db, `groups/${s.groupId}/lists/L1/items/${id}`), {
-        ...item('n', assigneeUid),
-        nameKey,
+      batch.set(doc(db, `groups/${s.groupId}/lists/L1/items/${sha256Hex(name.toLowerCase())}`), {
+        ...item(name, assigneeUid),
+        lastOpId: 'A:w',
       })
       batch.update(list, touch)
       return batch.commit()
@@ -149,7 +147,7 @@ describe('P02-07 脱退・除外', () => {
       batch.update(doc(db, `groups/${s.groupId}/lists/L1/items/a`), {
         assigneeUid,
         updatedAt: serverTimestamp(),
-        lastOpId: 'x',
+        lastOpId: 'A:x',
       })
       batch.update(list, touch)
       return batch.commit()

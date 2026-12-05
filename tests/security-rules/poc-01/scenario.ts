@@ -6,7 +6,7 @@ import { joinByInvitation } from '../poc-02/operations'
 import { groupWithInvitation } from '../poc-02/scenario'
 import { createList, createStore, takeDeniedRetries, takeRetries } from './operations'
 
-// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
+// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=20 で実行する。
 export const REPEAT = Number(process.env.POC_REPEAT ?? '10')
 
 export interface ListScenario {

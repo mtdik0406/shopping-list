@@ -64,9 +64,9 @@ export async function sha256Hex(value: string): Promise<string> {
     .toUpperCase()
 }
 
-/** 操作 ID。同じ操作を送り直すときは同じ値を使う。 */
-export function newOpId(): string {
-  return crypto.randomUUID()
+/** 操作 ID。`<uid>:` で始め、Rules は書き込んだ本人の ID であることを確かめる。同じ操作を送り直すときは同じ値を使う。 */
+export function newOpId(uid: string): string {
+  return `${uid}:${crypto.randomUUID()}`
 }
 
 const paths = (groupId: string) => ({
@@ -145,11 +145,13 @@ export async function deleteStore(
   db: Firestore,
   groupId: string,
   storeId: string,
+  { afterRead }: { afterRead?: () => Promise<void> } = {},
 ): Promise<DeleteStoreResult> {
   const p = paths(groupId)
   const storeRef = doc(db, p.store(storeId))
   return transact(db, async (tx) => {
     const store = await tx.get(storeRef)
+    await afterRead?.()
     const lists = await getDocsFromServer(
       query(collection(db, `groups/${groupId}/lists`), where('storeId', '==', storeId)),
     )
@@ -418,7 +420,7 @@ export async function addItem(
         updatedAt: serverTimestamp(),
         lastOpId: opId,
       })
-      tx.set(opRef, { createdAt: serverTimestamp() })
+      tx.set(opRef, { itemId, createdAt: serverTimestamp() })
       tx.update(listRef, bump())
       return { type: 'merged', itemId, revision, previous }
     }
@@ -431,7 +433,7 @@ export async function addItem(
       updatedAt: serverTimestamp(),
       lastOpId: opId,
     })
-    tx.set(opRef, { createdAt: serverTimestamp() })
+    tx.set(opRef, { itemId, createdAt: serverTimestamp() })
     tx.update(listRef, bump())
     return { type: 'added', itemId, revision }
   })

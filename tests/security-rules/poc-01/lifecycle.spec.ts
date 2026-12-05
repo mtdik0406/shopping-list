@@ -29,6 +29,7 @@ import {
   renameStore,
   setPurchased,
   setPurchasedBlind,
+  sha256Hex,
   updateItem,
 } from './operations'
 import { race, REPEAT, sharedList, type ListScenario } from './scenario'
@@ -53,7 +54,7 @@ async function withItem(s: ListScenario, listId = s.listId) {
     s.groupId,
     listId,
     { name: '牛乳', quantity: 1, assigneeUid: 'A' },
-    newOpId(),
+    newOpId('A'),
   )
   if (added.type !== 'added') throw new Error(added.type)
   return added.itemId
@@ -63,32 +64,38 @@ function listDoc(s: ListScenario, listId = s.listId) {
   return readAsAdmin(env, `groups/${s.groupId}/lists/${listId}`)
 }
 
-/** 商品の書き込みのうち、リストの版を進めるもの。どれも成立しないことを確かめる。 */
+/** 商品の書き込みのうち、リストの版を進めるもの。利用中のリストなら成立する。 */
+function itemWrites(s: ListScenario, db: Firestore, uid: string, itemId: string) {
+  const list = doc(db, `groups/${s.groupId}/lists/${s.listId}`)
+  const touch = { revision: increment(1), updatedAt: serverTimestamp() }
+  const newKey = `new-${uid}`
+  return [
+    () => setPurchasedBlind(db, s.groupId, s.listId, itemId, true, newOpId(uid)),
+    async () => {
+      const batch = writeBatch(db)
+      batch.set(doc(db, `groups/${s.groupId}/lists/${s.listId}/items/${await sha256Hex(newKey)}`), {
+        name: newKey,
+        nameKey: newKey,
+        quantity: 1,
+        assigneeUid: 'A',
+        purchased: false,
+        updatedAt: serverTimestamp(),
+        lastOpId: `${uid}:c`,
+      })
+      batch.update(list, touch)
+      return batch.commit()
+    },
+    () => {
+      const batch = writeBatch(db)
+      batch.delete(doc(db, `groups/${s.groupId}/lists/${s.listId}/items/${itemId}`))
+      batch.update(list, touch)
+      return batch.commit()
+    },
+  ]
+}
+
 async function expectItemWritesRejected(s: ListScenario, db: Firestore, itemId: string) {
-  const itemPath = `groups/${s.groupId}/lists/${s.listId}/items/${itemId}`
-  await assertFails(setPurchasedBlind(db, s.groupId, s.listId, itemId, true, newOpId()))
-  const del = writeBatch(db)
-  del.delete(doc(db, itemPath))
-  del.update(doc(db, `groups/${s.groupId}/lists/${s.listId}`), {
-    revision: increment(1),
-    updatedAt: serverTimestamp(),
-  })
-  await assertFails(del.commit())
-  const create = writeBatch(db)
-  create.set(doc(db, `groups/${s.groupId}/lists/${s.listId}/items/X`), {
-    name: 'x',
-    nameKey: 'x',
-    quantity: 1,
-    assigneeUid: 'A',
-    purchased: false,
-    updatedAt: serverTimestamp(),
-    lastOpId: 'x',
-  })
-  create.update(doc(db, `groups/${s.groupId}/lists/${s.listId}`), {
-    revision: increment(1),
-    updatedAt: serverTimestamp(),
-  })
-  await assertFails(create.commit())
+  for (const write of itemWrites(s, db, 'B', itemId)) await assertFails(write())
 }
 
 describe('リストの版と商品の書き込み', () => {
@@ -99,10 +106,10 @@ describe('リストの版と商品の書き込み', () => {
       updateDoc(doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${itemId}`), {
         purchased: true,
         updatedAt: serverTimestamp(),
-        lastOpId: 'x',
+        lastOpId: 'B:x',
       }),
     )
-    await assertSucceeds(setPurchasedBlind(s.b, s.groupId, s.listId, itemId, true, newOpId()))
+    await assertSucceeds(setPurchasedBlind(s.b, s.groupId, s.listId, itemId, true, newOpId('B')))
   })
 
   it('商品の書き込みでリストの版を2つ進めることはできない', async () => {
@@ -112,13 +119,18 @@ describe('リストの版と商品の書き込み', () => {
     batch.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${itemId}`), {
       purchased: true,
       updatedAt: serverTimestamp(),
-      lastOpId: 'x',
+      lastOpId: 'B:x',
     })
     batch.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
       revision: increment(2),
       updatedAt: serverTimestamp(),
     })
     await assertFails(batch.commit())
+  })
+  it('対照：利用中のリストなら、同じ書き込みはすべて成立する', async () => {
+    const s = await sharedList(env)
+    const itemId = await withItem(s)
+    for (const write of itemWrites(s, s.b, 'B', itemId)) await assertSucceeds(write())
   })
 })
 
@@ -129,7 +141,7 @@ describe('P01-05 終了（FR-025・026・033・034）', () => {
     expect(await closeList(s.a, s.groupId, s.listId)).toMatchObject({ type: 'ok' })
 
     await expectItemWritesRejected(s, s.b, itemId)
-    expect(await setPurchased(s.b, s.groupId, s.listId, itemId, true, newOpId())).toEqual({
+    expect(await setPurchased(s.b, s.groupId, s.listId, itemId, true, newOpId('B'))).toEqual({
       type: 'list-not-active',
     })
     const other = await createStore(s.a, s.groupId, '薬局')
@@ -144,6 +156,20 @@ describe('P01-05 終了（FR-025・026・033・034）', () => {
     await assertFails(updateDoc(list, { ...touch, status: 'active', closedAt: null }))
     await assertFails(updateDoc(list, { ...touch, storeNameAtClose: '書き換え' }))
     expect(await listDoc(s)).toMatchObject({ status: 'closed', storeNameAtClose: 'スーパー' })
+  })
+
+  it('終了の前に確定した編集は、終了の後も残る', async () => {
+    const s = await sharedList(env)
+    const itemId = await withItem(s)
+    await setPurchasedBlind(s.b, s.groupId, s.listId, itemId, true, newOpId('B'))
+    await updateItem(s.b, s.groupId, s.listId, itemId, { quantity: 4 }, newOpId('B'))
+    expect(await closeList(s.a, s.groupId, s.listId)).toMatchObject({ type: 'ok', revision: 4 })
+    expect(
+      await readAsAdmin(env, `groups/${s.groupId}/lists/${s.listId}/items/${itemId}`),
+    ).toMatchObject({
+      purchased: true,
+      quantity: 4,
+    })
   })
 
   it('終了時の購入先の名前は固定され、後で購入先の名前を変えても変わらない', async () => {
@@ -178,9 +204,9 @@ describe('P01-05 終了（FR-025・026・033・034）', () => {
       const itemId = await withItem(s, listId)
       const outcome = await race<unknown>('P01-05 終了と変更', [
         closeList(s.a, s.groupId, listId),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId()),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, false, newOpId()),
-        updateItem(s.b, s.groupId, listId, itemId, { quantity: 2 }, newOpId()),
+        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId('B')),
+        setPurchasedBlind(s.b, s.groupId, listId, itemId, false, newOpId('B')),
+        updateItem(s.b, s.groupId, listId, itemId, { quantity: 2 }, newOpId('B')),
       ])
       if (outcome.retried) tally.retried++
       const [close, ...edits] = outcome.results
@@ -261,7 +287,7 @@ describe('P01-08 の前提：削除（FR-026・037）', () => {
       const itemId = await withItem(s, listId)
       const outcome = await race('削除と購入チェック', [
         deleteList(s.a, s.groupId, listId),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId()),
+        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId('B')),
       ])
       if (outcome.results[1]?.status === 'fulfilled') tally.beforeDelete++
       else tally.rejected++
