@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.8
+- 版: v0.9.9
 - 状態: **PoC未実施。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -59,11 +59,11 @@ groups/{groupId}
     items/{itemId}
 ```
 
-`users`: uid、currentGroupId(nullまたは1件)、accountStatus、createdAt。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない案を第一候補とする（アカウント削除時の消去対象）。グループの管理者UIDとメンバーの集合はgroup側に記録する。所属を`users`とgroupの両方に持つときは、1つのトランザクションで変更し、Rulesで前後関係を検証する。**所属の正本の表し方と、Rulesのアクセス呼び出し回数はPoCで決める**。
+`users`: currentGroupId（nullまたは1件）、createdAt。currentGroupIdは1利用者1グループ（FR-002）を守るための所属の印で、所属の正本は`groups.memberUids`とする。グループの作成、承認、脱退では、`users`とgroupを1つのトランザクションで変更し、Rulesで前後関係を検証する。除外された利用者の印は、本人が次に開いたときに消す。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない（アカウント削除時の消去対象）。accountStatusはPoC-04で決める。
 
-`groups`: adminUid、status(active/deleting)、memberCount、versionなど。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
+`groups`: adminUid、memberUids（管理者が先頭、最大2人）、activeInvitationId（nullまたは最後に発行したリンク）、status(active/deleting)、createdAt。`members`: uid、role(admin/member)、nickname（長さは`requirements.md`第5章）、joinedAt、invitationId（参加に使ったリンク。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
-`invitations`: createdAt、expiresAt、status(active/revoked/consumed)、opaque tokenのハッシュまたは不可推測ID、利用成立時刻。`requests`: applicantUid、nickname、申請時に通知済みのGoogle由来email、requestedAt、status(pending/approved/rejected/invalidated)。期限内の申請はリンクの期限切れ後も承認可能。確定した申請で消す項目・残す項目と、申請文書の削除はFR-006に従う（email・nickname・requestedAtを消し、applicantUid・status・理由を残す）。期限の判定にはサーバーの時刻を使う（FR-004）。取り消しは申請も無効化、最初の承認1件のみ有効。参加成立時は、全リンクとその配下の残りの申請を無効にする（FR-006）。使用していないリンクを無効にした状態の表し方と、有効な間に管理者がURLを再表示する方法（トークンの保存方法を含む）はPoC-02で決める。**URLトークンを秘密として扱い、申請者が他人のメールを偽装・閲覧できないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
+`invitations/{invitationId}`: 文書IDを推測できない招待トークンとし、URLに含める。管理者だけが読めるので、有効な間はURLを再表示できる。createdAt（サーバーの時刻）、status(active/revoked/consumed/invalidated)、requestCount。期限は保存せず、Rulesで`createdAt`＋24時間と`request.time`を比べる（FR-004）。`requests/{uid}`: applicantUid、nickname、申請時に通知済みのGoogle由来email、requestedAt、status(pending)。確定したら、applicantUid・status(approved/rejected/invalidated)・reason(approved/rejected/revoked/other-member-joined/joined-by-other-request)だけを残す（FR-006）。申請文書の削除の時期はPoC-02の結果を受けて決める。期限内の申請はリンクの期限切れ後も承認可能。取り消しは申請も無効化、最初の承認1件のみ有効。参加成立時は、全リンクとその配下の残りの申請を無効にする（FR-006）。同時の操作の扱いは`adr/0009-membership-and-invitation-concurrency.md`。Googleメールの取得方法とプロフィール変更時の扱いは未検証。
 
 `stores`: name、nameKey、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）。名前はtrim後1〜50文字。同一グループで重複不可。リスト・定番商品が参照する購入先の削除は拒否する。参照の有無をコレクションを横断してRulesだけで確かめられるかはPoCの対象（クエリで存在しないことをRulesで確かめられるとは仮定しない）。
 
@@ -110,7 +110,13 @@ groups/{groupId}
 
 Googleログインは、モバイル向けにRedirectを第一候補とし、Hostingの認証ドメインとサードパーティストレージの制約を検証する。Authの永続化はLOCALが候補だが、別のアカウントで再ログインしたときのキャッシュの隔離と、再接続時の所属の検証を必須とする。
 
-Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。管理者の操作はadminUidで判定する。invite tokenから直接データを読ませない。申請者に許すのは自分の申請の作成と参照だけで、他人の申請のメールにはアクセスさせない。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
+Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。管理者の操作はadminUidで判定する。invite tokenから直接データを読ませない。申請者に許すのは、次の3つだけで、他人の申請のメールにはアクセスさせない。
+
+- 自分の申請の作成と参照
+- 申請を作る同じ書き込みで、招待リンクの文書の申請数を1だけ増やすこと（承認・取消と同時の申請を検出するため）
+- 確定した自分の申請の削除
+
+承認では、管理者が申請者の`users/{uid}.currentGroupId`を、nullから自分のグループに変える（申請者が同時に自分のグループを作ったときに、同じ文書で競合させるため）。管理者は、確定した申請を削除できる。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
 PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。端末内の永続データの削除と、権限の失効時の無効化は、保証できるか未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
