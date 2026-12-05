@@ -18,18 +18,18 @@
 ## 文書の関係
 
 ```text
-product（目的・範囲・成功基準）
-  └ requirements（期待動作）
+product（目的・価値・成功基準）
+  └ requirements（MVPの範囲・期待動作）
       └ acceptance（確かめ方）
           ├ architecture（実現方法）
           ├ ui ＋ tokens.css（画面）
-          └ validation（RISK・AC の技術検証）
+          └ validation（RISK と PoC の検証）
 development（進め方）：上の関係の外
 ```
 
 - 各文書の冒頭の「上位の文書」は、その文書が従う文書を示す。食い違うときは上位の文書に従う。
-- 目的・範囲・成功基準の正本は product、期待動作の正本は requirements。product が要約した機能（第6・7章）が requirements と食い違うときは、requirements に従う。
-- 要件（requirements・acceptance）は、設計と検証（architecture・ui・validation）より優先する。architecture・ui・validation の間に上下はなく、互いの事実は本文から参照する。
+- 目的・価値・成功基準の正本は product、MVPの範囲と期待動作の正本は requirements。product 第6・7章は requirements の要約で、食い違うときは requirements に従う。
+- 要件の文書（product・requirements・acceptance）は、設計と検証（architecture・ui・validation）より優先する。architecture・ui・validation の間に上下はなく、互いの事実は本文から参照する。
 
 ## 文書の外にある正本
 
