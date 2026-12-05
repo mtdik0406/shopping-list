@@ -10,6 +10,7 @@
   },
   "include": [
     "vite.config.ts",
+    "vite.e2e.config.ts",
     "vitest.rules.config.ts",
     "playwright.config.ts",
     "eslint.config.js",
@@ -17,5 +18,6 @@
     "stylelint.config.js",
     "tests/security-rules/**/*.ts",
     "tests/e2e/**/*.ts"
-  ]
+  ],
+  "exclude": ["tests/e2e/poc-01/client/**"]
 }
