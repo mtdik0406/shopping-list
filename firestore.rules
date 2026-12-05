@@ -1,9 +1,259 @@
 rules_version = '2';
 
+// 所属・招待・申請は PoC-02（validation.md）の候補。リスト・商品の値と状態の検査は PoC-01（#6）で加える。
+// 同時の操作は、クライアントのトランザクションが読んだ文書の版で検出する。
+// Rules が get() で読む別の文書の分離は、公式の資料に記載がない。
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // 呼び名の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+    function validNickname(value) {
+      return value is string && value.size() >= 1 && value.size() <= 200;
+    }
+
+    // FR-004：サーバーの時刻が期限より前の間だけ有効。発行からちょうど24時間で期限切れ。
+    function unexpired(invitation) {
+      return request.time < invitation.createdAt + duration.value(24, 'h');
+    }
+
+    function groupDoc(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['currentGroupId', 'createdAt'])
+        && request.resource.data.currentGroupId == null
+        && request.resource.data.createdAt == request.time;
+
+      // グループの作成：同じ書き込みで、自分が管理者のグループと自分のメンバー文書を作る。
+      allow update: if signedIn() && request.auth.uid == uid
+        && changedOnly(['currentGroupId'])
+        && resource.data.currentGroupId == null
+        && request.resource.data.currentGroupId is string
+        && !exists(groupDoc(request.resource.data.currentGroupId))
+        && getAfter(groupDoc(request.resource.data.currentGroupId)).data.adminUid == uid
+        && existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.currentGroupId)/members/$(uid));
+
+      // 脱退・除外の後：本人が所属を消す。
+      allow update: if signedIn() && request.auth.uid == uid
+        && changedOnly(['currentGroupId'])
+        && resource.data.currentGroupId is string
+        && request.resource.data.currentGroupId == null
+        && !(uid in getAfter(groupDoc(resource.data.currentGroupId)).data.memberUids);
+
+      // 承認：管理者が申請者の所属を書く。申請者が同時に自分のグループを作ると、この文書で競合する。
+      allow update: if signedIn()
+        && changedOnly(['currentGroupId'])
+        && resource.data.currentGroupId == null
+        && request.resource.data.currentGroupId is string
+        && get(groupDoc(request.resource.data.currentGroupId)).data.adminUid == request.auth.uid
+        && !(uid in get(groupDoc(request.resource.data.currentGroupId)).data.memberUids)
+        && uid in getAfter(groupDoc(request.resource.data.currentGroupId)).data.memberUids;
+    }
+
+    match /groups/{groupId} {
+      function group() {
+        return get(groupDoc(groupId)).data;
+      }
+
+      function groupAfter() {
+        return getAfter(groupDoc(groupId)).data;
+      }
+
+      function isMember() {
+        return signedIn() && group().status == 'active' && request.auth.uid in group().memberUids;
+      }
+
+      function isAdmin() {
+        return isMember() && group().adminUid == request.auth.uid;
+      }
+
+      function invitationPath(invitationId) {
+        return /databases/$(database)/documents/groups/$(groupId)/invitations/$(invitationId);
+      }
+
+      function activeInvitation(invitationId) {
+        let invitation = get(invitationPath(invitationId)).data;
+        return invitation.status == 'active' && unexpired(invitation);
+      }
+
+      function memberPath(uid) {
+        return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
+      }
+
+      allow read: if isMember();
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['adminUid', 'memberUids', 'activeInvitationId', 'status', 'createdAt'])
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.memberUids == [request.auth.uid]
+        && request.resource.data.activeInvitationId == null
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.currentGroupId == groupId
+        && existsAfter(memberPath(request.auth.uid));
+
+      // 招待リンクの発行（FR-004）：1人の間だけ。有効なリンクがある間は発行できない。
+      allow update: if isAdmin()
+        && changedOnly(['activeInvitationId'])
+        && resource.data.memberUids.size() == 1
+        && request.resource.data.activeInvitationId is string
+        && (resource.data.activeInvitationId == null
+          || !activeInvitation(resource.data.activeInvitationId))
+        && existsAfter(invitationPath(request.resource.data.activeInvitationId));
+
+      // 参加の成立（FR-006）：1人から2人へ。有効なリンクはなくなる。
+      allow update: if isAdmin()
+        && changedOnly(['memberUids', 'activeInvitationId'])
+        && resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids.size() == 2
+        && request.resource.data.memberUids[0] == resource.data.memberUids[0]
+        && request.resource.data.activeInvitationId == null
+        && existsAfter(memberPath(request.resource.data.memberUids[1]));
+
+      // 脱退・除外（FR-007）：管理者ではない1人が抜ける。管理者は抜けられない（FR-008）。
+      allow update: if isMember()
+        && changedOnly(['memberUids'])
+        && resource.data.memberUids.size() == 2
+        && request.resource.data.memberUids == [resource.data.adminUid]
+        && !existsAfter(memberPath(resource.data.memberUids.removeAll([resource.data.adminUid])[0]));
+
+      match /members/{uid} {
+        allow read: if isMember();
+
+        // グループの作成：作成者が管理者になる（FR-002）。
+        allow create: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'nickname', 'joinedAt', 'invitationId'])
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'admin'
+          && validNickname(request.resource.data.nickname)
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.invitationId == null
+          && !exists(groupDoc(groupId))
+          && groupAfter().adminUid == uid;
+
+        // 承認：申請の呼び名を写す。メールアドレスは持たない（FR-006）。
+        allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'nickname', 'joinedAt', 'invitationId'])
+          && request.resource.data.uid == uid
+          && request.resource.data.role == 'member'
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.invitationId is string
+          && !(uid in group().memberUids)
+          && uid in groupAfter().memberUids
+          && request.resource.data.nickname == get(/databases/$(database)/documents/groups/$(groupId)/invitations/$(request.resource.data.invitationId)/requests/$(uid)).data.nickname
+          && getAfter(/databases/$(database)/documents/groups/$(groupId)/invitations/$(request.resource.data.invitationId)/requests/$(uid)).data.status == 'approved';
+
+        allow update: if isMember() && request.auth.uid == uid
+          && changedOnly(['nickname'])
+          && validNickname(request.resource.data.nickname);
+
+        // 脱退（本人）・除外（管理者）。
+        allow delete: if isMember()
+          && uid != group().adminUid
+          && (request.auth.uid == uid || isAdmin())
+          && !(uid in groupAfter().memberUids);
+      }
+
+      match /invitations/{invitationId} {
+        // 招待リンクの URL は管理者だけが再表示できる。申請者には読ませない（architecture.md 第7章）。
+        allow read: if isAdmin();
+
+        allow create: if isAdmin()
+          && request.resource.data.keys().hasOnly(['createdAt', 'status', 'requestCount'])
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.status == 'active'
+          && request.resource.data.requestCount == 0
+          && groupAfter().activeInvitationId == invitationId;
+
+        // 取消（FR-004）：期限内の有効なリンクだけ。
+        allow update: if isAdmin()
+          && changedOnly(['status'])
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'revoked'
+          && unexpired(resource.data);
+
+        // 参加の成立（FR-006）：使ったリンクは consumed、ほかのリンクは invalidated。
+        allow update: if isAdmin()
+          && changedOnly(['status'])
+          && resource.data.status == 'active'
+          && request.resource.data.status in ['consumed', 'invalidated']
+          && group().memberUids.size() == 1
+          && groupAfter().memberUids.size() == 2;
+
+        // 申請者は、申請を作る同じ書き込みで申請数だけを1増やす。承認・取消のトランザクションが、この文書の版で同時の申請を検出する。
+        allow update: if signedIn()
+          && changedOnly(['requestCount'])
+          && request.resource.data.requestCount == resource.data.requestCount + 1
+          && !exists(/databases/$(database)/documents/groups/$(groupId)/invitations/$(invitationId)/requests/$(request.auth.uid))
+          && existsAfter(/databases/$(database)/documents/groups/$(groupId)/invitations/$(invitationId)/requests/$(request.auth.uid));
+
+        match /requests/{uid} {
+          // 確定（FR-006）：UID・状態・理由だけを残し、メールアドレス・呼び名・申請日時を消す。
+          function finalized(status, reason) {
+            return request.resource.data.keys().hasOnly(['applicantUid', 'status', 'reason'])
+              && request.resource.data.applicantUid == uid
+              && request.resource.data.status == status
+              && request.resource.data.reason == reason;
+          }
+
+          allow read: if (signedIn() && request.auth.uid == uid) || isAdmin();
+
+          // 申請（FR-005）：本人の Google のメールアドレスだけ。期限内の有効なリンクから、所属のない人だけ。
+          allow create: if signedIn() && request.auth.uid == uid
+            && request.resource.data.keys().hasOnly(['applicantUid', 'nickname', 'email', 'requestedAt', 'status'])
+            && request.resource.data.applicantUid == uid
+            && validNickname(request.resource.data.nickname)
+            && request.auth.token.email_verified == true
+            && request.resource.data.email == request.auth.token.email
+            && request.resource.data.requestedAt == request.time
+            && request.resource.data.status == 'pending'
+            && get(invitationPath(invitationId)).data.status == 'active'
+            && unexpired(get(invitationPath(invitationId)).data)
+            && group().memberUids.size() == 1
+            && !(uid in group().memberUids)
+            && get(/databases/$(database)/documents/users/$(uid)).data.currentGroupId == null
+            && getAfter(invitationPath(invitationId)).data.requestCount == get(invitationPath(invitationId)).data.requestCount + 1;
+
+          allow update: if isAdmin()
+            && resource.data.status == 'pending'
+            && (
+              (finalized('approved', 'approved')
+                && uid in groupAfter().memberUids
+                && get(invitationPath(invitationId)).data.status == 'active'
+                && getAfter(invitationPath(invitationId)).data.status == 'consumed')
+              || finalized('rejected', 'rejected')
+              || finalized('invalidated', 'revoked')
+              || finalized('invalidated', 'other-member-joined')
+              || finalized('invalidated', 'joined-by-other-request')
+            );
+
+          // 確定した申請の記録は、申請者が結果を見た後か、管理者が削除する（FR-006）。
+          allow delete: if resource.data.status != 'pending'
+            && ((signedIn() && request.auth.uid == uid) || isAdmin());
+        }
+      }
+
+      // PoC-02 では所属の検査と担当の付け替えだけを見る。値と状態の検査は PoC-01（#6）で加える。
+      match /lists/{listId} {
+        allow read, write: if isMember();
+
+        match /items/{itemId} {
+          allow read, delete: if isMember();
+          allow create, update: if isMember()
+            && request.resource.data.assigneeUid in groupAfter().memberUids;
+        }
+      }
     }
   }
 }

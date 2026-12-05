@@ -18,6 +18,9 @@ import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 
 const PATHS = ['groups/g1', 'groups/g1/lists/l1', 'users/u1', 'anything/x/nested/y']
 
+// Rules で定めていない場所。ログインしていても拒否する。
+const UNDEFINED_PATHS = ['anything/x/nested/y', 'groups/g1/unknown/x']
+
 let env: RulesTestEnvironment
 
 beforeAll(async () => {
@@ -33,7 +36,7 @@ beforeEach(async () => {
   await env.clearFirestore()
   await env.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore() as unknown as Firestore
-    for (const path of PATHS) {
+    for (const path of [...PATHS, ...UNDEFINED_PATHS]) {
       await setDoc(doc(db, path), { value: 1 })
     }
   })
@@ -43,24 +46,24 @@ afterAll(async () => {
   await env.cleanup()
 })
 
-const contexts: [string, () => RulesTestContext][] = [
-  ['認証なし', () => env.unauthenticatedContext()],
-  ['認証あり', () => env.authenticatedContext('u1')],
+const contexts: [string, () => RulesTestContext, string[]][] = [
+  ['認証なし', () => env.unauthenticatedContext(), PATHS],
+  ['認証あり・定めていない場所', () => env.authenticatedContext('u1'), UNDEFINED_PATHS],
 ]
 
-describe.each(contexts)('%s', (_, context) => {
+describe.each(contexts)('%s', (_, context, paths) => {
   const db = () => context().firestore() as unknown as Firestore
 
-  it.each(PATHS)('%s の読み取りを拒否する', async (path) => {
+  it.each(paths)('%s の読み取りを拒否する', async (path) => {
     await assertFails(getDoc(doc(db(), path)))
   })
 
-  it.each(PATHS)('%s を含むコレクションの一覧を拒否する', async (path) => {
+  it.each(paths)('%s を含むコレクションの一覧を拒否する', async (path) => {
     const collectionPath = path.slice(0, path.lastIndexOf('/'))
     await assertFails(getDocs(collection(db(), collectionPath)))
   })
 
-  it.each(PATHS)('%s の作成・更新・削除を拒否する', async (path) => {
+  it.each(paths)('%s の作成・更新・削除を拒否する', async (path) => {
     await assertFails(setDoc(doc(db(), `${path}-new`), { value: 1 }))
     await assertFails(updateDoc(doc(db(), path), { value: 2 }))
     await assertFails(deleteDoc(doc(db(), path)))
