@@ -145,13 +145,12 @@ export async function deleteStore(
   db: Firestore,
   groupId: string,
   storeId: string,
-  { afterRead }: { afterRead?: () => Promise<void> } = {},
+  { beforeCommit }: { beforeCommit?: () => Promise<void> } = {},
 ): Promise<DeleteStoreResult> {
   const p = paths(groupId)
   const storeRef = doc(db, p.store(storeId))
   return transact(db, async (tx) => {
     const store = await tx.get(storeRef)
-    await afterRead?.()
     const lists = await getDocsFromServer(
       query(collection(db, `groups/${groupId}/lists`), where('storeId', '==', storeId)),
     )
@@ -159,6 +158,7 @@ export async function deleteStore(
       query(collection(db, `groups/${groupId}/staples`), where('storeId', '==', storeId)),
     )
     if (!lists.empty || !staples.empty) return { type: 'store-in-use' }
+    await beforeCommit?.()
     tx.delete(storeRef)
     tx.delete(doc(db, p.storeName(await sha256Hex(store.get('name') as string))))
     return { type: 'deleted' }

@@ -367,9 +367,11 @@ describe('P01-06 同じ操作 ID の再送', () => {
   it('同じ操作 ID の記録を書き換えて再送を通すことはできない', async () => {
     const s = await sharedList(env)
     const opId = newOpId('A')
-    await add(s, s.a, s.listId, '牛乳', 2, 'A', opId)
+    const added = await add(s, s.a, s.listId, '牛乳', 2, 'A', opId)
+    if (added.type !== 'added') throw new Error(added.type)
     const batch = writeBatch(s.a)
     batch.set(doc(s.a, `groups/${s.groupId}/lists/${s.listId}/ops/${opId}`), {
+      itemId: added.itemId,
       createdAt: serverTimestamp(),
     })
     batch.update(doc(s.a, `groups/${s.groupId}/lists/${s.listId}`), {

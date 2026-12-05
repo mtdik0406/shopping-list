@@ -370,13 +370,13 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
     )
   })
 
-  it('削除が購入先を読んだ後、参照を探す前に参照が作られると、削除は読み直して拒否する', async () => {
+  it('削除が参照がないことを確かめた後、確定する前に参照が作られると、削除は読み直して拒否する', async () => {
     const s = await sharedList(env)
     for (const kind of ['list', 'change', 'staple'] as const) {
       const target = await store(s, `対象-${kind}`)
       let injected = false
       const result = await deleteStore(s.a, s.groupId, target, {
-        afterRead: async () => {
+        beforeCommit: async () => {
           if (injected) return
           injected = true
           if (kind === 'list') await createList(s.b, s.groupId, target, 'L')
