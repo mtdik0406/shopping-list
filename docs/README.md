@@ -13,7 +13,7 @@
 | [development.md](development.md)   | 開発の進め方、リポジトリの構成と依存の向き、承認ゲート、テスト、文書の書き方 |
 | [adr/](adr/README.md)              | 決定の理由                                                                   |
 
-`ui-prototype/Main.dc.html` は、操作できるプロトタイプのソース（挙動・文言の参照用で、正本ではない。単体のブラウザでは表示できない）。食い違うときの扱いは [ui.md](ui.md) の冒頭に書く。
+`ui-prototype/Main.dc.html` は、操作できるプロトタイプのソースである。挙動・文言の参照用で、正本ではない。単体のブラウザでは表示できない。文書と食い違うときの扱いは [ui.md](ui.md) の冒頭に書く。
 
 要件（requirements・acceptance）は、設計（architecture・ui など）より優先する。
 
