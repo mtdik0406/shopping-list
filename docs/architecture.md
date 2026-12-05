@@ -1,7 +1,7 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.9
-- 状態: **PoC未実施。実装可能性を保証しない**
+- 版: v0.9.10
+- 状態: **PoC-02のEmulatorの項目だけを実施した。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
 
@@ -58,11 +58,11 @@ groups/{groupId}
     items/{itemId}
 ```
 
-`users`: uid、currentGroupId(nullまたは1件)、accountStatus、createdAt。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない案を第一候補とする（アカウント削除時の消去対象）。グループの管理者UIDとメンバーの集合はgroup側に記録する。所属を`users`とgroupの両方に持つときは、1つのトランザクションで変更し、Rulesで前後関係を検証する。**所属の正本の表し方と、Rulesのアクセス呼び出し回数はPoCで決める**。
+`users`: uid、currentGroupId(nullまたは1件)、accountStatus、createdAt。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない案を第一候補とする（アカウント削除時の消去対象）。グループの管理者UIDとメンバーの集合はgroup側に記録する。所属を`users`とgroupの両方に持つときは、1つのトランザクションで変更し、Rulesで前後関係を検証する。所属の正本は`groups.memberUids`で、`users.currentGroupId`は1利用者1グループを守るための印とする（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
 
-`groups`: adminUid、status(active/deleting)、memberCount、versionなど。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
+`groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待）、status(active/deleting)、createdAt（PoC-02の結果、ADR 0010）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
-`invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待を1件に保つ方法はPoC-02で決める。**宛先と一致しない利用者が参加できず、招待の宛先も読めないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
+`invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件に保つ（ADR 0010）。**宛先と一致しない利用者が参加できず、招待の宛先も読めないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
 `stores`: name、nameKey、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）。名前はtrim後1〜50文字。同一グループで重複不可。リスト・定番商品が参照する購入先の削除は拒否する。参照の有無をコレクションを横断してRulesだけで確かめられるかはPoCの対象（クエリで存在しないことをRulesで確かめられるとは仮定しない）。
 
