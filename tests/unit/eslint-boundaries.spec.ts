@@ -32,6 +32,16 @@ describe('ESLint による依存の向きの検査', () => {
       STAPLES_DOMAIN,
       "import type { X } from '@/features/staples/application/x'",
     ],
+    [
+      '同じ domain から .. で表にない機能へ',
+      STAPLES_DOMAIN,
+      "import type { UserUid } from './../../groups/domain/user-uid'",
+    ],
+    [
+      '許可する接頭辞から .. で表にない機能へ',
+      STAPLES_DOMAIN,
+      "import type { UserUid } from '@/features/staples/domain/../../groups/domain/user-uid'",
+    ],
     ['Vue', STAPLES_DOMAIN, "import { ref } from 'vue'"],
     [
       'shared/domain から features',
@@ -78,5 +88,23 @@ describe('ESLint による依存の向きの検査', () => {
       rules: Record<string, unknown>
     }
     expect(JSON.stringify(config.rules['no-restricted-imports'])).toContain('features')
+  })
+
+  it.each([
+    ['@/features/stores/domain/store', true],
+    ['../../features/stores/domain/store', true],
+    ['@/shared/../features/stores/domain/store', true],
+    ['./../features/stores/domain/store', true],
+    ['@/shared/domain/name-policy', false],
+    ['./features-list', false],
+  ])('shared のほかのフォルダの検査：%s を拒否するか %s', async (source, rejected) => {
+    const config = (await eslint.calculateConfigForFile('src/shared/components/x.vue')) as {
+      rules: Record<string, unknown>
+    }
+    const [, { patterns }] = config.rules['no-restricted-imports'] as [
+      unknown,
+      { patterns: { regex: string }[] },
+    ]
+    expect(patterns.some((p) => new RegExp(p.regex, 'iu').test(source))).toBe(rejected)
   })
 })

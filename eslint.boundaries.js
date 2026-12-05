@@ -1,6 +1,7 @@
 // 依存の向き（docs/development.md「リポジトリ推奨構成」）を import の書き方で検査する。
 // 許可する参照先だけを並べ、それ以外の import をすべて拒否する。型だけの import も対象にする。
 // import() と require() は検査しない。
+// 接頭辞だけで判定するので、`..` を含むパスは正規化せずにすべて拒否する。
 
 /** domain を持つ機能と、表で参照してよいほかの機能。 */
 const DOMAIN_REFERENCES = {
@@ -16,7 +17,17 @@ const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 function allowOnly(prefixes, message) {
   const alternatives = ['\\./', ...prefixes.map(escape)].join('|')
-  return ['error', { patterns: [{ regex: `^(?!(?:${alternatives}))`, message }] }]
+  return [
+    'error',
+    {
+      patterns: [
+        {
+          regex: `^(?!(?:${alternatives}))|(?:^|/)\\.\\.(?:/|$)`,
+          message: `${message}\`..\` を含むパスは使いません。`,
+        },
+      ],
+    },
+  ]
 }
 
 const SHARED_PURE = ['@/shared/domain/', '@/shared/utils/']
@@ -52,7 +63,7 @@ export const boundaries = [
         {
           patterns: [
             {
-              regex: '^(?:@/|(?:\\.\\./)+)features(?:/|$)',
+              regex: '^[@.].*/features(?:/|$)',
               message: 'shared から features は参照しません。',
             },
           ],
