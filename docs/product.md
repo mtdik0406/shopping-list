@@ -1,6 +1,6 @@
 # 企画 — 家族共有型・買い物リストPWA
 
-- 版：v1.2
+- 版：v1.3
 - 参照資料：`requirements.md`、`acceptance.md`、`ui.md`
 
 > 本書には、プロダクトの目的・価値・範囲・成功基準を書く。個々の期待動作は`requirements.md`、受け入れの判定は`acceptance.md`に書く（本書との関係は第11章）。
@@ -158,5 +158,5 @@
 
 ## 11. 要件文書との関係
 
-- 本書は`requirements.md`と`acceptance.md`を要約したもので、それらのFR・NFR・AC・AC-Nを変更しない。
+- 第6章と第7章は`requirements.md`の要約である。食い違うときは`requirements.md`に従う。本書は、`requirements.md`と`acceptance.md`のFR・NFR・AC・AC-Nを変更しない。
 - 本書で省いた要件や例外条件も、廃止・緩和したことにはならない。

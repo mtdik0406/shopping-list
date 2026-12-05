@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.7
+- 版: v0.9.8
 - 状態: **PoC未実施。実装可能性を保証しない**
 - 正本: `product.md`、`requirements.md`、`acceptance.md`。UIは`ui.md`・`tokens.css`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -13,21 +13,21 @@ MVP（Googleログイン、2人グループ、招待承認、購入先、定番�
 
 ## 2. 技術スタック
 
-| 種別             | 採用案                                                      | 備考                                                  |
-| ---------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
-| UI               | Vue 3 Composition API、TypeScript strict                    | SPA / 静的配信                                        |
-| ビルド           | Vite                                                        | ロックファイルで互換版を固定                          |
-| 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない |
-| ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                |
-| PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
-| 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証         |
-| DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
-| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC                  |
-| デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
-| テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                          |
-| CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」         |
-| UI定義           | `ui.md`・`tokens.css`                                       | Storybook / Figmaは任意。アイコンは`ui.md`第7章       |
-| APIサーバー      | 原則なし                                                    | 特権処理が要件を満たさなければ再設計・再承認          |
+| 種別             | 採用案                                                      | 備考                                                                 |
+| ---------------- | ----------------------------------------------------------- | -------------------------------------------------------------------- |
+| UI               | Vue 3 Composition API、TypeScript strict                    | SPA / 静的配信                                                       |
+| ビルド           | Vite                                                        | ロックファイルで互換版を固定                                         |
+| 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない                |
+| ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                               |
+| PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体                            |
+| 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証                        |
+| DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                                 |
+| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC                                 |
+| デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                                  |
+| テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                                         |
+| CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」                        |
+| UI定義           | `ui.md`・`tokens.css`                                       | Storybook / Figmaの使い方は未定（Issue #13）。アイコンは`ui.md`第7章 |
+| APIサーバー      | 原則なし                                                    | 特権処理が要件を満たさなければ再設計・再承認                         |
 
 外部依存の正確なバージョンは、実装開始時にサポート状況と互換性を再確認して固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
 
