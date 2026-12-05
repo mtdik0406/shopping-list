@@ -281,6 +281,13 @@ describe('P01-09 定番の重複（FR-013・036）', () => {
   }
 })
 
+/** 削除が先に確定すると、リストの作成・購入先の変更はトランザクションの中で購入先がないと分かって止まる。 */
+function storeNotFound(error: unknown): { type: 'store-not-found' } {
+  if (error instanceof Error && error.message === 'store-not-found')
+    return { type: 'store-not-found' }
+  throw error
+}
+
 describe('P01-11 参照中の購入先の削除（FR-012）', () => {
   it('利用中・終了済みのリストと定番から参照される購入先は削除できず、参照がなければ削除できる', async () => {
     const s = await sharedList(env)
@@ -404,8 +411,11 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
     const s = await sharedList(env)
     const gone = await store(s, '閉店')
     expect(await deleteStore(s.a, s.groupId, gone)).toEqual({ type: 'deleted' })
-    await expect(createList(s.b, s.groupId, gone, 'L')).rejects.toThrow('store-not-found')
-    await expect(changeListStore(s.b, s.groupId, s.listId, gone)).rejects.toThrow('store-not-found')
+    const missing = { type: 'store-not-found' }
+    expect(await createList(s.b, s.groupId, gone, 'L').catch(storeNotFound)).toEqual(missing)
+    expect(await changeListStore(s.b, s.groupId, s.listId, gone).catch(storeNotFound)).toEqual(
+      missing,
+    )
   })
 
   it(`購入先の削除と、参照の追加（リストの作成・購入先の変更・定番の登録）を同時に行うと、参照される購入先が消えることは0件（${REPEAT.toString()}回）`, async () => {
@@ -421,13 +431,7 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
           : kind === 'change'
             ? changeListStore(s.b, s.groupId, s.listId, target)
             : createStaple(s.b, s.groupId, { storeId: target, name: `卵${n}`, usualQty: 1 })
-      ).catch((error: unknown) => {
-        // 削除が先に確定すると、リストの作成・購入先の変更はトランザクションの中で購入先がないと分かって止まる。
-        if (error instanceof Error && error.message === 'store-not-found') {
-          return { type: 'store-not-found' }
-        }
-        throw error
-      })
+      ).catch(storeNotFound)
       const outcome = await race<unknown>('P01-11 削除と参照の追加', [
         deleteStore(s.a, s.groupId, target),
         reference,
@@ -444,6 +448,7 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
       const lists = (await all(s, 'lists')).filter((l) => l.storeId === target)
       const staples = (await all(s, 'staples')).filter((x) => x.storeId === target)
       if (!exists) expect(lists.length + staples.length).toBe(0)
+      if (missing) expect(deleted).toBe('deleted')
       expect(deleted === 'deleted').toBe(!exists)
       if (kind === 'change' && referenced) {
         await changeListStore(s.a, s.groupId, s.listId, s.storeId)
