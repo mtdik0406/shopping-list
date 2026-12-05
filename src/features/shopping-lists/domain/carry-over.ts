@@ -29,7 +29,7 @@ export function carryOver(
     .map(({ name, quantity, assigneeUid }): NewItem => ({
       name,
       quantity,
-      // 仮：履歴には以前のメンバーの担当が残るが、新しい商品の担当は所属メンバーに限る（FR-022）。
+      // 履歴には以前のメンバーの担当が残るが、新しい商品の担当は所属メンバーに限る（FR-022・FR-027）。
       assigneeUid: memberUids.includes(assigneeUid) ? assigneeUid : operatorUid,
       purchased: false,
     }))

@@ -1,6 +1,6 @@
 import type { StoreId } from '@/features/stores/domain/store'
 import { type CalendarDate, formatCalendarDate } from '@/shared/utils/calendar-date'
-import { type NameError, parseName } from '@/shared/domain/name-policy'
+import { isBlankName, type NameError, parseName } from '@/shared/domain/name-policy'
 import { ok, type Result } from '@/shared/utils/result'
 
 const MAX_LIST_NAME_LENGTH = 50
@@ -19,12 +19,12 @@ export interface ClosedList extends ListBase {
   readonly storeNameAtClose: string
 }
 
-/** 空の入力は購入予定日の名前に戻す（FR-016、ui.md S-11）。 */
+/** 見た目が空の入力は購入予定日の名前に戻す（FR-016、ui.md S-11）。 */
 export function resolveListName(
   input: string,
   purchaseDate: CalendarDate,
 ): Result<string, NameError> {
-  return input.trim() === ''
+  return isBlankName(input)
     ? ok(formatCalendarDate(purchaseDate))
     : parseName(input, MAX_LIST_NAME_LENGTH)
 }

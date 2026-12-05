@@ -11,12 +11,16 @@ import {
 describe('リスト名の初期値（FR-016）', () => {
   const date = { year: 2026, month: 11, day: 24 }
 
-  it.each(['', ' \u3000'])('入力が空（%j）なら購入予定日にする', (input) => {
-    expect(resolveListName(input, date)).toEqual({ ok: true, value: '11月24日（火）' })
-  })
+  it.each(['', ' \u3000', '\u200B', ' \uFEFF\u200B '])(
+    '入力が見た目で空（%j）なら購入予定日にする',
+    (input) => {
+      expect(resolveListName(input, date)).toEqual({ ok: true, value: '11月24日（火）' })
+    },
+  )
 
   it('入力があればその名前にする', () => {
     expect(resolveListName(' 週末 ', date)).toEqual({ ok: true, value: '週末' })
+    expect(resolveListName('週末\u200B', date)).toEqual({ ok: true, value: '週末\u200B' })
   })
 })
 
