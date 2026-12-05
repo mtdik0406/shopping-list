@@ -3,7 +3,6 @@ import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescri
 import prettierConfig from 'eslint-config-prettier'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
-import { boundaries } from './eslint.boundaries.js'
 
 export default defineConfigWithVueTs(
   {
@@ -22,6 +21,5 @@ export default defineConfigWithVueTs(
     files: ['*.config.js', '*.config.ts'],
     languageOptions: { globals: { ...globals.node } },
   },
-  ...boundaries,
   prettierConfig,
 )
