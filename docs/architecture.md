@@ -1,13 +1,13 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.8
+- 版: v0.9.9
 - 状態: **PoC未実施。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
 
 ## 1. 目的と設計原則
 
-MVP（Googleログイン、2人グループ、招待承認、購入先、定番商品、買い物リスト、購入チェック、履歴・引継ぎ、オフライン同期）をClaude Codeで実装するための技術上の指針である。Vue 3/TypeScript/Firebaseを維持し、早期完成、運用費原則0円、保守性、セキュリティを優先する。UIの詳細設計（`ui.md`）とアプリの実装は対象外。
+MVP（Googleログイン、2人グループ、宛先を指定した招待、購入先、定番商品、買い物リスト、購入チェック、履歴・引継ぎ、オフライン同期）をClaude Codeで実装するための技術上の指針である。Vue 3/TypeScript/Firebaseを維持し、早期完成、運用費原則0円、保守性、セキュリティを優先する。UIの詳細設計（`ui.md`）とアプリの実装は対象外。
 
 **本書の位置づけ**: 本書は候補の構成と検証の方針を定める。`requirements.md`第7章のRISKの重要な不確定点は、まだ解決していない。安全性・整合性に関わる本番の実装と一般公開は、検証の結果なしに承認済みとみなさない。Sparkで成立しないときは、Blazeへの移行や業務要件の変更を独断で行わず、改めて承認を受ける。
 
@@ -52,7 +52,6 @@ users/{uid}
 groups/{groupId}
   members/{uid}
   invitations/{invitationId}
-    requests/{uid}  ※有効期間・失効時の承認状態を独立して管理
   stores/{storeId}
   staples/{stapleId}
   lists/{listId}
@@ -63,7 +62,7 @@ groups/{groupId}
 
 `groups`: adminUid、status(active/deleting)、memberCount、versionなど。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
-`invitations`: createdAt、expiresAt、status(active/revoked/consumed)、opaque tokenのハッシュまたは不可推測ID、利用成立時刻。`requests`: applicantUid、nickname、申請時に通知済みのGoogle由来email、requestedAt、status(pending/approved/rejected/invalidated)。期限内の申請はリンクの期限切れ後も承認可能。確定した申請で消す項目・残す項目と、申請文書の削除はFR-006に従う（email・nickname・requestedAtを消し、applicantUid・status・理由を残す）。期限の判定にはサーバーの時刻を使う（FR-004）。取り消しは申請も無効化、最初の承認1件のみ有効。参加成立時は、全リンクとその配下の残りの申請を無効にする（FR-006）。使用していないリンクを無効にした状態の表し方と、有効な間に管理者がURLを再表示する方法（トークンの保存方法を含む）はPoC-02で決める。**URLトークンを秘密として扱い、申請者が他人のメールを偽装・閲覧できないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
+`invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待を1件に保つ方法はPoC-02で決める。**宛先と一致しない利用者が参加できず、招待の宛先も読めないRules設計をPoCで検証**。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
 `stores`: name、nameKey、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）。名前はtrim後1〜50文字。同一グループで重複不可。リスト・定番商品が参照する購入先の削除は拒否する。参照の有無をコレクションを横断してRulesだけで確かめられるかはPoCの対象（クエリで存在しないことをRulesで確かめられるとは仮定しない）。
 
@@ -89,13 +88,13 @@ groups/{groupId}
 ## 5. ユースケース境界
 
 - SignIn / SignOut / DeleteAccount
-- CreateGroup / IssueInvitation / RequestJoin / ReviewJoinRequest / LeaveOrRemoveMember / DeleteGroup
+- CreateGroup / CreateInvitation / RevokeInvitation / JoinByInvitation / LeaveOrRemoveMember / DeleteGroup
 - ManageStore（iconKeyを含む） / ManageStaple（usualQtyを含む） / AddListItemFromStaple / SaveListItemAsStaple（FR-036）
 - UpdateNickname
 - CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。範囲は`ui.md` S-12、同時操作との整合はPoC-01で確認し、成立しなければ範囲を狭める）
 - ObserveSharedList / QueueOfflineToggle / RetrySync / ResolveRejectedSync
 
-次の処理がSecurity RulesとWebのトランザクションだけで成立するかは、PoCで確かめる：購入先の削除の拒否、利用中リストの削除と遅延した書き込みの拒否、参加の同時承認、脱退時の担当者の再割当、終了直後のすべての書き込みの拒否、削除処理を最後まで完了できること。多数の文書の再割当や大量の削除を、1つのトランザクションで無制限に処理できるとは仮定しない。
+次の処理がSecurity RulesとWebのトランザクションだけで成立するかは、PoCで確かめる：購入先の削除の拒否、利用中リストの削除と遅延した書き込みの拒否、参加と取消の競合、脱退時の担当者の再割当、終了直後のすべての書き込みの拒否、削除処理を最後まで完了できること。多数の文書の再割当や大量の削除を、1つのトランザクションで無制限に処理できるとは仮定しない。
 
 ## 6. 同期の意味論
 
@@ -110,7 +109,7 @@ groups/{groupId}
 
 Googleログインは、モバイル向けにRedirectを第一候補とし、Hostingの認証ドメインとサードパーティストレージの制約を検証する。Authの永続化はLOCALが候補だが、別のアカウントで再ログインしたときのキャッシュの隔離と、再接続時の所属の検証を必須とする。
 
-Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。管理者の操作はadminUidで判定する。invite tokenから直接データを読ませない。申請者に許すのは自分の申請の作成と参照だけで、他人の申請のメールにはアクセスさせない。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
+Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。管理者の操作はadminUidで判定する。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
 PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。端末内の永続データの削除と、権限の失効時の無効化は、保証できるか未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
@@ -160,3 +159,5 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 - Google login redirect: https://firebase.google.com/docs/auth/web/redirect-best-practices
 - Firebase pricing: https://firebase.google.com/pricing
 - Spark/Blaze: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
+- Rules String（`lower()`・`trim()`、確認日: 2026-12-05）: https://firebase.google.com/docs/reference/rules/rules.String
+- Rules and Auth（`token.email`・`email_verified`、確認日: 2026-12-05）: https://firebase.google.com/docs/rules/rules-and-auth
