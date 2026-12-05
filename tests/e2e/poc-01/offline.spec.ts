@@ -116,6 +116,7 @@ for (const [scenario, partner] of Object.entries(partners)) {
           .poll(async () => lastSnapshot(await a.events(), s.item)?.data?.purchased)
           .toBe(true)
 
+        expect(await readAsAdmin(s.item)).toMatchObject({ purchased: false })
         await partner.act(s)
         if (partner.reason) expect(await s.b.settled('相手の操作')).toMatchObject({ ok: true })
         const listAfterPartner = await readAsAdmin(s.list)
@@ -145,9 +146,25 @@ for (const [scenario, partner] of Object.entries(partners)) {
             revision: (listAfterPartner?.revision as number) + (lost ? 0 : 1),
           })
         } else {
+          // 再読み込みしなければ、SDK の Promise でサーバーの拒否が分かる。
+          // 再読み込みすると分からないので、今のサーバーの状態から決める。
+          const inferred = partner.reason === 'no-access' ? 'unknown' : 'not-applied'
           expect(records).toEqual([
-            expect.objectContaining({ state: 'rejected', reason: partner.reason, purchased: true }),
+            expect.objectContaining({
+              state: reload ? inferred : 'rejected',
+              reason: partner.reason,
+              purchased: true,
+            }),
           ])
+          if (!reload) {
+            expect(sdk).toContainEqual(
+              expect.objectContaining({
+                kind: 'settled',
+                label: 'チェック',
+                code: 'permission-denied',
+              }),
+            )
+          }
           if (partner.reason === 'list-deleted') {
             expect(await readAsAdmin(s.list)).toBeUndefined()
             expect(await countAsAdmin(`${s.list}/items`)).toBe(0)
@@ -188,11 +205,21 @@ for (const persistent of [true, false]) {
     const elapsedMs = Date.now() - startedAt
 
     await a.goOnline()
-    await a.page.waitForTimeout(3_000)
+    await a.waitForPendingWrites()
+    await expect
+      .poll(async () => (await a.events()).some((e) => e.kind === 'pending-writes-settled'))
+      .toBe(true)
+    await expect.poll(async () => lastSnapshot(await a.events(), s.list)?.fromCache).toBe(false)
     const list = await readAsAdmin(s.list)
 
-    expect(offline).toMatchObject({ ok: false })
+    expect(offline).toMatchObject({ ok: false, code: 'unavailable' })
     expect(list).toMatchObject({ status: 'active' })
+
+    // 同じ端末で、オンラインなら終了できる。
+    await a.run('オンラインの終了', { name: 'closeList', groupId: s.groupId, listId: s.listId })
+    expect(await a.settled('オンラインの終了')).toMatchObject({ ok: true })
+    expect(await readAsAdmin(s.list)).toMatchObject({ status: 'closed' })
+
     await record(testInfo, { persistent, offline, elapsedMs, status: list?.status })
   })
 }

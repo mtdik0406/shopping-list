@@ -83,25 +83,44 @@ function update(opId: string, change: Partial<OperationRecord>) {
   saveRecords(loadRecords().map((r) => (r.opId === opId ? { ...r, ...change } : r)))
 }
 
-/** サーバーの状態から、送った操作の結果を決める。接続が戻りきっていない間は決めない。 */
-async function judge(record: OperationRecord): Promise<Partial<OperationRecord>> {
-  const db = firestore()
-  const base = `groups/${record.groupId}/lists/${record.listId}`
+type Reason = OperationRecord['reason']
+
+/** 今のサーバーのリストの状態から、反映されていない理由を読む。読めないときは undefined。 */
+async function reasonFromList(record: OperationRecord): Promise<Reason | undefined> {
   try {
-    const item = await getDocFromServer(doc(db, `${base}/items/${record.itemId}`))
-    if (item.get('lastOpId') === record.opId) return { state: 'confirmed' }
-    const list = await getDocFromServer(doc(db, base))
-    if (!list.exists() || list.get('status') === 'deleting') {
-      return { state: 'rejected', reason: 'list-deleted' }
-    }
-    if (list.get('status') !== 'active') return { state: 'rejected', reason: 'list-closed' }
-    return { state: 'unknown' }
+    const list = await getDocFromServer(
+      doc(firestore(), `groups/${record.groupId}/lists/${record.listId}`),
+    )
+    if (!list.exists() || list.get('status') === 'deleting') return 'list-deleted'
+    return list.get('status') === 'active' ? null : 'list-closed'
   } catch (error) {
     const code = codeOf(error)
-    if (code === 'permission-denied') return { state: 'rejected', reason: 'no-access' }
+    if (code === 'permission-denied') return 'no-access'
+    if (code === 'unavailable') return undefined
+    throw error
+  }
+}
+
+/**
+ * 前の起動で送った操作の結果を、今のサーバーの状態から決める。拒否されたかどうかは分からないので、
+ * 自分の操作 ID が商品に残っていれば確定、リストが終了・削除されていれば未反映、それ以外は不明とする。
+ */
+async function judge(record: OperationRecord): Promise<Partial<OperationRecord>> {
+  try {
+    const item = await getDocFromServer(
+      doc(firestore(), `groups/${record.groupId}/lists/${record.listId}/items/${record.itemId}`),
+    )
+    if (item.get('lastOpId') === record.opId) return { state: 'confirmed' }
+  } catch (error) {
+    const code = codeOf(error)
+    if (code === 'permission-denied') return { state: 'unknown', reason: 'no-access' }
     if (code === 'unavailable') return {}
     throw error
   }
+  const reason = await reasonFromList(record)
+  if (reason === undefined) return {}
+  if (reason === 'list-deleted' || reason === 'list-closed') return { state: 'not-applied', reason }
+  return { state: 'unknown', reason }
 }
 
 /** この起動で送った操作。結果は SDK の Promise で分かる。 */
@@ -192,7 +211,8 @@ window.client = {
           update(record.opId, { state: 'confirmed' })
         },
         async (error: unknown) => {
-          if (codeOf(error) === 'permission-denied') update(record.opId, await judge(record))
+          if (codeOf(error) !== 'permission-denied') return
+          update(record.opId, { state: 'rejected', reason: (await reasonFromList(record)) ?? null })
         },
       ),
     )

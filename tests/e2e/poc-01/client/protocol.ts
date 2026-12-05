@@ -16,8 +16,12 @@ export interface OperationRecord {
   listId: string
   itemId: string
   purchased: boolean
-  /** unknown：前の起動で送った操作で、サーバーに残っておらず、拒否の理由も見つからない。 */
-  state: 'pending' | 'confirmed' | 'rejected' | 'unknown'
+  /**
+   * rejected：この起動の間に、サーバーが拒否した。
+   * not-applied：前の起動で送った操作で、今のサーバーに反映されておらず、リストが終了・削除されている。
+   * unknown：前の起動で送った操作で、反映されたかを確かめられない。
+   */
+  state: 'pending' | 'confirmed' | 'rejected' | 'not-applied' | 'unknown'
   reason: 'list-closed' | 'list-deleted' | 'no-access' | null
 }
 
