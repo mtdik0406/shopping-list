@@ -125,7 +125,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 - E2E：ログイン、グループ作成（呼び名）、共有、入力欄と定番候補からの追加・合算・取り消し、担当者別（自分／相手／すべて）、購入チェック、買い物を終える（4つの入口）、履歴、引継ぎ、リスト削除、空/失敗状態。
 - 実機：iPhone Safari/PWAとAndroid Chrome/PWAで認証・永続化・再接続・アカウント切替・権限失効。キーボード表示時の入力欄、日本語変換確定のEnter、文字サイズ最大（ui.md 第10章）。
 - 品質を行カバレッジの数値だけで判定せず、振る舞い・境界・権限を検証する。
-- Rulesを手元で直すときは、`pnpm run emulators:rules` でEmulatorを常駐させ、別の端末で `pnpm run test:rules:watch` を実行する。ファイル名で対象を絞れる。同時の試験の回数は `POC_REPEAT` で減らせる（CIは10回のまま）。ポート8080で動いているEmulatorには、ほかのworktreeのものでも接続してデータを消すので、ほかのworktreeが `test:rules` を実行している間は使わない。
+- Rulesを手元で直すときは、`pnpm run test:rules:watch` を実行する。末尾にファイル名を付けると対象を絞れる。同時の試験の回数は `POC_REPEAT` で減らせる（CIは10回のまま）。`test:rules`・`test:rules:watch`・`test:e2e` は、Emulatorを空いているポートで起動する（`scripts/with-emulator.mjs`）ので、worktreeを並行して使っても互いのEmulatorに接続しない。
 
 ## デプロイ・運用
 
