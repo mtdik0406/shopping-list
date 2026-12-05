@@ -12,14 +12,16 @@ import {
   updateDoc,
   writeBatch,
   type Firestore,
+  increment,
+  serverTimestamp,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv, HOUR, readAsAdmin, setInvitationAge, settle } from './env'
 import { approveRequest, issueInvitation, requestJoin, revokeInvitation } from './operations'
 import { groupWithInvitation } from './scenario'
 
-// validation.md「実施方法」：同時操作の競合は100回以上。
-const REPEAT = 100
+// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
+const REPEAT = Number(process.env.POC_REPEAT ?? '10')
 // Emulator の時刻を操作できないので、期限の前後は通信の遅れより十分に大きい幅で作る。
 const MARGIN = 10_000
 
@@ -85,21 +87,35 @@ describe('P02-03 期限（サーバーの時刻）', () => {
     const s = await groupWithInvitation(env)
     const db = s.db('A')
     const future = Timestamp.fromMillis(Date.now() + 24 * HOUR)
-    const ref = doc(collection(db, `groups/${s.groupId}/invitations`))
     await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR)
-    const batch = writeBatch(db)
-    batch.set(ref, { createdAt: future, status: 'active', requestCount: 0 })
-    batch.update(doc(db, `groups/${s.groupId}`), { activeInvitationId: ref.id })
-    await assertFails(batch.commit())
-    await assertFails(
-      setDoc(doc(s.db('B'), `groups/${s.groupId}/invitations/${s.invitationId}/requests/B`), {
+    // 時刻のほかは成立する書き込みにして、時刻の検査だけで拒否されることを確かめる。
+    const issue = (createdAt: unknown) => {
+      const ref = doc(collection(db, `groups/${s.groupId}/invitations`))
+      const batch = writeBatch(db)
+      batch.set(ref, { createdAt, status: 'active', requestCount: 0, epoch: 0 })
+      batch.update(doc(db, `groups/${s.groupId}`), { activeInvitationId: ref.id })
+      return batch.commit().then(() => ref.id)
+    }
+    await assertFails(issue(future))
+    const invitationId = await assertSucceeds(issue(serverTimestamp()))
+    const apply = (requestedAt: unknown) => {
+      const applicant = s.db('B')
+      const batch = writeBatch(applicant)
+      batch.set(doc(applicant, `groups/${s.groupId}/invitations/${invitationId}/requests/B`), {
         applicantUid: 'B',
         nickname: 'B',
         email: 'B@example.com',
-        requestedAt: future,
+        requestedAt,
         status: 'pending',
-      }),
-    )
+        joinCount: 0,
+      })
+      batch.update(doc(applicant, `groups/${s.groupId}/invitations/${invitationId}`), {
+        requestCount: increment(1),
+      })
+      return batch.commit()
+    }
+    await assertFails(apply(future))
+    await assertSucceeds(apply(serverTimestamp()))
   })
 })
 
@@ -128,7 +144,7 @@ describe('P02-04 取消', () => {
       const [revoked] = await settle(
         '取消と申請を同時に行っても、取り消したリンクに承認待ちの申請が残らない',
         [
-          revokeInvitation(s.db('A'), s.groupId, s.invitationId),
+          revokeInvitation(s.db('A'), s.groupId, s.invitationId, { clientChecks: false }),
           requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B'),
         ],
       )
@@ -150,8 +166,10 @@ describe('P02-04 取消', () => {
       const [revoked, approved] = await settle(
         '取消と承認を同時に行うと、どちらか一方だけが成立する',
         [
-          revokeInvitation(s.db('A'), s.groupId, s.invitationId),
-          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B'),
+          revokeInvitation(s.db('A'), s.groupId, s.invitationId, { clientChecks: false }),
+          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B', {
+            clientChecks: false,
+          }),
         ],
       )
       expect(revoked).not.toBe(approved)

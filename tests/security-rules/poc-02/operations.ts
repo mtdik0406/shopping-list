@@ -2,6 +2,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   increment,
   query,
@@ -36,20 +37,30 @@ function counted<T>(body: (tx: Transaction) => Promise<T>): (tx: Transaction) =>
 export type InvalidReason = 'revoked' | 'other-member-joined' | 'joined-by-other-request'
 
 export async function registerUser(db: Firestore, uid: string) {
-  await setDoc(doc(db, `users/${uid}`), { currentGroupId: null, createdAt: serverTimestamp() })
+  await setDoc(doc(db, `users/${uid}`), {
+    currentGroupId: null,
+    joinCount: 0,
+    createdAt: serverTimestamp(),
+  })
 }
 
-export async function createGroup(db: Firestore, uid: string, nickname: string): Promise<string> {
+export async function createGroup(
+  db: Firestore,
+  uid: string,
+  nickname: string,
+  { clientChecks = true } = {},
+): Promise<string> {
   const groupRef = doc(collection(db, 'groups'))
   await runTransaction(
     db,
     counted(async (tx) => {
       const user = await tx.get(doc(db, `users/${uid}`))
-      if (user.get('currentGroupId') !== null) throw new Error('already-in-group')
+      if (clientChecks && user.get('currentGroupId') !== null) throw new Error('already-in-group')
       tx.set(groupRef, {
         adminUid: uid,
         memberUids: [uid],
         activeInvitationId: null,
+        epoch: 0,
         status: 'active',
         createdAt: serverTimestamp(),
       })
@@ -60,7 +71,7 @@ export async function createGroup(db: Firestore, uid: string, nickname: string):
         joinedAt: serverTimestamp(),
         invitationId: null,
       })
-      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id })
+      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id, joinCount: increment(1) })
     }),
   )
   return groupRef.id
@@ -77,7 +88,12 @@ export async function issueInvitation(db: Firestore, groupId: string): Promise<s
       const current = group.get('activeInvitationId') as string | null
       // 取消と同時に発行したときに検出できるよう、元のリンクも読む。
       if (current !== null) await tx.get(doc(db, `groups/${groupId}/invitations/${current}`))
-      tx.set(invitationRef, { createdAt: serverTimestamp(), status: 'active', requestCount: 0 })
+      tx.set(invitationRef, {
+        createdAt: serverTimestamp(),
+        status: 'active',
+        requestCount: 0,
+        epoch: group.get('epoch') as number,
+      })
       tx.update(groupRef, { activeInvitationId: invitationRef.id })
     }),
   )
@@ -99,14 +115,19 @@ function invalidated(reason: InvalidReason, applicantUid: string) {
 }
 
 /** 取消。表示していたリンクだけを取り消し、その承認待ちの申請も無効にする（FR-004・FR-006）。 */
-export async function revokeInvitation(db: Firestore, groupId: string, invitationId: string) {
+export async function revokeInvitation(
+  db: Firestore,
+  groupId: string,
+  invitationId: string,
+  { clientChecks = true } = {},
+) {
   const invitationRef = doc(db, `groups/${groupId}/invitations/${invitationId}`)
   await runTransaction(
     db,
     counted(async (tx) => {
       // 申請は招待文書の申請数を増やすので、読んだ後に申請が増えると、この書き込みは版の不一致で再試行になる。
       const invitation = await tx.get(invitationRef)
-      if (invitation.get('status') !== 'active') throw new Error('not-active')
+      if (clientChecks && invitation.get('status') !== 'active') throw new Error('not-active')
       const pending = await pendingRequestRefs(db, groupId, invitationId)
       for (const ref of pending) await tx.get(ref)
       tx.update(invitationRef, { status: 'revoked' })
@@ -125,6 +146,7 @@ export async function requestJoin(
   nickname: string,
   email = `${uid}@example.com`,
 ) {
+  const user = await getDoc(doc(db, `users/${uid}`))
   const batch = writeBatch(db)
   batch.set(doc(db, `groups/${groupId}/invitations/${invitationId}/requests/${uid}`), {
     applicantUid: uid,
@@ -132,6 +154,7 @@ export async function requestJoin(
     email,
     requestedAt: serverTimestamp(),
     status: 'pending',
+    joinCount: user.get('joinCount') as number,
   })
   batch.update(doc(db, `groups/${groupId}/invitations/${invitationId}`), {
     requestCount: increment(1),
@@ -189,7 +212,11 @@ export async function approveRequest(
       const target = pendingSnapshots.find((s) => s.ref.path === targetRef.path)
       if (clientChecks && target?.get('status') !== 'pending') throw new Error('not-pending')
 
-      tx.update(groupRef, { memberUids: [adminUid, uid], activeInvitationId: null })
+      tx.update(groupRef, {
+        memberUids: [adminUid, uid],
+        activeInvitationId: null,
+        epoch: increment(1),
+      })
       tx.set(doc(db, `groups/${groupId}/members/${uid}`), {
         uid,
         role: 'member',
@@ -197,7 +224,7 @@ export async function approveRequest(
         joinedAt: serverTimestamp(),
         invitationId,
       })
-      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupId })
+      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupId, joinCount: increment(1) })
       tx.set(targetRef, { applicantUid: uid, status: 'approved', reason: 'approved' })
       for (const ref of activeInvitations) {
         tx.update(ref, { status: ref.id === invitationId ? 'consumed' : 'invalidated' })
@@ -224,6 +251,8 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
       )
       const items: DocumentReference[] = []
       for (const list of lists.docs) {
+        // リストが同時に終了したときに、終了済みの商品の担当を書き換えないよう、リストも読む。
+        await tx.get(list.ref)
         const assigned = await getDocs(
           query(collection(db, `${list.ref.path}/items`), where('assigneeUid', '==', uid)),
         )

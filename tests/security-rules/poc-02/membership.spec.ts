@@ -6,6 +6,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -87,7 +88,7 @@ describe('P02-06 所属と管理者の偽装', () => {
     const s = await groupWithInvitation(env)
     await createGroup(s.db('B'), 'B', 'B')
     await assertFails(requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B'))
-    await expect(createGroup(s.db('B'), 'B', 'B')).rejects.toThrow()
+    await assertFails(createGroup(s.db('B'), 'B', 'B', { clientChecks: false }))
     await assertFails(updateDoc(doc(s.db('B'), 'users/B'), { currentGroupId: s.groupId }))
   })
 
@@ -95,7 +96,7 @@ describe('P02-06 所属と管理者の偽装', () => {
     const s = await groupWithInvitation(env)
     await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
     await approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B')
-    await expect(createGroup(s.db('B'), 'B', 'B')).rejects.toThrow()
+    await assertFails(createGroup(s.db('B'), 'B', 'B', { clientChecks: false }))
     await assertFails(updateDoc(doc(s.db('B'), 'users/B'), { currentGroupId: null }))
   })
 
@@ -120,6 +121,19 @@ describe('P02-06 所属と管理者の偽装', () => {
     const fresh = await issueInvitation(s.db('A'), s.groupId)
     await requestJoin(s.db('C'), 'C', s.groupId, fresh, 'C')
     await assertFails(issueInvitation(s.db('B'), s.groupId))
+    // グループを読めないことで止まらないよう、読まずに直接書き込んでも拒否する。
+    await assertFails(updateDoc(doc(s.db('B'), `groups/${s.groupId}`), { activeInvitationId: 'x' }))
+    await assertFails(
+      updateDoc(doc(s.db('B'), `groups/${s.groupId}/invitations/${fresh}/requests/C`), {
+        applicantUid: 'C',
+        status: 'rejected',
+        reason: 'rejected',
+        nickname: deleteField(),
+        email: deleteField(),
+        requestedAt: deleteField(),
+        joinCount: deleteField(),
+      }),
+    )
     await assertFails(
       approveRequest(s.db('B'), 'A', s.groupId, fresh, 'C', { clientChecks: false }),
     )

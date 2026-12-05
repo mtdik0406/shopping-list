@@ -55,7 +55,23 @@ describe('P02-05 申請者の偽装', () => {
   it('確認されていないメールアドレスでは申請できない', async () => {
     const s = await groupWithInvitation(env)
     const db = env
-      .authenticatedContext('B', { email: 'B@example.com', email_verified: false })
+      .authenticatedContext('B', {
+        email: 'B@example.com',
+        email_verified: false,
+        firebase: { sign_in_provider: 'google.com' },
+      })
+      .firestore()
+    await assertFails(requestJoin(db as unknown as Firestore, 'B', s.groupId, s.invitationId, 'B'))
+  })
+
+  it('Google 以外のログインでは申請できない', async () => {
+    const s = await groupWithInvitation(env)
+    const db = env
+      .authenticatedContext('B', {
+        email: 'B@example.com',
+        email_verified: true,
+        firebase: { sign_in_provider: 'password' },
+      })
       .firestore()
     await assertFails(requestJoin(db as unknown as Firestore, 'B', s.groupId, s.invitationId, 'B'))
   })
@@ -213,11 +229,12 @@ describe('P02-12 確定した申請のデータ', () => {
         tx.update(doc(db, `groups/${s.groupId}`), {
           memberUids: ['A', 'B'],
           activeInvitationId: null,
+          epoch: increment(1),
         })
         tx.update(doc(db, `groups/${s.groupId}/invitations/${s.invitationId}`), {
           status: 'consumed',
         })
-        tx.update(doc(db, 'users/B'), { currentGroupId: s.groupId })
+        tx.update(doc(db, 'users/B'), { currentGroupId: s.groupId, joinCount: increment(1) })
         tx.set(doc(db, `groups/${s.groupId}/members/B`), {
           uid: 'B',
           role: 'member',
@@ -236,6 +253,7 @@ describe('P02-12 確定した申請のデータ', () => {
     expect(Object.keys(request ?? {}).sort()).toEqual([
       'applicantUid',
       'email',
+      'joinCount',
       'nickname',
       'requestedAt',
       'status',
@@ -253,9 +271,12 @@ describe('P02-12 確定した申請のデータ', () => {
     await assertFails(deleteDoc(doc(s.db('B'), path('B'))))
     await rejectRequest(s.db('A'), s.groupId, s.invitationId, 'B')
     await rejectRequest(s.db('A'), s.groupId, s.invitationId, 'C')
+    await assertFails(deleteDoc(doc(s.db('B'), path('B'))))
+    // 申請を受け付けるリンクの間は、消した後に申請し直せないよう削除を拒否する（FR-005）。
+    await assertFails(deleteDoc(doc(s.db('A'), path('D'))))
+    await revokeInvitation(s.db('A'), s.groupId, s.invitationId)
     await assertFails(deleteDoc(doc(s.db('D'), path('B'))))
     await assertSucceeds(deleteDoc(doc(s.db('B'), path('B'))))
     await assertSucceeds(deleteDoc(doc(s.db('A'), path('C'))))
-    await assertFails(deleteDoc(doc(s.db('A'), path('D'))))
   })
 })

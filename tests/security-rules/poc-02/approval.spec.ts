@@ -1,5 +1,15 @@
 import { assertFails, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, collectionGroup, getDocs, type Firestore } from 'firebase/firestore'
+import {
+  collection,
+  collectionGroup,
+  doc,
+  getDocs,
+  increment,
+  runTransaction,
+  serverTimestamp,
+  updateDoc,
+  type Firestore,
+} from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { createEnv, HOUR, readAsAdmin, setInvitationAge, settle } from './env'
 import {
@@ -7,13 +17,14 @@ import {
   createGroup,
   issueInvitation,
   rejectRequest,
+  registerUser,
   removeMember,
   requestJoin,
 } from './operations'
 import { groupWithInvitation, type Scenario } from './scenario'
 
-// validation.md「実施方法」：同時操作の競合は100回以上。
-const REPEAT = 100
+// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
+const REPEAT = Number(process.env.POC_REPEAT ?? '10')
 
 let env: RulesTestEnvironment
 
@@ -107,8 +118,8 @@ describe('P02-02 同時の承認', () => {
       await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
       await requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C')
       const results = await settle('B と C の承認を2台の端末から同時に送ると、参加は1人だけ', [
-        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C'),
+        approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B', { clientChecks: false }),
+        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C', { clientChecks: false }),
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       const joined = await expectJoinedOnce(s.groupId)
@@ -167,8 +178,8 @@ describe('P02-11 参加成立時の無効化', () => {
       await env.clearFirestore()
       const s = await oldAndNew()
       const results = await settle('(a) 新旧の申請を同時に承認する', [
-        approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B'),
-        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C'),
+        approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B', { clientChecks: false }),
+        approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'C', { clientChecks: false }),
       ])
       expect(results.filter(Boolean)).toHaveLength(1)
       await expectJoinedOnce(s.groupId)
@@ -184,7 +195,7 @@ describe('P02-11 参加成立時の無効化', () => {
       const [approved] = await settle(
         '(b) 期限切れのリンクの申請の承認と、新しいリンクの発行を同時に行う',
         [
-          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B', { clientChecks: false }),
           issueInvitation(s.db('A', 1), s.groupId),
         ],
       )
@@ -201,7 +212,7 @@ describe('P02-11 参加成立時の無効化', () => {
       const [approved] = await settle(
         '(c) 有効なリンクの申請の承認と、別の利用者の申請を同時に行う',
         [
-          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B', { clientChecks: false }),
           requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C'),
         ],
       )
@@ -240,8 +251,10 @@ describe('P02-11 参加成立時の無効化', () => {
         await env.clearFirestore()
         const s = await bothLinks()
         const results = await settle('両方を同時に承認する', [
-          approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B'),
-          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B'),
+          approveRequest(s.db('A'), 'A', s.groupId, s.oldId, 'B', { clientChecks: false }),
+          approveRequest(s.db('A', 1), 'A', s.groupId, s.invitationId, 'B', {
+            clientChecks: false,
+          }),
         ])
         expect(results.filter(Boolean)).toHaveLength(1)
         await expectJoinedOnce(s.groupId)
@@ -273,8 +286,8 @@ describe('1利用者1グループ（FR-002）', () => {
       const results = await settle(
         '承認と、申請者自身のグループの作成を同時に行っても、所属は1つだけ',
         [
-          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B'),
-          createGroup(s.db('B'), 'B', 'B'),
+          approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B', { clientChecks: false }),
+          createGroup(s.db('B'), 'B', 'B', { clientChecks: false }),
         ],
       )
       expect(results.filter(Boolean)).toHaveLength(1)
@@ -286,5 +299,129 @@ describe('1利用者1グループ（FR-002）', () => {
       ).includes('B')
       expect(joinedA).toBe(results[0])
     }
+  })
+})
+
+describe('承認の処理を省いた直接の書き込み', () => {
+  /** 管理者が、残りのリンク・申請の無効化を省いて B だけを承認する。 */
+  async function approveOnly(
+    s: Scenario,
+    invitationId: string,
+    uid: string,
+    { updateUser = true } = {},
+  ) {
+    const db = s.db('A')
+    await runTransaction(db, async (tx) => {
+      const ref = doc(db, `groups/${s.groupId}/invitations/${invitationId}/requests/${uid}`)
+      const request = await tx.get(ref)
+      tx.update(doc(db, `groups/${s.groupId}`), {
+        memberUids: ['A', uid],
+        activeInvitationId: null,
+        epoch: increment(1),
+      })
+      tx.set(doc(db, `groups/${s.groupId}/members/${uid}`), {
+        uid,
+        role: 'member',
+        nickname: request.get('nickname') as string,
+        joinedAt: serverTimestamp(),
+        invitationId,
+      })
+      if (updateUser) {
+        tx.update(doc(db, `users/${uid}`), { currentGroupId: s.groupId, joinCount: increment(1) })
+      }
+      tx.set(ref, { applicantUid: uid, status: 'approved', reason: 'approved' })
+      tx.update(doc(db, `groups/${s.groupId}/invitations/${invitationId}`), { status: 'consumed' })
+    })
+  }
+
+  it('申請者の所属の印を書かない承認は拒否する', async () => {
+    const s = await groupWithInvitation(env)
+    await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
+    await assertFails(approveOnly(s, s.invitationId, 'B', { updateUser: false }))
+  })
+
+  it('管理者の UID を2人目として記録できない', async () => {
+    const s = await groupWithInvitation(env)
+    await assertFails(
+      updateDoc(doc(s.db('A'), `groups/${s.groupId}`), {
+        memberUids: ['A', 'A'],
+        activeInvitationId: null,
+        epoch: increment(1),
+      }),
+    )
+  })
+
+  it('無効化を省いても、参加者を除外した後に、残った申請は承認できない', async () => {
+    const s = await groupWithInvitation(env)
+    await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
+    await requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C')
+    await approveOnly(s, s.invitationId, 'B')
+    await removeMember(s.db('A'), 'A', s.groupId, 'B')
+    await assertFails(
+      approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'C', { clientChecks: false }),
+    )
+  })
+
+  it('無効化を省いても、参加者を除外した後に、期限切れの旧リンクの申請は承認できない', async () => {
+    const s = await groupWithInvitation(env)
+    await requestJoin(s.db('C'), 'C', s.groupId, s.invitationId, 'C')
+    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR)
+    const newId = await issueInvitation(s.db('A'), s.groupId)
+    await requestJoin(s.db('B'), 'B', s.groupId, newId, 'B')
+    await approveOnly(s, newId, 'B')
+    await removeMember(s.db('A'), 'A', s.groupId, 'B')
+    await assertFails(
+      approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'C', { clientChecks: false }),
+    )
+  })
+
+  it('同じ利用者の新旧2件の申請を、どちらも承認済みにできない', async () => {
+    const s = await groupWithInvitation(env)
+    await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
+    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR)
+    const newId = await issueInvitation(s.db('A'), s.groupId)
+    await requestJoin(s.db('B'), 'B', s.groupId, newId, 'B')
+    const db = s.db('A')
+    await assertFails(
+      runTransaction(db, async (tx) => {
+        const oldRef = doc(db, `groups/${s.groupId}/invitations/${s.invitationId}/requests/B`)
+        const newRef = doc(db, `groups/${s.groupId}/invitations/${newId}/requests/B`)
+        await tx.get(oldRef)
+        await tx.get(newRef)
+        tx.update(doc(db, `groups/${s.groupId}`), {
+          memberUids: ['A', 'B'],
+          activeInvitationId: null,
+          epoch: increment(1),
+        })
+        tx.set(doc(db, `groups/${s.groupId}/members/B`), {
+          uid: 'B',
+          role: 'member',
+          nickname: 'B',
+          joinedAt: serverTimestamp(),
+          invitationId: newId,
+        })
+        tx.update(doc(db, 'users/B'), { currentGroupId: s.groupId, joinCount: increment(1) })
+        tx.set(oldRef, { applicantUid: 'B', status: 'approved', reason: 'approved' })
+        tx.set(newRef, { applicantUid: 'B', status: 'approved', reason: 'approved' })
+        tx.update(doc(db, `groups/${s.groupId}/invitations/${s.invitationId}`), {
+          status: 'consumed',
+        })
+        tx.update(doc(db, `groups/${s.groupId}/invitations/${newId}`), { status: 'consumed' })
+      }),
+    )
+  })
+
+  it('別のグループへの古い申請は、ほかのグループに参加した後は承認できない', async () => {
+    const s = await groupWithInvitation(env)
+    await registerUser(s.db('E'), 'E')
+    const otherGroup = await createGroup(s.db('E'), 'E', 'E')
+    const otherInvitation = await issueInvitation(s.db('E'), otherGroup)
+    await requestJoin(s.db('B'), 'B', otherGroup, otherInvitation, 'B')
+    await requestJoin(s.db('B'), 'B', s.groupId, s.invitationId, 'B')
+    await approveRequest(s.db('A'), 'A', s.groupId, s.invitationId, 'B')
+    await removeMember(s.db('B'), 'B', s.groupId, 'B')
+    await assertFails(
+      approveRequest(s.db('E'), 'E', otherGroup, otherInvitation, 'B', { clientChecks: false }),
+    )
   })
 })

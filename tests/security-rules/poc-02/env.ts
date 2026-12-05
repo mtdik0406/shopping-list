@@ -28,7 +28,11 @@ export function device(env: RulesTestEnvironment, uid: string, slot = 0): Firest
   let db = byKey.get(key)
   if (!db) {
     db = env
-      .authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: true })
+      .authenticatedContext(uid, {
+        email: `${uid}@example.com`,
+        email_verified: true,
+        firebase: { sign_in_provider: 'google.com' },
+      })
       .firestore() as unknown as Firestore
     byKey.set(key, db)
   }
@@ -75,6 +79,10 @@ export const HOUR = 60 * 60 * 1000
 export async function settle(label: string, operations: Promise<unknown>[]): Promise<boolean[]> {
   takeRetries()
   const results = await Promise.allSettled(operations)
+  for (const result of results) {
+    // 拒否は、Rules か版の不一致によるものだけを認める。クライアント側の検査で止まった場合は、Rules を試していない。
+    if (result.status === 'rejected' && !isServerRejection(result.reason)) throw result.reason
+  }
   const succeeded = results.map((result) => result.status === 'fulfilled')
   const record = process.env.POC_RECORD
   if (record) {
@@ -84,4 +92,9 @@ export async function settle(label: string, operations: Promise<unknown>[]): Pro
     )
   }
   return succeeded
+}
+
+function isServerRejection(reason: unknown): boolean {
+  const code = (reason as { code?: unknown } | null)?.code
+  return code === 'permission-denied' || code === 'failed-precondition' || code === 'aborted'
 }

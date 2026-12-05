@@ -31,15 +31,22 @@ service cloud.firestore {
       allow read: if signedIn() && request.auth.uid == uid;
 
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['currentGroupId', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['currentGroupId', 'joinCount', 'createdAt'])
         && request.resource.data.currentGroupId == null
+        && request.resource.data.joinCount == 0
         && request.resource.data.createdAt == request.time;
+
+    // 所属するたびに joinCount を1増やす。別のグループへの古い申請を承認できなくするため。
+    function joined() {
+      return changedOnly(['currentGroupId', 'joinCount'])
+        && resource.data.currentGroupId == null
+        && request.resource.data.currentGroupId is string
+        && request.resource.data.joinCount == resource.data.joinCount + 1;
+    }
 
       // グループの作成：同じ書き込みで、自分が管理者のグループと自分のメンバー文書を作る。
       allow update: if signedIn() && request.auth.uid == uid
-        && changedOnly(['currentGroupId'])
-        && resource.data.currentGroupId == null
-        && request.resource.data.currentGroupId is string
+        && joined()
         && !exists(groupDoc(request.resource.data.currentGroupId))
         && getAfter(groupDoc(request.resource.data.currentGroupId)).data.adminUid == uid
         && existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.currentGroupId)/members/$(uid));
@@ -53,9 +60,7 @@ service cloud.firestore {
 
       // 承認：管理者が申請者の所属を書く。申請者が同時に自分のグループを作ると、この文書で競合する。
       allow update: if signedIn()
-        && changedOnly(['currentGroupId'])
-        && resource.data.currentGroupId == null
-        && request.resource.data.currentGroupId is string
+        && joined()
         && get(groupDoc(request.resource.data.currentGroupId)).data.adminUid == request.auth.uid
         && !(uid in get(groupDoc(request.resource.data.currentGroupId)).data.memberUids)
         && uid in getAfter(groupDoc(request.resource.data.currentGroupId)).data.memberUids;
@@ -87,6 +92,19 @@ service cloud.firestore {
         return invitation.status == 'active' && unexpired(invitation);
       }
 
+      // 申請を受け付けるリンク：最後に発行し、取り消されておらず、期限内で、最後の参加より後に発行したもの。
+      function requestable(invitationId) {
+        let invitation = get(invitationPath(invitationId)).data;
+        return invitation.status == 'active'
+          && unexpired(invitation)
+          && invitationId == group().activeInvitationId
+          && invitation.epoch == group().epoch;
+      }
+
+      function userPath(uid) {
+        return /databases/$(database)/documents/users/$(uid);
+      }
+
       function memberPath(uid) {
         return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
       }
@@ -94,7 +112,8 @@ service cloud.firestore {
       allow read: if isMember();
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['adminUid', 'memberUids', 'activeInvitationId', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['adminUid', 'memberUids', 'activeInvitationId', 'epoch', 'status', 'createdAt'])
+        && request.resource.data.epoch == 0
         && request.resource.data.adminUid == request.auth.uid
         && request.resource.data.memberUids == [request.auth.uid]
         && request.resource.data.activeInvitationId == null
@@ -112,14 +131,17 @@ service cloud.firestore {
           || !activeInvitation(resource.data.activeInvitationId))
         && existsAfter(invitationPath(request.resource.data.activeInvitationId));
 
-      // 参加の成立（FR-006）：1人から2人へ。有効なリンクはなくなる。
+      // 参加の成立（FR-006）：1人から2人へ。epoch を進め、それまでのリンクと申請をすべて使えなくする。
       allow update: if isAdmin()
-        && changedOnly(['memberUids', 'activeInvitationId'])
+        && changedOnly(['memberUids', 'activeInvitationId', 'epoch'])
         && resource.data.memberUids.size() == 1
         && request.resource.data.memberUids.size() == 2
         && request.resource.data.memberUids[0] == resource.data.memberUids[0]
+        && request.resource.data.memberUids[1] != resource.data.adminUid
         && request.resource.data.activeInvitationId == null
-        && existsAfter(memberPath(request.resource.data.memberUids[1]));
+        && request.resource.data.epoch == resource.data.epoch + 1
+        && existsAfter(memberPath(request.resource.data.memberUids[1]))
+        && getAfter(userPath(request.resource.data.memberUids[1])).data.currentGroupId == groupId;
 
       // 脱退・除外（FR-007）：管理者ではない1人が抜ける。管理者は抜けられない（FR-008）。
       allow update: if isMember()
@@ -151,6 +173,7 @@ service cloud.firestore {
           && request.resource.data.invitationId is string
           && !(uid in group().memberUids)
           && uid in groupAfter().memberUids
+          && getAfter(userPath(uid)).data.currentGroupId == groupId
           && request.resource.data.nickname == get(/databases/$(database)/documents/groups/$(groupId)/invitations/$(request.resource.data.invitationId)/requests/$(uid)).data.nickname
           && getAfter(/databases/$(database)/documents/groups/$(groupId)/invitations/$(request.resource.data.invitationId)/requests/$(uid)).data.status == 'approved';
 
@@ -170,7 +193,8 @@ service cloud.firestore {
         allow read: if isAdmin();
 
         allow create: if isAdmin()
-          && request.resource.data.keys().hasOnly(['createdAt', 'status', 'requestCount'])
+          && request.resource.data.keys().hasOnly(['createdAt', 'status', 'requestCount', 'epoch'])
+          && request.resource.data.epoch == group().epoch
           && request.resource.data.createdAt == request.time
           && request.resource.data.status == 'active'
           && request.resource.data.requestCount == 0
@@ -211,18 +235,19 @@ service cloud.firestore {
 
           // 申請（FR-005）：本人の Google のメールアドレスだけ。期限内の有効なリンクから、所属のない人だけ。
           allow create: if signedIn() && request.auth.uid == uid
-            && request.resource.data.keys().hasOnly(['applicantUid', 'nickname', 'email', 'requestedAt', 'status'])
+            && request.resource.data.keys().hasOnly(['applicantUid', 'nickname', 'email', 'requestedAt', 'status', 'joinCount'])
             && request.resource.data.applicantUid == uid
             && validNickname(request.resource.data.nickname)
+            && request.auth.token.firebase.sign_in_provider == 'google.com'
             && request.auth.token.email_verified == true
             && request.resource.data.email == request.auth.token.email
             && request.resource.data.requestedAt == request.time
             && request.resource.data.status == 'pending'
-            && get(invitationPath(invitationId)).data.status == 'active'
-            && unexpired(get(invitationPath(invitationId)).data)
+            && requestable(invitationId)
             && group().memberUids.size() == 1
             && !(uid in group().memberUids)
-            && get(/databases/$(database)/documents/users/$(uid)).data.currentGroupId == null
+            && get(userPath(uid)).data.currentGroupId == null
+            && request.resource.data.joinCount == get(userPath(uid)).data.joinCount
             && getAfter(invitationPath(invitationId)).data.requestCount == get(invitationPath(invitationId)).data.requestCount + 1;
 
           allow update: if isAdmin()
@@ -231,7 +256,10 @@ service cloud.firestore {
               (finalized('approved', 'approved')
                 && uid in groupAfter().memberUids
                 && get(invitationPath(invitationId)).data.status == 'active'
-                && getAfter(invitationPath(invitationId)).data.status == 'consumed')
+                && get(invitationPath(invitationId)).data.epoch == group().epoch
+                && getAfter(invitationPath(invitationId)).data.status == 'consumed'
+                && getAfter(memberPath(uid)).data.invitationId == invitationId
+                && resource.data.joinCount == get(userPath(uid)).data.joinCount)
               || finalized('rejected', 'rejected')
               || finalized('invalidated', 'revoked')
               || finalized('invalidated', 'other-member-joined')
@@ -239,8 +267,10 @@ service cloud.firestore {
             );
 
           // 確定した申請の記録は、申請者が結果を見た後か、管理者が削除する（FR-006）。
+          // 申請を受け付けるリンクの間は消せない。消した後に同じリンクで申請し直せないようにする（FR-005）。
           allow delete: if resource.data.status != 'pending'
-            && ((signedIn() && request.auth.uid == uid) || isAdmin());
+            && ((signedIn() && request.auth.uid == uid) || isAdmin())
+            && !requestable(invitationId);
         }
       }
 
