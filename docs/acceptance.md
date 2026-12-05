@@ -1,7 +1,7 @@
 # 受け入れ条件 — 家族共有型・買い物リストPWA
 
 - 版：v2.3
-- 正本：`product.md`、`requirements.md`
+- 上位の文書：`product.md`、`requirements.md`
 
 ## 1. 判定方針と前提
 

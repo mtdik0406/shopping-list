@@ -1,7 +1,7 @@
 # UI設計 — 家族共有型・買い物リストPWA
 
-- 版：v1.0.7
-- 正本：`product.md`、`requirements.md`、`acceptance.md`、`architecture.md`、`validation.md`、`development.md`
+- 版：v1.0.8
+- 上位の文書：`product.md`、`requirements.md`、`acceptance.md`
 - 本書と並ぶ正本：`tokens.css`（デザイントークン）
 - 参照用：Designキャンバス「買い物リストPWA STEP4 UI/UX」（操作できるプロトタイプほか5ボード）
 
