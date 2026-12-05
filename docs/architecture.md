@@ -2,7 +2,8 @@
 
 - 版: v0.9.8
 - 状態: **PoC未実施。実装可能性を保証しない**
-- 正本: `product.md`、`requirements.md`、`acceptance.md`。UIは`ui.md`・`tokens.css`
+- 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
+- UIの正本: `ui.md`・`tokens.css`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
 
 ## 1. 目的と設計原則

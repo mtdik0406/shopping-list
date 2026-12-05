@@ -15,7 +15,7 @@
 
 `ui-prototype/Main.dc.html` は、操作できるプロトタイプのソースである。挙動・文言の参照用で、正本ではない。単体のブラウザでは表示できない。文書と食い違うときの扱いは [ui.md](ui.md) の冒頭に書く。
 
-要件（requirements・acceptance）は、設計（architecture・ui など）より優先する。
+要件（requirements・acceptance）は、設計（architecture・ui など）より優先する。各文書の冒頭の「上位の文書」は、その文書が従う文書を示す。
 
 ## 文書の外にある正本
 
