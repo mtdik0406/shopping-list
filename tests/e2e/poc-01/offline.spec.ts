@@ -1,5 +1,5 @@
 import { appendFileSync } from 'node:fs'
-import { expect, test, type Browser, type TestInfo } from '@playwright/test'
+import { expect, test, type Browser, type BrowserContext, type TestInfo } from '@playwright/test'
 import { Timestamp } from 'firebase/firestore'
 import type { ClientEvent } from './client/protocol'
 import { countAsAdmin, Device, readAsAdmin, writeAsAdmin } from './emulator'
@@ -12,6 +12,18 @@ interface Shared {
   item: string
   b: Device
 }
+
+const contexts: BrowserContext[] = []
+
+async function openDevice(browser: Browser, uid: string, persistent: boolean) {
+  const context = await browser.newContext()
+  contexts.push(context)
+  return Device.open(context, uid, persistent)
+}
+
+test.afterEach(async () => {
+  await Promise.all(contexts.splice(0).map((context) => context.close()))
+})
 
 /**
  * 管理者 B とメンバー A のグループに、A が担当する未購入の商品を1つ持つ利用中のリストを作る。
@@ -39,7 +51,7 @@ async function sharedList(browser: Browser, testInfo: TestInfo): Promise<Shared>
       invitationId: null,
     })
   }
-  const b = await Device.open(await browser.newContext(), 'B', false)
+  const b = await openDevice(browser, 'B', false)
   await b.run('購入先', { name: 'createStore', groupId, storeName: 'スーパー' })
   const { storeId } = (await b.settled('購入先')).value as { storeId: string }
   await b.run('リスト', { name: 'createList', groupId, storeId, listName: '12/5' })
@@ -106,7 +118,7 @@ for (const [scenario, partner] of Object.entries(partners)) {
         browser,
       }, testInfo) => {
         const s = await sharedList(browser, testInfo)
-        const a = await Device.open(await browser.newContext(), 'A', persistent)
+        const a = await openDevice(browser, 'A', persistent)
         await a.watch(s.item)
         await expect.poll(async () => lastSnapshot(await a.events(), s.item)?.fromCache).toBe(false)
 
@@ -194,7 +206,7 @@ for (const persistent of [true, false]) {
     browser,
   }, testInfo) => {
     const s = await sharedList(browser, testInfo)
-    const a = await Device.open(await browser.newContext(), 'A', persistent)
+    const a = await openDevice(browser, 'A', persistent)
     await a.watch(s.list)
     await expect.poll(async () => lastSnapshot(await a.events(), s.list)?.fromCache).toBe(false)
 
@@ -207,8 +219,8 @@ for (const persistent of [true, false]) {
     await a.goOnline()
     await a.waitForPendingWrites()
     await expect
-      .poll(async () => (await a.events()).some((e) => e.kind === 'pending-writes-settled'))
-      .toBe(true)
+      .poll(async () => (await a.events()).find((e) => e.kind === 'pending-writes-settled'))
+      .toMatchObject({ ok: true })
     await expect.poll(async () => lastSnapshot(await a.events(), s.list)?.fromCache).toBe(false)
     const list = await readAsAdmin(s.list)
 

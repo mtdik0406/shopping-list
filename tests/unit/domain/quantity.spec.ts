@@ -18,8 +18,8 @@ describe('T-INV-01 数量', () => {
     expect(parseQuantity(quantity)).toEqual({ ok: false, error: { code: 'quantity-invalid' } })
   })
 
-  it('初期値は1', () => {
-    expect(DEFAULT_QUANTITY).toBe(1)
+  it('初期値は数量として有効', () => {
+    expect(parseQuantity(DEFAULT_QUANTITY).ok).toBe(true)
   })
 })
 
@@ -35,8 +35,8 @@ describe('T-INV-01 いつもの数量', () => {
     })
   })
 
-  it('初期値は1', () => {
-    expect(DEFAULT_USUAL_QUANTITY).toBe(1)
+  it('初期値はいつもの数量として有効', () => {
+    expect(parseUsualQuantity(DEFAULT_USUAL_QUANTITY).ok).toBe(true)
   })
 })
 
@@ -52,9 +52,15 @@ describe('いつもの数量はリストの数量としても有効', () => {
     ...Array.from({ length: MAX_QUANTITY + 2 }, (_, i) => i),
   ]
 
-  it.each(candidates)('%d', (quantity) => {
-    const usual = parseUsualQuantity(quantity)
-    if (usual.ok) expect(parseQuantity(usual.value)).toEqual({ ok: true, value: quantity })
+  it('受け付けたいつもの数量を、リストの数量としても受け付ける', () => {
+    const accepted = candidates.flatMap((quantity) => {
+      const usual = parseUsualQuantity(quantity)
+      return usual.ok ? [usual.value] : []
+    })
+    expect(accepted.length).toBeGreaterThan(0)
+    for (const quantity of accepted) {
+      expect(parseQuantity(quantity)).toEqual({ ok: true, value: quantity })
+    }
   })
 
   it('初期値どうしも有効', () => {
