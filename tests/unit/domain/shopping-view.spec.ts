@@ -4,6 +4,7 @@ import type { ListItem } from "@/features/shopping-lists/domain/item";
 import { acceptsChanges } from "@/features/shopping-lists/domain/list";
 import { newOpId } from "@/features/shopping-lists/domain/op-id";
 import {
+  availableViews,
   countUnpurchased,
   partnerOf,
   resolveViewKey,
@@ -32,6 +33,11 @@ describe("担当の切替（FR-023）", () => {
     expect(resolveViewKey("partner", undefined)).toBe("self");
     expect(resolveViewKey("all", undefined)).toBe("all");
     expect(resolveViewKey(["all"], b)).toBe("self");
+  });
+
+  it("相手がいなければ「相手」を出さない", () => {
+    expect(availableViews(b)).toEqual(["self", "partner", "all"]);
+    expect(availableViews(undefined)).toEqual(["self", "all"]);
   });
 
   it("自分・相手・すべてを、担当の範囲にする", () => {

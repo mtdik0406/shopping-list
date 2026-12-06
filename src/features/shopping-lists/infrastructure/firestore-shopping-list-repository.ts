@@ -5,7 +5,7 @@ import {
   increment,
   onSnapshot,
   serverTimestamp,
-  type Timestamp,
+  Timestamp,
   writeBatch,
 } from "firebase/firestore";
 import type { ShoppingListRepository } from "../application/shopping-list-repository";
@@ -14,6 +14,7 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { ListId } from "../domain/list";
+import { toObserveError } from "@/shared/firebase/observe-error";
 
 export function firestoreShoppingListRepository(
   db: Firestore,
@@ -45,7 +46,14 @@ export function firestoreShoppingListRepository(
           }
           const closedAt = snapshot.get("closedAt", {
             serverTimestamps: "estimate",
-          }) as Timestamp;
+          }) as unknown;
+          if (!(closedAt instanceof Timestamp)) {
+            observer.error({
+              code: "other",
+              cause: new Error(`終了の時刻がない: ${snapshot.ref.path}`),
+            });
+            return;
+          }
           observer.next({
             type: "found",
             list: {
@@ -58,15 +66,19 @@ export function firestoreShoppingListRepository(
           });
         },
         (error) => {
-          observer.error(error);
+          observer.error(toObserveError(error));
         },
       );
     },
 
     observeItems(groupId, listId, observer) {
+      let answered = false;
       return onSnapshot(
         collection(listRef(groupId, listId), "items"),
         (snapshot) => {
+          // キャッシュだけの結果では、商品が欠けていることがあるので、サーバーが一度応えるまで待つ。
+          if (snapshot.metadata.fromCache && !answered) return;
+          answered = true;
           observer.next(
             snapshot.docs.map((item) => ({
               id: item.id as ItemId,
@@ -78,7 +90,7 @@ export function firestoreShoppingListRepository(
           );
         },
         (error) => {
-          observer.error(error);
+          observer.error(toObserveError(error));
         },
       );
     },

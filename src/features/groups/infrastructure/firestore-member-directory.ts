@@ -1,6 +1,7 @@
 import { collection, type Firestore, onSnapshot } from "firebase/firestore";
 import type { MemberDirectory } from "../application/member-directory";
 import type { UserUid } from "../domain/user-uid";
+import { toObserveError } from "@/shared/firebase/observe-error";
 
 export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
   return {
@@ -16,7 +17,7 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
           );
         },
         (error) => {
-          observer.error(error);
+          observer.error(toObserveError(error));
         },
       );
     },

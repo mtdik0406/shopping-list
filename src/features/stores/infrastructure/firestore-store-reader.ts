@@ -1,5 +1,6 @@
 import { doc, type Firestore, onSnapshot } from "firebase/firestore";
 import type { StoreReader } from "../application/store-reader";
+import { toObserveError } from "@/shared/firebase/observe-error";
 
 export function firestoreStoreReader(db: Firestore): StoreReader {
   return {
@@ -17,7 +18,7 @@ export function firestoreStoreReader(db: Firestore): StoreReader {
           );
         },
         (error) => {
-          observer.error(error);
+          observer.error(toObserveError(error));
         },
       );
     },

@@ -211,6 +211,30 @@ test("終了済みのリストは終了の帯を出し、チェックできな�
   await expect(check(page, "牛乳")).toBeDisabled();
 });
 
+test("開いている間に除外されると、S-35 を出す（ADR 0010）", async ({
+  page,
+}) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", quantity: 1, assigneeUid: a.uid },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+
+  // 除外された後と同じく、所属の印は残り、グループのメンバーにはいない。
+  await mergeAsAdmin(env, paths(a.groupId).group, {
+    memberUids: [FORMER_UID],
+  });
+  // 購読中の文書が変わったときに Rules が評価し直される。除外は担当を付け替えたリストの版を進める（ADR 0011）。
+  await mergeAsAdmin(env, paths(a.groupId).list(seeded.listId), {
+    revision: 1,
+  });
+  await expect(page).toHaveURL(/\/removed$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "グループから外れました",
+  );
+});
+
 test("ないリストを開くと「リストがありません」を出し、一覧へ戻れる", async ({
   page,
 }) => {

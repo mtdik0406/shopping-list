@@ -11,6 +11,7 @@ import {
   displayedStoreName,
 } from "../domain/list";
 import {
+  availableViews,
   countUnpurchased,
   partnerOf,
   summarizeView,
@@ -69,10 +70,7 @@ const locked = computed(() =>
 );
 
 const tabs = computed(() => {
-  const keys: ViewKey[] = partner.value
-    ? ["self", "partner", "all"]
-    : ["self", "all"];
-  return keys.map((key) => ({
+  return availableViews(partner.value?.uid).map((key) => ({
     key,
     label:
       key === "self"

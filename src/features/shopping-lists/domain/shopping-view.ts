@@ -15,6 +15,13 @@ export function resolveViewKey(
   return "self";
 }
 
+/** 選べる切替。相手がいないときは「相手」を出さない（FR-023）。 */
+export function availableViews(partnerUid: UserUid | undefined): ViewKey[] {
+  return partnerUid === undefined
+    ? ["self", "all"]
+    : ["self", "partner", "all"];
+}
+
 export function toAssigneeView(
   key: ViewKey,
   viewerUid: UserUid,

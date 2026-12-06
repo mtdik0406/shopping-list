@@ -19,6 +19,7 @@ import {
 import type { StoreSummary } from "@/features/stores/application/store-reader";
 import StoreIcon from "@/features/stores/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
+import type { ObserveError } from "@/shared/utils/observer";
 import {
   calendarDateOf,
   formatCalendarDate,
@@ -46,9 +47,25 @@ const items = ref<readonly ListItem[] | undefined>();
 const members = ref<readonly Member[] | undefined>();
 const store = ref<StoreSummary | null>(null);
 
-const fail = () => {
+let checkingMembership = false;
+
+async function fail(error: ObserveError) {
+  if (error.code === "permission-denied" && !checkingMembership) {
+    checkingMembership = true;
+    try {
+      await session.refreshMembership();
+    } catch {
+      // 下で知らせる。
+    }
+    // 除外された後は、起動時と同じ振り分けで S-35 を開く（ui.md 3.3）。
+    if (session.membership.type !== "member") {
+      await router.replace({ name: "lists" });
+      return;
+    }
+    checkingMembership = false;
+  }
   failed.value = true;
-};
+}
 
 watch(
   [listId, attempt],
@@ -60,15 +77,15 @@ watch(
     const unsubscribes = [
       services.lists.observeList(groupId, id, {
         next: (value) => (opened.value = value),
-        error: fail,
+        error: (error) => void fail(error),
       }),
       services.lists.observeItems(groupId, id, {
         next: (value) => (items.value = value),
-        error: fail,
+        error: (error) => void fail(error),
       }),
       services.members.observeMembers(groupId, {
         next: (value) => (members.value = value),
-        error: fail,
+        error: (error) => void fail(error),
       }),
     ];
     onCleanup(() => {
@@ -91,7 +108,7 @@ watch(
     onCleanup(
       services.stores.observeStore(groupId, id, {
         next: (value) => (store.value = value),
-        error: fail,
+        error: (error) => void fail(error),
       }),
     );
   },
