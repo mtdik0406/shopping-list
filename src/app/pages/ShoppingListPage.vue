@@ -18,7 +18,7 @@ import {
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
 import type { StoreSummary } from "@/features/stores/application/store-reader";
-import StoreIcon from "@/features/stores/components/StoreIcon.vue";
+import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
 import type { ObserveError } from "@/shared/utils/observer";
 import {
