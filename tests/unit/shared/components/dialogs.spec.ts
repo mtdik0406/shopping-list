@@ -70,6 +70,18 @@ describe("ConfirmDialog", () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it("押してもフォーカスが移らないブラウザでも、押したボタンへフォーカスを戻す", async () => {
+    const { wrapper, opener } = mountConfirm();
+    opener.blur();
+    opener.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await wrapper.setProps({ open: true });
+
+    await wrapper.findAll("button")[1]?.trigger("click");
+    await nextTick();
+
+    expect(document.activeElement).toBe(opener);
+  });
+
   it("キャンセルでは confirm を出さずに閉じる", async () => {
     const { wrapper } = mountConfirm();
     await wrapper.setProps({ open: true });
