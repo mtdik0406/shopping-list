@@ -23,6 +23,7 @@ const props = defineProps<{
       <StoreIcon :icon-key="store.iconKey" plain />
       <span class="chip-label">{{ store.name }}</span>
     </button>
+    <slot />
   </div>
 </template>
 

@@ -41,3 +41,14 @@ export function checkStoreName(
     ? err({ code: "store-duplicate", name: duplicate.name })
     : ok(name.value as StoreName);
 }
+
+/**
+ * 利用中・終了済みのリストか定番から参照されている購入先は使用中で、削除できない（FR-012）。
+ * referencedIds は、それらが参照する購入先の ID。
+ */
+export function isStoreInUse(
+  storeId: StoreId,
+  referencedIds: ReadonlySet<StoreId>,
+): boolean {
+  return referencedIds.has(storeId);
+}
