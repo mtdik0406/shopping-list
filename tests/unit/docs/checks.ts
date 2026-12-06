@@ -168,3 +168,25 @@ export function findPackageMismatches(
     return [];
   });
 }
+
+// 工程を表す語（development.md「文書の書き方と改訂」）と、ADR でなくした語。ADR は経緯の記録なので対象にしない。
+const BANNED_WORDS: [word: RegExp, reason: string][] = [
+  [
+    /後工程|実装[前時後開]|現時点|現段階|まだ実装していない|STEP\s?\d/,
+    "工程を表す語",
+  ],
+  [/申請/, "参加の申請は ADR 0009 でなくした"],
+];
+
+/** ADR の外の文書と src/ から、書かない語を探す。tests/ と firestore.rules は対象にしない。 */
+export function findBannedWords(docs: Doc[]): string[] {
+  return docs
+    .filter((doc) => !isAdr(doc.path))
+    .flatMap(linesOf)
+    .flatMap((line) =>
+      BANNED_WORDS.filter(([word]) => word.test(line.text)).map(
+        ([word, reason]) =>
+          `${line.path}:${String(line.number)} ${String(word.exec(line.text)?.[0])}（${reason}）`,
+      ),
+    );
+}
