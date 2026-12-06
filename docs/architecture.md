@@ -94,7 +94,7 @@ groups/{groupId}
 - CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。範囲は`ui.md` S-12、同時操作との整合はADR 0014）
 - ObserveSharedList / QueueOfflineToggle / RetrySync / ResolveRejectedSync
 
-次の処理がSecurity RulesとWebのトランザクションだけで成立するかは、PoCで確かめる：購入先の削除の拒否、利用中リストの削除と遅延した書き込みの拒否、参加と取消の競合、脱退時の担当者の再割当、終了直後のすべての書き込みの拒否、削除処理を最後まで完了できること。多数の文書の再割当や大量の削除を、1つのトランザクションで無制限に処理できるとは仮定しない。
+次の処理がSecurity RulesとWebのトランザクションだけで成立するかは、PoCで確かめる（結果は`validation.md`）：購入先の削除の拒否、利用中リストの削除と遅延した書き込みの拒否、参加と取消の競合、脱退時の担当者の再割当、終了直後のすべての書き込みの拒否、削除処理を最後まで完了できること。多数の文書の再割当や大量の削除を、1つのトランザクションで無制限に処理できるとは仮定しない。
 
 ## 6. 同期の意味論
 
