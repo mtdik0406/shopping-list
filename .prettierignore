@@ -2,5 +2,6 @@
 docs/ui-prototype/
 src/shared/styles/tokens.css
 dist/
+storybook-static/
 coverage/
 pnpm-lock.yaml

@@ -1,8 +1,10 @@
 strictDepBuilds: true
-# 次のスクリプトは不要なので実行しない。
-# @firebase/util：Firebase App Hosting の自動設定を生成する。protobufjs：版の確認だけ。
-# re2：Hosting の Emulator（superstatic）が使うネイティブモジュール。Hosting は使わない。
 allowBuilds:
+  # esbuild：Storybook が使う。端末に合うバイナリを確かめるので実行する。
+  esbuild: true
+  # 次のスクリプトは不要なので実行しない。
+  # @firebase/util：Firebase App Hosting の自動設定を生成する。protobufjs：版の確認だけ。
+  # re2：Hosting の Emulator（superstatic）が使うネイティブモジュール。Hosting は使わない。
   "@firebase/util": false
   protobufjs: false
   re2: false
