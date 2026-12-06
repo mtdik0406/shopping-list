@@ -22,6 +22,13 @@ async function create(nickname: string) {
       await router.replace({ name: "lists" });
       return;
     }
+    if (result.error.code === "not-allowed") {
+      showToast(
+        "このアカウントではグループを作成できません。招待を受けて参加してください",
+      );
+      busy = false;
+      return;
+    }
   } catch {
     // 下で知らせる。
   }

@@ -50,7 +50,7 @@ test("AC-01・02 初めてログインし、呼び名を決めてグループを
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("はじめに");
   await expect(page.getByLabel("呼び名")).toHaveValue(account.displayName);
-  await createGroup(page, ` ${account.displayName} `);
+  await createGroup(page, account, ` ${account.displayName} `);
 
   const { group, member, adminUid } = await findGroupByAdminNickname(
     env,
@@ -89,6 +89,29 @@ test("AC-01・02 初めてログインし、呼び名を決めてグループを
   ).toHaveLength(1);
 });
 
+test("許可リストにいない利用者はグループを作成できず、招待を受けるよう示される", async ({
+  page,
+}) => {
+  const account = newAccount();
+  await openApp(page);
+  await signIn(page, account);
+  await expect(page).toHaveURL(/\/welcome$/);
+  await page.getByRole("button", { name: "グループを作成" }).click();
+  await expect(
+    page.getByText(
+      "このアカウントではグループを作成できません。招待を受けて参加してください",
+    ),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/welcome$/);
+
+  // 登録の後は、同じ画面から作成でき、拒否された作成は何も残していない。
+  await createGroup(page, account);
+  const { adminUid } = await findGroupByAdminNickname(env, account.displayName);
+  expect(
+    (await listAsAdmin(env, "groups")).filter((g) => g.adminUid === adminUid),
+  ).toHaveLength(1);
+});
+
 test("AC-02 呼び名は前後の空白を除いて20文字まで。超えると文字数を示す", async ({
   page,
 }) => {
@@ -114,7 +137,7 @@ test("AC-24 除外を検知すると「グループから外れました」を�
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account.displayName);
+  await createGroup(page, account);
   const { adminUid } = await findGroupByAdminNickname(env, account.displayName);
 
   // 除外された後と同じく、印は残り、グループのメンバーにはいない。
@@ -153,7 +176,7 @@ test("AC-24 所属の印が指すグループがなくなっていても、［�
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account.displayName);
+  await createGroup(page, account);
   const { group, adminUid } = await findGroupByAdminNickname(
     env,
     account.displayName,

@@ -22,7 +22,7 @@ import {
   registerUser,
   revokeInvitation,
 } from "../../support/poc-02/operations";
-import { groupWithInvitation } from "../../support/scenario";
+import { allowCreators, groupWithInvitation } from "../../support/scenario";
 import { expectGroupInvariants, isUnexpiredActive } from "./invariants";
 import { rawCreateInvitation, rawJoin } from "./raw";
 import { setInvitationAge, settle } from "./scenario";
@@ -238,6 +238,7 @@ describe("P02-10 有効な招待は1件", () => {
   it(`有効な招待がないときに2台から同時に作成すると、有効な招待は1件（${REPEAT.toString()}回）`, async () => {
     for (let i = 0; i < REPEAT; i++) {
       await env.clearFirestore();
+      await allowCreators(env, ["A"]);
       await registerUser(device(env, "A"), "A");
       const groupId = await createGroup(device(env, "A"), "A", "太郎");
       const results = await settle("2台から同時に作成する", [
@@ -251,6 +252,7 @@ describe("P02-10 有効な招待は1件", () => {
   });
 
   it("作成が確定した後の2台目の作成は拒否する（順序を固定）", async () => {
+    await allowCreators(env, ["A"]);
     await registerUser(device(env, "A"), "A");
     const groupId = await createGroup(device(env, "A"), "A", "太郎");
     await createInvitation(device(env, "A"), groupId, "b@example.com");
