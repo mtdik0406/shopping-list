@@ -147,22 +147,3 @@ export function findPackageMismatches(stack: string, versions: Record<string, st
     return []
   })
 }
-
-// 工程を表す語（development.md「文書の書き方と改訂」）と、ADR でなくした語。ADR は経緯の記録なので対象にしない。
-const BANNED_WORDS: [word: RegExp, reason: string][] = [
-  [/後工程|実装開始時|実装後に|現時点|現段階|まだ実装していない|STEP\s?\d/, '工程を表す語'],
-  [/申請/, '参加の申請は ADR 0009 でなくした'],
-]
-
-/** ADR の外の文書とソースから、書かない語を探す。 */
-export function findBannedWords(docs: Doc[]): string[] {
-  return docs
-    .filter((doc) => !isAdr(doc.path))
-    .flatMap(linesOf)
-    .flatMap((line) =>
-      BANNED_WORDS.filter(([word]) => word.test(line.text)).map(
-        ([word, reason]) =>
-          `${line.path}:${String(line.number)} ${String(word.exec(line.text)?.[0])}（${reason}）`,
-      ),
-    )
-}

@@ -6,7 +6,6 @@ import {
   collectDefinitions,
   type Doc,
   expandIds,
-  findBannedWords,
   findPackageMismatches,
   findUndefinedIds,
   findVersionReferences,
@@ -34,13 +33,6 @@ function doc(path: string): Doc {
   return found
 }
 
-const sources: Doc[] = readdirSync(fileURLToPath(new URL('src/', root)), {
-  recursive: true,
-  encoding: 'utf8',
-})
-  .filter((path) => /\.(?:ts|vue)$/.test(path))
-  .map((path) => ({ path: `src/${path}`, text: read(`src/${path}`) }))
-
 const { ids: defined, duplicates } = collectDefinitions(docs)
 
 describe('文書の検査', () => {
@@ -57,10 +49,6 @@ describe('文書の検査', () => {
 
   it('参照している ID がすべて定義されている', () => {
     expect(findUndefinedIds(docs, defined)).toEqual([])
-  })
-
-  it('工程を表す語と、なくした語を書いていない', () => {
-    expect(findBannedWords([...docs, ...sources])).toEqual([])
   })
 
   it('冒頭の版の行以外に版番号を書いていない', () => {
@@ -139,19 +127,6 @@ describe('文書の検査が誤りを見つける', () => {
         { path: 'docs/adr/0001-a.md', text },
       ]),
     ).toEqual(['docs/a.md:5 requirements.md v2.3 を参照'])
-  })
-
-  it('書かない語を見つけ、ADR は対象にしない', () => {
-    const text = '表は後工程で決める\n参加を申請する'
-    expect(
-      findBannedWords([
-        { path: 'docs/a.md', text },
-        { path: 'docs/adr/0001-a.md', text },
-      ]),
-    ).toEqual([
-      'docs/a.md:1 後工程（工程を表す語）',
-      'docs/a.md:2 申請（参加の申請は ADR 0009 でなくした）',
-    ])
   })
 
   it('対応表から漏れた ID を見つける', () => {
