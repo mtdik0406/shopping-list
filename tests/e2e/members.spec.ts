@@ -100,10 +100,26 @@ async function openInvitation(
   await expect(page).toHaveURL(new RegExp(`/join/${groupId}/${invitationId}$`));
 }
 
-test.beforeEach(async ({ context }) => {
-  // メールアプリを開く遷移で、試験のページを離れない。
-  await context.route(/^mailto:/, (route) => route.abort());
-});
+/** ［リンクをコピー］がコピーした文字列。試験のブラウザのクリップボードの権限に左右されないよう、書き込みを横取りする。 */
+async function copiedLink(page: Page): Promise<string> {
+  await page.evaluate(() => {
+    const copied: string[] = [];
+    Object.assign(window, { copied });
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: (text: string) => {
+          copied.push(text);
+          return Promise.resolve();
+        },
+      },
+    });
+  });
+  await page.getByRole("button", { name: "リンクをコピー" }).click();
+  await expect(page.getByText("リンクをコピーしました")).toBeVisible();
+  return page.evaluate(
+    () => (window as unknown as { copied: string[] }).copied[0] ?? "",
+  );
+}
 
 test("AC-03 宛先を指定して招待し、宛先の本人だけがリンクから参加できる", async ({
   page,
@@ -120,6 +136,8 @@ test("AC-03 宛先を指定して招待し、宛先の本人だけがリンク�
 
   await invite(page, b.email);
   const invitationId = await activeInvitationId(a.groupId);
+  const link = new URL(await copiedLink(page));
+  expect(link.pathname).toBe(`/join/${a.groupId}/${invitationId}`);
   const invitationPath = paths(a.groupId).invitation(invitationId);
   expect(await readAsAdmin(env, invitationPath)).toMatchObject({
     inviteeEmail: b.email,

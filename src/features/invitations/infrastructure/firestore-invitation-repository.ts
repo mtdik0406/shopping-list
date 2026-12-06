@@ -21,6 +21,8 @@ import {
   isInvitationUnexpired,
 } from "../domain/invitation";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import { isGroupFull } from "@/features/groups/domain/group-roster";
+import type { UserUid } from "@/features/groups/domain/user-uid";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
 
@@ -73,7 +75,12 @@ export function firestoreInvitationRepository(
       const created = doc(collection(group, "invitations"));
       return runTransaction(db, async (tx) => {
         const current = await tx.get(group);
-        if ((current.get("memberUids") as string[]).length >= 2)
+        if (
+          isGroupFull({
+            adminUid: current.get("adminUid") as UserUid,
+            memberUids: current.get("memberUids") as UserUid[],
+          })
+        )
           return err({ code: "group-full" } as const);
         const previousId = current.get("activeInvitationId") as string | null;
         if (previousId !== null) {

@@ -142,7 +142,7 @@ function invitationUrl(id: InvitationId): string {
 function openMail(email: string, id: InvitationId, expiresAt: Date) {
   const subject = "買い物リストへの招待";
   const body = `次のリンクから参加してください（${formatExpiry(expiresAt)}まで）\n${invitationUrl(id)}`;
-  window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 async function create(email: string) {
