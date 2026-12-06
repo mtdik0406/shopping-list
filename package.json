@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:emulator": "node scripts/with-emulator.mjs demo-shopping-list-dev \"node scripts/dev-emulator.mjs\"",
     "build": "vue-tsc --build && vite build",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006 --no-version-updates",

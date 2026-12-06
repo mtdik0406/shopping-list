@@ -2,26 +2,25 @@ import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vitest/config";
 
-// E2E では、Auth Emulator をアプリと同じオリジンから使う。オリジンが違うと、WebKit が
+// E2E と dev:emulator では、Auth Emulator をアプリと同じオリジンから使う。オリジンが違うと、WebKit が
 // ログインの結果を受け渡す iframe のストレージを分け、Redirect のログインが完了しない。
 // 本番で authDomain をアプリのドメインにする（redirect-best-practices）のと同じ形にする。
 const authEmulator = process.env.AUTH_EMULATOR_PROXY_TARGET;
 const authEmulatorProxy = authEmulator
   ? {
-      preview: {
-        proxy: Object.fromEntries(
-          [
-            "/emulator/auth",
-            "/identitytoolkit.googleapis.com",
-            "/securetoken.googleapis.com",
-          ].map((path) => [path, authEmulator]),
-        ),
-      },
+      proxy: Object.fromEntries(
+        [
+          "/emulator/auth",
+          "/identitytoolkit.googleapis.com",
+          "/securetoken.googleapis.com",
+        ].map((path) => [path, authEmulator]),
+      ),
     }
   : {};
 
 export default defineConfig({
-  ...authEmulatorProxy,
+  server: authEmulatorProxy,
+  preview: authEmulatorProxy,
   plugins: [vue()],
   resolve: {
     alias: {

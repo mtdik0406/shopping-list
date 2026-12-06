@@ -1,6 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "treatConfigHintsAsErrors": true,
+  // dev:emulator は scripts/with-emulator.mjs を通して起動するので、knip が script から見つけられない。
+  "entry": ["scripts/dev-emulator.mjs"],
   // test:rules は scripts/with-emulator.mjs を通して vitest を起動するので、knip が script から設定ファイルを見つけられない。
   "vitest": {
     "config": [
