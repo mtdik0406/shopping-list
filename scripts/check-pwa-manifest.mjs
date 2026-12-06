@@ -67,7 +67,7 @@ for (const [size, purpose] of [
 }
 
 const sw = read("sw.js")?.toString();
-if (sw !== undefined && !/["']index\.html["']/.test(sw))
+if (sw !== undefined && !/\burl:\s*["']index\.html["']/.test(sw))
   errors.push("sw.js が index.html を事前に保存していない");
 
 if (errors.length > 0) {

@@ -30,6 +30,8 @@ export default defineConfig({
           browser === "chromium" ? "Desktop Chrome" : "Desktop Safari"
         ],
         baseURL: `http://localhost:${String(APP_PORT)}`,
+        // Service Worker が返す応答は page.route で止められない。
+        serviceWorkers: "block" as const,
       },
     })),
     ...(["chromium", "webkit"] as const).map((browser) => ({

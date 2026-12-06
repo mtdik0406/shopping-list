@@ -25,8 +25,7 @@ export default defineConfig({
   plugins: [
     vue(),
     VitePWA({
-      // 新しい版は、開いている画面を再読み込みせず、アプリを閉じて開き直したときに反映する。
-      // 自動で再読み込みすると、入力中の内容が消える。
+      // autoUpdate は表示中の画面も再読み込みする。反映の時機は src/app/providers/service-worker.ts で決める。
       registerType: "prompt",
       manifest: {
         name: "買い物リスト",
@@ -54,16 +53,16 @@ export default defineConfig({
       workbox: {
         // Redirect のログインが開くページ（Hosting の /__/auth/、Auth Emulator の /emulator/auth/）を
         // index.html で置き換えない。
-        navigateFallbackDenylist: [
-          /^\/__\//,
-          ...(authEmulator ? [/^\/emulator\//] : []),
-        ],
+        navigateFallbackDenylist: [/^\/__\//, /^\/emulator\//],
         runtimeCaching: [
           {
             // 丸ゴシックは 120 余りのファイル（計 2 MB 余り）に分かれるので、事前に全部は保存せず、読み込んだ分を保存する。
             urlPattern: /\/assets\/.+\.woff2$/,
             handler: "CacheFirst",
-            options: { cacheName: "fonts" },
+            options: {
+              cacheName: "fonts",
+              expiration: { maxEntries: 200, purgeOnQuotaError: true },
+            },
           },
         ],
       },
