@@ -3,28 +3,33 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
-import { isGroupMember } from "@/features/groups/domain/member-uids";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
+import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
+import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
-import type { ListId } from "@/features/shopping-lists/domain/list";
+import {
+  acceptsChanges,
+  type ListId,
+} from "@/features/shopping-lists/domain/list";
 import {
   partnerOf,
   resolveViewKey,
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
-import type { StoreSummary } from "@/features/stores/application/store-reader";
+import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
-import type { ObserveError } from "@/shared/utils/observer";
 import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
+import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 
@@ -46,41 +51,14 @@ const opened = ref<OpenedList | undefined>();
 const items = ref<readonly ListItem[] | undefined>();
 // 呼び名が届く前に表示すると、担当がすべて以前のメンバーになるので、届くまで読み込み中にする。
 const members = ref<readonly Member[] | undefined>();
-const store = ref<StoreSummary | null>(null);
+const stores = ref<readonly StoreOption[]>([]);
+const actionsOpen = ref(false);
+const changingStore = ref(false);
+let changing = false;
 
-let membershipCheck: Promise<MembershipCheck> | undefined;
-type MembershipCheck = "removed" | "member" | "unknown";
-
-/** 除外された後は、起動時と同じ振り分けで S-35 を開く（ui.md 3.3）。重なった呼び出しは同じ結果を待つ。 */
-function leaveIfRemoved(): Promise<MembershipCheck> {
-  membershipCheck ??= (async (): Promise<MembershipCheck> => {
-    try {
-      await session.refreshMembership();
-      if (session.membership.type === "member") return "member";
-      await router.replace({ name: "lists" });
-      return "removed";
-    } catch {
-      return "unknown";
-    }
-  })().finally(() => {
-    membershipCheck = undefined;
-  });
-  return membershipCheck;
-}
-
-async function fail(error: ObserveError) {
-  if (
-    error.code === "permission-denied" &&
-    (await leaveIfRemoved()) === "removed"
-  )
-    return;
+const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
-}
-
-async function checkRemoval(memberUids: readonly UserUid[]) {
-  if (isGroupMember(memberUids, viewerUid)) return;
-  if ((await leaveIfRemoved()) === "unknown") failed.value = true;
-}
+});
 
 watch(
   [listId, attempt],
@@ -99,11 +77,15 @@ watch(
         error: (error) => void fail(error),
       }),
       services.members.observeMemberUids(groupId, {
-        next: (uids) => void checkRemoval(uids),
+        next: (uids) => void checkMembers(uids),
         error: (error) => void fail(error),
       }),
       services.members.observeMembers(groupId, {
         next: (value) => (members.value = value),
+        error: (error) => void fail(error),
+      }),
+      services.stores.observeAll(groupId, {
+        next: (value) => (stores.value = value),
         error: (error) => void fail(error),
       }),
     ];
@@ -116,23 +98,12 @@ watch(
   { immediate: true },
 );
 
-const storeId = computed(() =>
-  opened.value?.type === "found" ? opened.value.list.storeId : undefined,
-);
-watch(
-  storeId,
-  (id, _, onCleanup) => {
-    store.value = null;
-    if (id === undefined) return;
-    onCleanup(
-      services.stores.observeStore(groupId, id, {
-        next: (value) => (store.value = value),
-        error: (error) => void fail(error),
-      }),
-    );
-  },
-  { immediate: true },
-);
+// 購入先がなければ null（FR-036 の異常データ）。
+const store = computed(() => {
+  if (opened.value?.type !== "found") return null;
+  const { storeId } = opened.value.list;
+  return stores.value.find((s) => s.id === storeId) ?? null;
+});
 
 const state = computed((): ScreenState => {
   if (failed.value) return { type: "failed" };
@@ -151,6 +122,17 @@ const state = computed((): ScreenState => {
       closedAt === null ? null : formatCalendarDate(calendarDateOf(closedAt)),
     items: items.value,
   };
+});
+
+const activeList = computed(() =>
+  state.value.type === "ready" && acceptsChanges(state.value.list)
+    ? state.value.list
+    : undefined,
+);
+watch(activeList, (list) => {
+  if (list) return;
+  actionsOpen.value = false;
+  changingStore.value = false;
 });
 
 const viewKey = computed(() =>
@@ -180,6 +162,34 @@ function toggle(item: ListItem) {
     showToast("チェックを反映できませんでした");
   });
 }
+
+function openChangeStore() {
+  actionsOpen.value = false;
+  changingStore.value = true;
+}
+
+async function changeStore(storeId: StoreId) {
+  if (changing) return;
+  changing = true;
+  try {
+    const result = await changeListStore(
+      services.lists,
+      groupId,
+      listId.value,
+      storeId,
+    );
+    if (result.ok) {
+      changingStore.value = false;
+      showToast("購入先を変更しました");
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  } finally {
+    changing = false;
+  }
+  showToast("購入先を変更できませんでした");
+}
 </script>
 
 <template>
@@ -193,9 +203,22 @@ function toggle(item: ListItem) {
     @select="select"
     @toggle="toggle"
     @reload="attempt++"
+    @more="actionsOpen = true"
   >
     <template #store-icon>
       <StoreIcon :icon-key="store?.iconKey ?? null" />
     </template>
   </ShoppingScreen>
+  <template v-if="activeList">
+    <ListActionsSheet
+      v-model:open="actionsOpen"
+      @change-store="openChangeStore"
+    />
+    <ChangeStoreSheet
+      v-model:open="changingStore"
+      :stores="stores"
+      :current-store-id="activeList.storeId"
+      @change="changeStore"
+    />
+  </template>
 </template>

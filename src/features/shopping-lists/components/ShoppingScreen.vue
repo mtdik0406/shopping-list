@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { ChevronLeft, CircleCheck, Lock, ShoppingBasket } from "@lucide/vue";
+import {
+  ChevronLeft,
+  CircleCheck,
+  Ellipsis,
+  Lock,
+  ShoppingBasket,
+} from "@lucide/vue";
 import { computed } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
@@ -47,6 +53,7 @@ const emit = defineEmits<{
   select: [key: ViewKey];
   toggle: [item: ListItem];
   reload: [];
+  more: [];
 }>();
 
 const ready = computed(() =>
@@ -122,6 +129,18 @@ function assigneeOf(item: ListItem) {
         <h1 class="list-name">{{ ready?.list.name ?? "" }}</h1>
         <span v-if="storeLine !== ''" class="store-name">{{ storeLine }}</span>
       </div>
+      <!-- 終了済みの項目（ui.md S-15）は担当の Issue で加えるまで出さない。 -->
+      <button
+        v-if="ready && !locked"
+        type="button"
+        class="icon-button"
+        aria-label="その他"
+        @click="emit('more')"
+      >
+        <span class="more">
+          <Ellipsis :size="20" aria-hidden="true" />
+        </span>
+      </button>
     </header>
 
     <div
@@ -280,6 +299,16 @@ function assigneeOf(item: ListItem) {
 .icon-button:focus-visible {
   outline: var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-full);
+  background: var(--color-muted);
 }
 
 .title {

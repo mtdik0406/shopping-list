@@ -1,0 +1,120 @@
+import { ref, shallowRef, watch } from "vue";
+import { useRemovalCheck } from "./removal";
+import { appServices } from "./services";
+import { useSessionStore } from "./session";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
+import {
+  isActiveList,
+  type ListId,
+  type ListProgress,
+  listProgress,
+} from "@/features/shopping-lists/domain/list";
+import type { StoreOption } from "@/features/stores/domain/store";
+import type { Unsubscribe } from "@/shared/utils/observer";
+
+/** グループのリストと購入先と、利用中のリストごとの商品を、画面を開いている間だけ購読する。 */
+export function useGroupLists() {
+  const session = useSessionStore();
+  const stores = shallowRef<readonly StoreOption[]>();
+  const lists = shallowRef<readonly ListEntry[]>();
+  const progress = shallowRef<ReadonlyMap<ListId, ListProgress>>(new Map());
+  const failed = ref(false);
+  const attempt = ref(0);
+
+  const result = {
+    stores,
+    lists,
+    progress,
+    failed,
+    reload: () => {
+      attempt.value++;
+    },
+  };
+  // ルートガードを通さずに描画したときは、何も購読しない。
+  if (session.auth.type !== "signed-in" || session.membership.type !== "member")
+    return result;
+  const viewerUid: UserUid = session.auth.user.uid;
+  const { groupId } = session.membership;
+  const services = appServices();
+
+  const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
+    failed.value = true;
+  });
+
+  const progressSubscriptions = new Map<ListId, Unsubscribe>();
+  function forgetProgress(id: ListId) {
+    if (!progress.value.has(id)) return;
+    const next = new Map(progress.value);
+    next.delete(id);
+    progress.value = next;
+  }
+
+  function stopProgress(keep: ReadonlySet<ListId> = new Set()) {
+    for (const [id, unsubscribe] of progressSubscriptions) {
+      if (keep.has(id)) continue;
+      unsubscribe();
+      progressSubscriptions.delete(id);
+      forgetProgress(id);
+    }
+  }
+
+  function followProgress(entries: readonly ListEntry[]) {
+    const active = new Set(entries.filter(isActiveList).map((l) => l.id));
+    stopProgress(active);
+    for (const id of active) {
+      if (progressSubscriptions.has(id)) continue;
+      progressSubscriptions.set(
+        id,
+        services.lists.observeItems(groupId, id, {
+          next: (items) => {
+            progress.value = new Map(progress.value).set(
+              id,
+              listProgress(items),
+            );
+          },
+          // 1件の進捗が読めなくても、一覧は出す。除外はメンバーの一覧で検知する。
+          error: () => {
+            forgetProgress(id);
+          },
+        }),
+      );
+    }
+  }
+
+  watch(
+    attempt,
+    (_, __, onCleanup) => {
+      failed.value = false;
+      stores.value = undefined;
+      lists.value = undefined;
+      progress.value = new Map();
+      const unsubscribes = [
+        services.members.observeMemberUids(groupId, {
+          next: (uids) => void checkMembers(uids),
+          error: (error) => void fail(error),
+        }),
+        services.stores.observeAll(groupId, {
+          next: (value) => (stores.value = value),
+          error: (error) => void fail(error),
+        }),
+        services.lists.observeAll(groupId, {
+          next: (value) => {
+            lists.value = value;
+            followProgress(value);
+          },
+          error: (error) => void fail(error),
+        }),
+      ];
+      onCleanup(() => {
+        unsubscribes.forEach((unsubscribe) => {
+          unsubscribe();
+        });
+        stopProgress();
+      });
+    },
+    { immediate: true },
+  );
+
+  return result;
+}

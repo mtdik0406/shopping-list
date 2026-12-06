@@ -13,6 +13,12 @@ interface Store {
   readonly name: string;
 }
 
+/** 選ぶときに示す購入先。iconKey が null なら「お店」のアイコン（FR-011）。 */
+export interface StoreOption extends Store {
+  readonly name: StoreName;
+  readonly iconKey: string | null;
+}
+
 /**
  * 追加・名称変更する購入先の名前を確かめる（FR-011）。
  * 追加のときは editingId を null にする。
