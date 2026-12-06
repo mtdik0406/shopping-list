@@ -5,6 +5,7 @@ import {
 } from "@vue/eslint-config-typescript";
 import prettierConfig from "eslint-config-prettier";
 import pluginVue from "eslint-plugin-vue";
+import pluginVueA11y from "eslint-plugin-vuejs-accessibility";
 import globals from "globals";
 
 export default defineConfigWithVueTs(
@@ -19,6 +20,7 @@ export default defineConfigWithVueTs(
   js.configs.recommended,
   pluginVue.configs["flat/recommended"],
   vueTsConfigs.strictTypeChecked,
+  ...pluginVueA11y.configs["flat/recommended"],
   {
     name: "app/config-files",
     files: ["*.config.js", "*.config.ts"],

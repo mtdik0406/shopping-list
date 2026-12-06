@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import { parseNickname } from "../domain/nickname";
+import AppButton from "@/shared/components/AppButton.vue";
+import AppTextField from "@/shared/components/AppTextField.vue";
 
-const props = defineProps<{
-  initialNickname: string;
-  busy: boolean;
-  failed: boolean;
-}>();
+const props = defineProps<{ initialNickname: string }>();
 const emit = defineEmits<{ create: [nickname: string] }>();
 
 const nickname = ref(props.initialNickname);
@@ -14,11 +12,14 @@ const parsed = computed(() => parseNickname(nickname.value));
 const lengthError = computed(() =>
   !parsed.value.ok && parsed.value.error.code === "name-too-long"
     ? `${String(parsed.value.error.max)}文字以内（いま${String(parsed.value.error.length)}文字）`
-    : null,
+    : undefined,
+);
+const unavailableReason = computed(() =>
+  parsed.value.ok ? undefined : (lengthError.value ?? "呼び名を入れてください"),
 );
 
 function submit() {
-  if (parsed.value.ok && !props.busy) emit("create", nickname.value);
+  if (parsed.value.ok) emit("create", nickname.value);
 }
 </script>
 
@@ -26,34 +27,19 @@ function submit() {
   <main class="welcome">
     <h1 class="welcome-title">はじめに</h1>
     <form class="welcome-form" @submit.prevent="submit">
-      <label class="welcome-label" for="welcome-nickname">呼び名</label>
-      <input
-        id="welcome-nickname"
+      <AppTextField
         v-model="nickname"
-        class="welcome-input"
-        type="text"
+        label="呼び名"
         autocomplete="nickname"
-        :aria-invalid="lengthError !== null"
-        :aria-describedby="lengthError ? 'welcome-nickname-error' : undefined"
+        :error="lengthError"
       />
-      <p
-        v-if="lengthError"
-        id="welcome-nickname-error"
-        class="welcome-error"
-        role="alert"
-      >
-        {{ lengthError }}
-      </p>
-      <p v-if="failed" class="welcome-error" role="alert">
-        グループを作成できませんでした
-      </p>
-      <button
+      <AppButton
+        variant="primary"
         type="submit"
-        class="welcome-button"
-        :disabled="!parsed.ok || busy"
+        :unavailable-reason="unavailableReason"
       >
         グループを作成
-      </button>
+      </AppButton>
     </form>
   </main>
 </template>
@@ -71,42 +57,6 @@ function submit() {
 .welcome-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-}
-
-.welcome-label {
-  font: var(--text-label);
-  color: var(--color-text-secondary);
-}
-
-.welcome-input {
-  min-height: 48px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: var(--text-body);
-}
-
-.welcome-error {
-  margin: 0;
-  font: var(--text-caption);
-  color: var(--color-danger);
-}
-
-.welcome-button {
-  min-height: 52px;
-  margin-top: var(--space-3);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: var(--color-action);
-  color: var(--color-on-action);
-  font: var(--text-button);
-}
-
-.welcome-button:disabled {
-  background: var(--color-disabled);
-  color: var(--color-on-disabled);
+  gap: var(--space-5);
 }
 </style>

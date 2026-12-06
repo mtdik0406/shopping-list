@@ -10,6 +10,7 @@ import {
 } from "../support/env";
 import { groupDoc } from "../support/firestore/documents";
 import { randomAutoId } from "../support/firestore/paths";
+import { createGroup, newAccount, openApp, signIn } from "./support/session";
 
 let env: RulesTestEnvironment;
 
@@ -20,50 +21,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await env.cleanup();
 });
-
-interface Account {
-  readonly email: string;
-  readonly displayName: string;
-}
-
-/** 試験ごとに別の Google アカウント。表示名は呼び名の初期値になる。 */
-function newAccount(displayName = `利用者${crypto.randomUUID().slice(0, 8)}`) {
-  return {
-    email: `${crypto.randomUUID()}@example.com`,
-    displayName,
-  } satisfies Account;
-}
-
-async function openApp(page: Page) {
-  // Auth Emulator のログインの画面が読み込む外部の CSS・フォントは、試験に要らない。
-  await page.route(
-    /^https:\/\/(unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//,
-    (route) => route.abort(),
-  );
-  await page.goto("/");
-}
-
-/** S-01 から Auth Emulator の Google のログインの画面を通って戻る。 */
-async function signIn(page: Page, account: Account, existing = false) {
-  await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("button", { name: "Googleでログイン" }).click();
-  if (existing) {
-    await page.getByText(account.email).click();
-  } else {
-    await page.getByRole("button", { name: "Add new account" }).click();
-    await page.locator("#email-input").fill(account.email);
-    await page.locator("#display-name-input").fill(account.displayName);
-    await page.getByRole("button", { name: "Sign in with Google.com" }).click();
-  }
-  await page.waitForURL(/^http:\/\/localhost:\d+\//);
-}
-
-async function createGroup(page: Page, nickname: string) {
-  await expect(page).toHaveURL(/\/welcome$/);
-  await page.getByLabel("呼び名").fill(nickname);
-  await page.getByRole("button", { name: "グループを作成" }).click();
-  await expect(page).toHaveURL(/\/lists$/);
-}
 
 /** 管理者の呼び名でグループを探す。 */
 async function findGroupByAdminNickname(nickname: string) {
@@ -149,15 +106,16 @@ test("AC-02 呼び名は前後の空白を除いて20文字まで。超えると
   await signIn(page, newAccount("あ".repeat(21)));
 
   const create = page.getByRole("button", { name: "グループを作成" });
-  await expect(page.getByRole("alert")).toHaveText("20文字以内（いま21文字）");
-  await expect(create).toBeDisabled();
+  const lengthError = page.getByText("20文字以内（いま21文字）");
+  await expect(lengthError).toBeVisible();
+  await expect(create).toHaveAttribute("aria-disabled", "true");
 
-  await page.getByLabel("呼び名").fill(" 　");
-  await expect(create).toBeDisabled();
+  await page.getByLabel("呼び名").fill(" \u3000");
+  await expect(create).toHaveAttribute("aria-disabled", "true");
 
   await page.getByLabel("呼び名").fill(` ${"い".repeat(20)} `);
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await expect(create).toBeEnabled();
+  await expect(lengthError).toHaveCount(0);
+  await expect(create).not.toHaveAttribute("aria-disabled");
 });
 
 test("AC-24 除外を検知すると「グループから外れました」を出し、［はじめに戻る］で所属の印を消す（ADR 0010）", async ({

@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import WelcomeScreen from "@/features/groups/components/WelcomeScreen.vue";
 
 function screen(initialNickname: string) {
-  return mount(WelcomeScreen, {
-    props: { initialNickname, busy: false, failed: false },
-  });
+  return mount(WelcomeScreen, { props: { initialNickname } });
 }
 
 describe("S-02 はじめに", () => {
@@ -18,20 +16,24 @@ describe("S-02 はじめに", () => {
 
   it("20文字を超えると文字数を示し、作成できない", async () => {
     const wrapper = screen("あ".repeat(21));
-    expect(wrapper.get("[role=alert]").text()).toBe("20文字以内（いま21文字）");
-    expect(wrapper.get("button").attributes("disabled")).toBeDefined();
+    expect(wrapper.get(".text-field-error").text()).toBe(
+      "20文字以内（いま21文字）",
+    );
+    expect(wrapper.get("button").attributes("aria-disabled")).toBe("true");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("create")).toBeUndefined();
 
     await wrapper.get("input").setValue("あ".repeat(20));
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
-    expect(wrapper.get("button").attributes("disabled")).toBeUndefined();
+    expect(wrapper.find(".text-field-error").exists()).toBe(false);
+    expect(wrapper.get("button").attributes("aria-disabled")).toBeUndefined();
   });
 
   it("空白だけでは作成できない", async () => {
     const wrapper = screen("");
     await wrapper.get("input").setValue(" 　");
-    expect(wrapper.get("button").attributes("disabled")).toBeDefined();
-    expect(wrapper.find("[role=alert]").exists()).toBe(false);
+    expect(wrapper.get("button").attributes("aria-disabled")).toBe("true");
+    expect(wrapper.find(".text-field-error").exists()).toBe(false);
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("create")).toBeUndefined();
   });
 });

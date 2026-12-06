@@ -29,6 +29,9 @@ export default defineConfig({
     },
   },
   build: {
+    // 丸ゴシックは unicode-range で分けたファイルを、使う文字の分だけ読み込む。
+    // 小さいファイルを CSS に埋め込むと、使わない分（woff の代わりの形式も含む）まで起動時に読み込む。
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     rolldownOptions: {
       output: {
         codeSplitting: {

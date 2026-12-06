@@ -1,29 +1,30 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { onMounted } from "vue";
 import LoginScreen from "@/features/auth/components/LoginScreen.vue";
+import { showToast } from "@/shared/components/toast";
 import { useSessionStore } from "../providers/session";
 
+const FAILED = "ログインできませんでした";
 const session = useSessionStore();
-const busy = ref(false);
-const startFailed = ref(false);
-const failed = computed(
-  () =>
-    startFailed.value ||
-    (session.auth.type === "signed-out" && session.auth.signInFailed),
-);
+let busy = false;
+
+onMounted(() => {
+  if (session.auth.type === "signed-out" && session.auth.signInFailed)
+    showToast(FAILED);
+});
 
 async function signIn() {
-  busy.value = true;
-  startFailed.value = false;
+  if (busy) return;
+  busy = true;
   try {
     await session.signIn();
   } catch {
-    startFailed.value = true;
-    busy.value = false;
+    showToast(FAILED);
+    busy = false;
   }
 }
 </script>
 
 <template>
-  <LoginScreen :busy="busy" :failed="failed" @sign-in="signIn" />
+  <LoginScreen @sign-in="signIn" />
 </template>

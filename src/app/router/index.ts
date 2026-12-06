@@ -10,6 +10,8 @@ import { useSessionStore } from "../providers/session";
 declare module "vue-router" {
   interface RouteMeta {
     access: Access;
+    /** 下部タブを出す画面（ui.md 3.1）。 */
+    tabBar?: boolean;
   }
 }
 
@@ -31,7 +33,22 @@ export const routes: RouteRecordRaw[] = [
     path: "/lists",
     name: "lists",
     component: () => import("../pages/PlaceholderPage.vue"),
-    meta: { access: "member" },
+    props: { title: "買い物リスト" },
+    meta: { access: "member", tabBar: true },
+  },
+  {
+    path: "/staples",
+    name: "staples",
+    component: () => import("../pages/PlaceholderPage.vue"),
+    props: { title: "定番" },
+    meta: { access: "member", tabBar: true },
+  },
+  {
+    path: "/settings",
+    name: "settings",
+    component: () => import("../pages/PlaceholderPage.vue"),
+    props: { title: "設定" },
+    meta: { access: "member", tabBar: true },
   },
   {
     path: "/removed",
