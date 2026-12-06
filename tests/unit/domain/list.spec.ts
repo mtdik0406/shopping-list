@@ -1,74 +1,100 @@
-import { describe, expect, it } from 'vitest'
-import { carryOver, carryOverCandidates } from '@/features/shopping-lists/domain/carry-over'
-import type { ListItem } from '@/features/shopping-lists/domain/item'
+import { describe, expect, it } from "vitest";
+import {
+  carryOver,
+  carryOverCandidates,
+} from "@/features/shopping-lists/domain/carry-over";
+import type { ListItem } from "@/features/shopping-lists/domain/item";
 import {
   type ActiveList,
   closeList,
   displayedStoreName,
   resolveListName,
-} from '@/features/shopping-lists/domain/list'
+} from "@/features/shopping-lists/domain/list";
 
-describe('リスト名の初期値（FR-016）', () => {
-  const date = { year: 2026, month: 11, day: 24 }
+describe("リスト名の初期値（FR-016）", () => {
+  const date = { year: 2026, month: 11, day: 24 };
 
-  it.each(['', ' \u3000', '\u200B', ' \uFEFF\u200B '])(
-    '入力が見た目で空（%j）なら購入予定日にする',
+  it.each(["", " \u3000", "\u200B", " \uFEFF\u200B "])(
+    "入力が見た目で空（%j）なら購入予定日にする",
     (input) => {
-      expect(resolveListName(input, date)).toEqual({ ok: true, value: '11月24日（火）' })
+      expect(resolveListName(input, date)).toEqual({
+        ok: true,
+        value: "11月24日（火）",
+      });
     },
-  )
+  );
 
-  it('入力があればその名前にする', () => {
-    expect(resolveListName(' 週末 ', date)).toEqual({ ok: true, value: '週末' })
-    expect(resolveListName('週末\u200B', date)).toEqual({ ok: true, value: '週末\u200B' })
-  })
-})
+  it("入力があればその名前にする", () => {
+    expect(resolveListName(" 週末 ", date)).toEqual({
+      ok: true,
+      value: "週末",
+    });
+    expect(resolveListName("週末\u200B", date)).toEqual({
+      ok: true,
+      value: "週末\u200B",
+    });
+  });
+});
 
-describe('T-INV-05 終了時の購入先名の固定', () => {
-  const active: ActiveList = Object.freeze({ name: '週末', storeId: 'st1', status: 'active' })
+describe("T-INV-05 終了時の購入先名の固定", () => {
+  const active: ActiveList = Object.freeze({
+    name: "週末",
+    storeId: "st1",
+    status: "active",
+  });
 
-  it('終了後に購入先の名前が変わっても、終了時の名前を表示する', () => {
-    const closed = closeList(active, 'スーパー')
+  it("終了後に購入先の名前が変わっても、終了時の名前を表示する", () => {
+    const closed = closeList(active, "スーパー");
     expect(closed).toEqual({
-      name: '週末',
-      storeId: 'st1',
-      status: 'closed',
-      storeNameAtClose: 'スーパー',
-    })
-    expect(displayedStoreName(closed, '新しい名前')).toBe('スーパー')
-  })
+      name: "週末",
+      storeId: "st1",
+      status: "closed",
+      storeNameAtClose: "スーパー",
+    });
+    expect(displayedStoreName(closed, "新しい名前")).toBe("スーパー");
+  });
 
-  it('利用中のリストは現在の名前を表示する', () => {
-    expect(displayedStoreName(active, '新しい名前')).toBe('新しい名前')
-  })
-})
+  it("利用中のリストは現在の名前を表示する", () => {
+    expect(displayedStoreName(active, "新しい名前")).toBe("新しい名前");
+  });
+});
 
-describe('AC-18 未購入商品の引き継ぎ', () => {
+describe("AC-18 未購入商品の引き継ぎ", () => {
   const milk: ListItem = {
-    id: 'i1',
-    name: '牛乳',
+    id: "i1",
+    name: "牛乳",
     quantity: 2,
-    assigneeUid: 'a',
+    assigneeUid: "a",
     purchased: false,
-  }
-  const egg: ListItem = { ...milk, id: 'i2', name: '卵', purchased: true }
-  const tofu: ListItem = { ...milk, id: 'i3', name: '豆腐', assigneeUid: 'former' }
-  const source = { storeId: 'st1', items: [milk, egg, tofu].map((item) => Object.freeze(item)) }
+  };
+  const egg: ListItem = { ...milk, id: "i2", name: "卵", purchased: true };
+  const tofu: ListItem = {
+    ...milk,
+    id: "i3",
+    name: "豆腐",
+    assigneeUid: "former",
+  };
+  const source = {
+    storeId: "st1",
+    items: [milk, egg, tofu].map((item) => Object.freeze(item)),
+  };
 
-  it('未購入の商品だけを候補にする', () => {
-    expect(carryOverCandidates(source.items)).toEqual([milk, tofu])
-  })
+  it("未購入の商品だけを候補にする", () => {
+    expect(carryOverCandidates(source.items)).toEqual([milk, tofu]);
+  });
 
-  it('選んだ未購入の商品だけを、同じ購入先へ未購入で写す', () => {
-    expect(carryOver(source, new Set(['i1', 'i2']), ['a', 'b'], 'b')).toEqual({
-      storeId: 'st1',
-      items: [{ name: '牛乳', quantity: 2, assigneeUid: 'a', purchased: false }],
-    })
-  })
+  it("選んだ未購入の商品だけを、同じ購入先へ未購入で写す", () => {
+    expect(carryOver(source, new Set(["i1", "i2"]), ["a", "b"], "b")).toEqual({
+      storeId: "st1",
+      items: [
+        { name: "牛乳", quantity: 2, assigneeUid: "a", purchased: false },
+      ],
+    });
+  });
 
-  it('以前のメンバーの担当は操作者にする', () => {
-    expect(carryOver(source, new Set(['i3']), ['a', 'b'], 'b').items).toEqual([
-      { name: '豆腐', quantity: 2, assigneeUid: 'b', purchased: false },
-    ])
-  })
-})
+  it("以前のメンバーの担当は操作者にする", () => {
+    expect(carryOver(source, new Set(["i3"]), ["a", "b"], "b").items).toEqual([
+      { name: "豆腐", quantity: 2, assigneeUid: "b", purchased: false },
+    ]);
+  });
+});
