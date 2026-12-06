@@ -5,11 +5,6 @@ import {
   type RouteRecordRaw,
 } from "vue-router";
 import { type Access, redirectFor, type SessionState } from "./access";
-import LoginPage from "../pages/LoginPage.vue";
-import PlaceholderPage from "../pages/PlaceholderPage.vue";
-import RemovedPage from "../pages/RemovedPage.vue";
-import UnavailablePage from "../pages/UnavailablePage.vue";
-import WelcomePage from "../pages/WelcomePage.vue";
 import { useSessionStore } from "../providers/session";
 
 declare module "vue-router" {
@@ -23,31 +18,31 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/login",
     name: "login",
-    component: LoginPage,
+    component: () => import("../pages/LoginPage.vue"),
     meta: { access: "signed-out" },
   },
   {
     path: "/welcome",
     name: "welcome",
-    component: WelcomePage,
+    component: () => import("../pages/WelcomePage.vue"),
     meta: { access: "no-group" },
   },
   {
     path: "/lists",
     name: "lists",
-    component: PlaceholderPage,
+    component: () => import("../pages/PlaceholderPage.vue"),
     meta: { access: "member" },
   },
   {
     path: "/removed",
     name: "removed",
-    component: RemovedPage,
+    component: () => import("../pages/RemovedPage.vue"),
     meta: { access: "removed" },
   },
   {
     path: "/unavailable",
     name: "unavailable",
-    component: UnavailablePage,
+    component: () => import("../pages/UnavailablePage.vue"),
     meta: { access: "failed" },
   },
   { path: "/:pathMatch(.*)*", redirect: { name: "lists" } },

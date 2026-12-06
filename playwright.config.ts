@@ -12,14 +12,16 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [
-    {
-      name: "chromium",
+    ...(["chromium", "webkit"] as const).map((browser) => ({
+      name: browser,
       testIgnore: "poc-01/**",
       use: {
-        ...devices["Desktop Chrome"],
+        ...devices[
+          browser === "chromium" ? "Desktop Chrome" : "Desktop Safari"
+        ],
         baseURL: `http://localhost:${String(APP_PORT)}`,
       },
-    },
+    })),
     ...(["chromium", "webkit"] as const).map((browser) => ({
       name: `poc-01-${browser}`,
       testMatch: "poc-01/**/*.spec.ts",
@@ -45,8 +47,8 @@ export default defineConfig({
         VITE_FIREBASE_API_KEY: "demo-api-key",
         VITE_FIREBASE_PROJECT_ID: process.env.GCLOUD_PROJECT ?? "",
         VITE_FIREBASE_AUTH_DOMAIN: `localhost:${String(APP_PORT)}`,
-        VITE_FIREBASE_AUTH_EMULATOR_HOST:
-          process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "",
+        VITE_FIREBASE_AUTH_EMULATOR_HOST: `localhost:${String(APP_PORT)}`,
+        AUTH_EMULATOR_PROXY_TARGET: `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST ?? ""}`,
         VITE_FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST ?? "",
       },
     },

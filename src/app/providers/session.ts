@@ -1,11 +1,16 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { appServices } from "./services";
+import type { Services } from "./services";
 import type { AuthState } from "@/features/auth/application/auth-gateway";
 import { resumeSession } from "@/features/auth/application/session";
 import { createGroup as createGroupUseCase } from "@/features/groups/application/create-group";
 import type { Membership } from "@/features/groups/application/group-repository";
 import { clearLostMembership } from "@/features/groups/application/membership";
+
+// Firebase の SDK は大きいので、最初の画面の描画を待たせないよう別に読み込む。
+async function appServices(): Promise<Services> {
+  return (await import("./services")).appServices();
+}
 
 export type SessionPhase = "loading" | "ready" | "failed";
 
@@ -25,7 +30,7 @@ export const useSessionStore = defineStore("session", () => {
 
   async function load() {
     try {
-      const services = appServices();
+      const services = await appServices();
       auth.value = await resumeSession(services.auth, services.users);
       if (auth.value.type === "signed-in")
         membership.value = await services.groups.findMembership(
@@ -37,13 +42,13 @@ export const useSessionStore = defineStore("session", () => {
     }
   }
 
-  function signIn() {
-    return appServices().auth.signInWithGoogle();
+  async function signIn() {
+    return (await appServices()).auth.signInWithGoogle();
   }
 
   async function createGroup(nickname: string) {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    const { groups } = appServices();
+    const { groups } = await appServices();
     const uid = auth.value.user.uid;
     const result = await createGroupUseCase(groups, uid, nickname);
     if (result.ok) membership.value = { type: "member", groupId: result.value };
@@ -56,7 +61,7 @@ export const useSessionStore = defineStore("session", () => {
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
     membership.value = await clearLostMembership(
-      appServices().groups,
+      (await appServices()).groups,
       auth.value.user.uid,
     );
   }
