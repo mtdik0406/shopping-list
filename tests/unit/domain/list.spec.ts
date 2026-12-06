@@ -7,8 +7,13 @@ import {
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import {
   type ActiveList,
+  checkStoreChange,
   closeList,
   displayedStoreName,
+  initialStoreChoice,
+  isActiveList,
+  isSelectablePurchaseDate,
+  listProgress,
   resolveListName,
 } from "@/features/shopping-lists/domain/list";
 
@@ -112,5 +117,69 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     ).toEqual([
       { name: "豆腐", quantity: 2, assigneeUid: uid("b"), purchased: false },
     ]);
+  });
+});
+
+describe("一覧のカードの進捗（ui.md S-10）", () => {
+  it("購入済みの数・全体の数・残りの数を数える", () => {
+    expect(
+      listProgress([
+        { purchased: true },
+        { purchased: false },
+        { purchased: false },
+      ]),
+    ).toEqual({ total: 3, purchased: 1, remaining: 2 });
+    expect(listProgress([])).toEqual({ total: 0, purchased: 0, remaining: 0 });
+  });
+});
+
+describe("利用中のリスト（FR-016）", () => {
+  it("終了済みのリストは利用中に含めない", () => {
+    const active: ActiveList = {
+      name: "11月24日（火）",
+      storeId: storeId("s1"),
+      status: "active",
+    };
+    expect(
+      [active, closeList(active, "スーパー")].filter(isActiveList),
+    ).toEqual([active]);
+  });
+});
+
+describe("購入予定日（ui.md S-11）", () => {
+  const today = { year: 2026, month: 12, day: 31 };
+
+  it.each([
+    [{ year: 2026, month: 12, day: 30 }, false],
+    [{ year: 2026, month: 12, day: 31 }, true],
+    [{ year: 2027, month: 1, day: 1 }, true],
+  ])("%j は選べるか：%s", (date, expected) => {
+    expect(isSelectablePurchaseDate(date, today)).toBe(expected);
+  });
+});
+
+describe("購入先の変更先（FR-017・FR-036）", () => {
+  it("未選択と今と同じ購入先は変更にならない", () => {
+    expect(checkStoreChange(storeId("s1"), null)).toEqual({
+      ok: false,
+      error: { code: "store-unselected" },
+    });
+    expect(checkStoreChange(storeId("s1"), storeId("s1"))).toEqual({
+      ok: false,
+      error: { code: "store-unchanged" },
+    });
+    expect(checkStoreChange(storeId("s1"), storeId("s2"))).toEqual({
+      ok: true,
+      value: "s2",
+    });
+  });
+});
+
+describe("購入先の変更の初期の選択（FR-036）", () => {
+  const stores = [{ id: storeId("s1") }, { id: storeId("s2") }];
+
+  it("今の購入先があれば選び、消えていれば未選択にする", () => {
+    expect(initialStoreChoice(storeId("s2"), stores)).toBe("s2");
+    expect(initialStoreChoice(storeId("gone"), stores)).toBeNull();
   });
 });

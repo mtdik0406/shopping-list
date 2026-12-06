@@ -53,4 +53,5 @@ export async function signInAsMember(page: Page) {
   await openApp(page);
   await signIn(page, account);
   await createGroup(page, account.displayName);
+  return account;
 }

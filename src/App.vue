@@ -11,6 +11,7 @@ const route = useRoute();
   <div class="app-shell">
     <RouterView />
     <div class="app-footer" :class="{ 'app-footer-bare': !route.meta.tabBar }">
+      <div id="app-footer-action" class="app-footer-action" />
       <AppToast :layer="0" />
       <AppTabBar v-if="route.meta.tabBar" />
     </div>
@@ -27,6 +28,14 @@ const route = useRoute();
 .app-footer {
   position: sticky;
   bottom: 0;
+}
+
+/* 画面の右下に置く操作（「＋ リスト」など）。下部タブの上に出す。 */
+.app-footer-action {
+  position: absolute;
+  right: var(--space-4);
+  bottom: 100%;
+  padding-bottom: var(--space-4);
 }
 
 .app-footer-bare {

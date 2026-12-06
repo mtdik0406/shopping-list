@@ -32,8 +32,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/lists",
     name: "lists",
-    component: () => import("../pages/PlaceholderPage.vue"),
-    props: { title: "買い物リスト" },
+    component: () => import("../pages/ListsPage.vue"),
     meta: { access: "member", tabBar: true },
   },
   {
