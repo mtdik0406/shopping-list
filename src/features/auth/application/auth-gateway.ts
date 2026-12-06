@@ -18,7 +18,10 @@ export interface AuthGateway {
   currentState(): Promise<AuthState>;
   /** Google のログインの画面へ移る。戻ると、アプリは最初から起動し直す。 */
   signInWithGoogle(): Promise<void>;
-  /** ログアウトし、端末に保存した共有データを消す（ui.md S-36）。この後はアプリを読み込み直す。 */
+  /**
+   * 端末に保存した共有データを消してログアウトする（ui.md S-36）。
+   * 失敗しても Firestore は止まっているので、成否にかかわらずアプリを読み込み直す。
+   */
   signOut(): Promise<void>;
 }
 

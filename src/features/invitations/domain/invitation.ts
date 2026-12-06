@@ -81,11 +81,13 @@ export function invitationPanel(
   roster: GroupRoster,
   invitation: Invitation | null,
   now: Date,
+  /** 宛先の消去をサーバーが拒否した（サーバーの時刻では期限内）。端末の時刻が進んでいても有効として示す。 */
+  stillValid = false,
 ): InvitationPanel {
   if (isGroupFull(roster)) return { type: "hidden" };
   if (invitation?.status !== "active" || invitation.inviteeEmail === null)
     return { type: "can-invite", eraseExpired: null };
-  if (!isInvitationUnexpired(invitation.createdAt, now))
+  if (!stillValid && !isInvitationUnexpired(invitation.createdAt, now))
     return { type: "can-invite", eraseExpired: invitation.id };
   return {
     type: "active",

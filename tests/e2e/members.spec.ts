@@ -144,17 +144,20 @@ test("AC-03 宛先を指定して招待し、宛先の本人だけがリンク�
     status: "active",
   });
 
-  // 宛先でない人は参加できず、宛先とグループの内容は出ない。
   await inNewDevice(browser, async (other) => {
+    // 宛先でない人は参加できず、宛先とグループの内容は出ない。
     await openInvitation(other, newAccount(), a.groupId, invitationId);
     await expect(other.getByRole("heading", { level: 1 })).toHaveText(
       "この招待では参加できません",
     );
     await expect(other.getByText(b.email)).toHaveCount(0);
-  });
 
-  await inNewDevice(browser, async (other) => {
-    await openInvitation(other, b, a.groupId, invitationId);
+    // ログアウトして宛先のアカウントでログインし直すと、同じリンクに戻る。
+    await other.getByRole("button", { name: "ログアウト" }).click();
+    await signIn(other, b);
+    await expect(other).toHaveURL(
+      new RegExp(`/join/${a.groupId}/${invitationId}$`),
+    );
     await expect(other.getByRole("heading", { level: 1 })).toHaveText(
       "グループに参加",
     );

@@ -70,40 +70,51 @@ export function firestoreInvitationRepository(
       );
     },
 
-    create(groupId, inviteeEmail) {
+    async create(groupId, inviteeEmail) {
       const group = groupRef(groupId);
       const created = doc(collection(group, "invitations"));
-      return runTransaction(db, async (tx) => {
-        const current = await tx.get(group);
-        if (
-          isGroupFull({
-            adminUid: current.get("adminUid") as UserUid,
-            memberUids: current.get("memberUids") as UserUid[],
-          })
-        )
-          return err({ code: "group-full" } as const);
-        const previousId = current.get("activeInvitationId") as string | null;
-        if (previousId !== null) {
-          const previousRef = invitationRef(groupId, previousId);
-          const previous = await tx.get(previousRef);
-          if (previous.get("inviteeEmail") !== undefined) {
-            if (
-              previous.get("status") === "active" &&
-              isInvitationUnexpired(createdAtOf(previous), new Date())
-            )
-              return err({ code: "invitation-exists" } as const);
-            // 期限切れの判定はサーバーの時刻による。期限内なら Rules が拒否する（FR-006）。
-            tx.update(previousRef, { inviteeEmail: deleteField() });
+      // トランザクションの関数の中で書き換えるので、オブジェクトで持つ。
+      const attempt = { erasing: false };
+      try {
+        return await runTransaction(db, async (tx) => {
+          attempt.erasing = false;
+          const current = await tx.get(group);
+          if (
+            isGroupFull({
+              adminUid: current.get("adminUid") as UserUid,
+              memberUids: current.get("memberUids") as UserUid[],
+            })
+          )
+            return err({ code: "group-full" } as const);
+          const previousId = current.get("activeInvitationId") as string | null;
+          if (previousId !== null) {
+            const previousRef = invitationRef(groupId, previousId);
+            const previous = await tx.get(previousRef);
+            if (previous.get("inviteeEmail") !== undefined) {
+              if (
+                previous.get("status") === "active" &&
+                isInvitationUnexpired(createdAtOf(previous), new Date())
+              )
+                return err({ code: "invitation-exists" } as const);
+              // 期限切れの判定はサーバーの時刻による。期限内なら Rules が拒否する（FR-006）。
+              attempt.erasing = true;
+              tx.update(previousRef, { inviteeEmail: deleteField() });
+            }
           }
-        }
-        tx.set(created, {
-          inviteeEmail,
-          createdAt: serverTimestamp(),
-          status: "active",
+          tx.set(created, {
+            inviteeEmail,
+            createdAt: serverTimestamp(),
+            status: "active",
+          });
+          tx.update(group, { activeInvitationId: created.id });
+          return ok(created.id as InvitationId);
         });
-        tx.update(group, { activeInvitationId: created.id });
-        return ok(created.id as InvitationId);
-      });
+      } catch (error) {
+        // 端末の時刻が進んでいて、サーバーの時刻では前の招待がまだ有効だった。
+        if (attempt.erasing && isPermissionDenied(error))
+          return err({ code: "invitation-exists" } as const);
+        throw error;
+      }
     },
 
     revoke(groupId, invitationId) {
@@ -118,9 +129,16 @@ export function firestoreInvitationRepository(
     },
 
     async eraseExpiredInvitee(groupId, invitationId) {
-      await updateDoc(invitationRef(groupId, invitationId), {
-        inviteeEmail: deleteField(),
-      });
+      try {
+        await updateDoc(invitationRef(groupId, invitationId), {
+          inviteeEmail: deleteField(),
+        });
+        return ok(undefined);
+      } catch (error) {
+        if (isPermissionDenied(error))
+          return err({ code: "still-valid" } as const);
+        throw error;
+      }
     },
 
     async readForInvitee(groupId, invitationId) {

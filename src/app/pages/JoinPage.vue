@@ -11,6 +11,7 @@ import {
 } from "@/features/invitations/domain/invitation";
 import { showToast } from "@/shared/components/toast";
 import { appServices } from "../providers/services";
+import { rememberJoin } from "../router/join-return";
 import { useSessionStore } from "../providers/session";
 
 const route = useRoute();
@@ -100,14 +101,10 @@ async function leave() {
   }
   if (busy) return;
   busy = true;
-  try {
-    await session.signOut();
-  } catch {
-    showToast("ログアウトできませんでした");
-    busy = false;
-    return;
-  }
-  window.location.replace(router.resolve({ name: "login" }).href);
+  // 違うアカウントでログインしていた人が、ログインし直した後に同じリンクを開けるようにする。
+  if (screen.value?.type !== "unavailable" || screen.value.reason !== "expired")
+    rememberJoin(route.fullPath);
+  void session.signOut(router.resolve({ name: "login" }).href);
 }
 </script>
 

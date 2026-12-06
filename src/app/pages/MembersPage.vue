@@ -113,22 +113,34 @@ onBeforeUnmount(() => {
   clearInterval(timer);
 });
 
+// サーバーが宛先の消去を拒否した招待（端末の時刻が進んでいる）。
+const stillValid = ref(new Set<InvitationId>());
+
 const panel = computed(() =>
   overview.value && isAdmin.value && invitation.value !== undefined
-    ? invitationPanel(overview.value.roster, invitation.value, now.value)
+    ? invitationPanel(
+        overview.value.roster,
+        invitation.value,
+        now.value,
+        invitation.value !== null && stillValid.value.has(invitation.value.id),
+      )
     : ({ type: "hidden" } as const),
 );
 
 // 期限が切れた招待の宛先は、管理者がこの画面を開いたときに消す（FR-006）。期限の判定はサーバーの時刻による。
-const erased = new Set<InvitationId>();
-watch(panel, (value) => {
+const erasing = new Set<InvitationId>();
+watch(panel, async (value) => {
   if (value.type !== "can-invite" || value.eraseExpired === null) return;
   const id = value.eraseExpired;
-  if (erased.has(id)) return;
-  erased.add(id);
-  services.invitations.eraseExpiredInvitee(groupId, id).catch(() => {
-    erased.delete(id);
-  });
+  if (erasing.has(id)) return;
+  erasing.add(id);
+  try {
+    const result = await services.invitations.eraseExpiredInvitee(groupId, id);
+    if (!result.ok) stillValid.value = new Set(stillValid.value).add(id);
+  } catch {
+    // 通信の不調などは、次に時刻を読み直したときに試し直す。
+    erasing.delete(id);
+  }
 });
 
 function invitationUrl(id: InvitationId): string {
@@ -161,6 +173,8 @@ async function create(email: string) {
       return;
     }
     if (result.error.code === "invitation-exists") {
+      if (invitation.value)
+        stillValid.value = new Set(stillValid.value).add(invitation.value.id);
       showToast("有効な招待があります");
       return;
     }

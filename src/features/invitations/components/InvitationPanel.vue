@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { formatExpiry } from "./expiry";
 import {
   type InvitationId,
@@ -61,8 +61,15 @@ function submit() {
 
 function create() {
   emit("create", confirmedEmail.value);
-  input.value = "";
 }
+
+// 作成できて有効な招待が出たときだけ入力を消す。失敗したときは入れ直さずに済むよう残す。
+watch(
+  () => props.panel.type,
+  (type) => {
+    if (type === "active") input.value = "";
+  },
+);
 
 // 確認中に別の画面で招待が変わっても、確認を開いたときの招待だけを取り消す（AC-03 の補足4）。
 const revoking = ref(false);

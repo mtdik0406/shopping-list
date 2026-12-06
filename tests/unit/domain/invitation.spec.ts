@@ -100,6 +100,15 @@ describe("S-31 の招待の欄", () => {
     });
   });
 
+  it("宛先の消去をサーバーが拒否した招待は、端末の時刻で期限が過ぎていても有効として示す", () => {
+    expect(invitationPanel(alone, active, expires, true)).toEqual({
+      type: "active",
+      id,
+      inviteeEmail: email,
+      expiresAt: expires,
+    });
+  });
+
   it("グループが2人の間は出さない", () => {
     expect(invitationPanel(pair, null, justBefore)).toEqual({
       type: "hidden",

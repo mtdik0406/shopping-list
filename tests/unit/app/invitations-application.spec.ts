@@ -19,7 +19,7 @@ function repository() {
     observe: vi.fn(() => () => undefined),
     create: vi.fn(() => Promise.resolve(ok(invitationId))),
     revoke: vi.fn(() => Promise.resolve(ok(undefined))),
-    eraseExpiredInvitee: vi.fn(() => Promise.resolve()),
+    eraseExpiredInvitee: vi.fn(() => Promise.resolve(ok(undefined))),
     readForInvitee: vi.fn(() =>
       Promise.resolve({ type: "unreadable" } as const),
     ),

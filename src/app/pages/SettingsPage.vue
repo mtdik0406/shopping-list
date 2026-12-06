@@ -91,18 +91,10 @@ const logoutMessage = computed(() =>
     : undefined,
 );
 
-async function logout() {
+function logout() {
   if (busy) return;
   busy = true;
-  try {
-    await session.signOut();
-  } catch {
-    showToast("ログアウトできませんでした");
-    busy = false;
-    return;
-  }
-  // 端末の保存データを消した Firestore は使えないので、読み込み直してログインの画面から始める。
-  window.location.replace(router.resolve({ name: "login" }).href);
+  void session.signOut(router.resolve({ name: "login" }).href);
 }
 </script>
 

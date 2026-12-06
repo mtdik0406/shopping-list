@@ -29,7 +29,10 @@ export interface InvitationRepository {
     invitationId: InvitationId,
     observer: Observer<Invitation | null>,
   ): Unsubscribe;
-  /** グループの activeInvitationId と招待を1つのトランザクションで書く。期限が切れた前の招待の宛先も消す（FR-006）。 */
+  /**
+   * グループの activeInvitationId と招待を1つのトランザクションで書く。期限が切れた前の招待の宛先も消す（FR-006）。
+   * サーバーの時刻で前の招待がまだ有効なら invitation-exists。
+   */
   create(
     groupId: GroupId,
     inviteeEmail: InviteeEmail,
@@ -39,11 +42,11 @@ export interface InvitationRepository {
     groupId: GroupId,
     invitationId: InvitationId,
   ): Promise<Result<void, RevokeInvitationError>>;
-  /** 期限が切れた招待の宛先を消す。期限内なら Rules が拒否する（FR-006）。 */
+  /** 期限が切れた招待の宛先を消す。サーバーの時刻で期限内なら Rules が拒否し、still-valid を返す（FR-006）。 */
   eraseExpiredInvitee(
     groupId: GroupId,
     invitationId: InvitationId,
-  ): Promise<void>;
+  ): Promise<Result<void, { readonly code: "still-valid" }>>;
   /** 宛先の本人として招待を読む。読めなければ unreadable（FR-005）。 */
   readForInvitee(
     groupId: GroupId,

@@ -49,4 +49,30 @@ describe("S-31 の招待の欄", () => {
     expect(wrapper.emitted("revoke")).toEqual([["i1"]]);
     wrapper.unmount();
   });
+
+  it("作成が失敗しても入力を残し、有効な招待が出たときだけ消す", async () => {
+    const wrapper = mount(InvitationPanel, {
+      props: {
+        panel: { type: "can-invite", eraseExpired: null },
+        ownEmail: null,
+      },
+      attachTo: document.body,
+    });
+    const input = wrapper.get("input");
+    await input.setValue("b@example.com");
+    await wrapper.get("form").trigger("submit");
+    const confirm = wrapper
+      .findAll("button")
+      .find((b) => b.text() === "招待する" && b.element.closest("dialog"));
+    await confirm?.trigger("click");
+    expect(wrapper.emitted("create")).toEqual([["b@example.com"]]);
+    expect(input.element.value).toBe("b@example.com");
+
+    await wrapper.setProps({ panel: active("i1") });
+    await wrapper.setProps({
+      panel: { type: "can-invite", eraseExpired: null },
+    });
+    expect(wrapper.get("input").element.value).toBe("");
+    wrapper.unmount();
+  });
 });

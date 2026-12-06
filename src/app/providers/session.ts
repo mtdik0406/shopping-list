@@ -101,9 +101,16 @@ export const useSessionStore = defineStore("session", () => {
     membership.value = { type: "none" };
   }
 
-  /** ログアウトして端末の保存データを消す。Firestore を使えなくなるので、呼び出し側が読み込み直す。 */
-  async function signOut() {
-    await (await appServices()).auth.signOut();
+  /**
+   * 端末の保存データを消してログアウトし、restartAt から読み込み直す。
+   * 途中で失敗しても Firestore は止まっているので、成否にかかわらず読み込み直す。
+   */
+  async function signOut(restartAt: string) {
+    try {
+      await (await appServices()).auth.signOut();
+    } finally {
+      window.location.replace(restartAt);
+    }
   }
 
   return {
