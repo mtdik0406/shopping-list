@@ -1,7 +1,8 @@
 name: 開発用プロジェクトへのデプロイ
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -15,7 +16,6 @@ jobs:
     name: Hosting・Firestore Rules
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    if: github.ref == 'refs/heads/main'
     environment: dev
     permissions:
       contents: read
