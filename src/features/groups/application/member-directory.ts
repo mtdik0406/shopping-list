@@ -13,4 +13,12 @@ export interface MemberDirectory {
     groupId: GroupId,
     observer: Observer<readonly Member[]>,
   ): Unsubscribe;
+  /**
+   * 所属の正本（groups.memberUids）。除外は必ずこれを書き換えるので、
+   * 開いている画面で除外を検知するのに使う（ADR 0010）。
+   */
+  observeMemberUids(
+    groupId: GroupId,
+    observer: Observer<readonly UserUid[]>,
+  ): Unsubscribe;
 }

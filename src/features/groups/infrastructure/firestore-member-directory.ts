@@ -1,4 +1,9 @@
-import { collection, type Firestore, onSnapshot } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  type Firestore,
+  onSnapshot,
+} from "firebase/firestore";
 import type { MemberDirectory } from "../application/member-directory";
 import type { UserUid } from "../domain/user-uid";
 import { toObserveError } from "@/shared/firebase/observe-error";
@@ -15,6 +20,18 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
               nickname: member.get("nickname") as string,
             })),
           );
+        },
+        (error) => {
+          observer.error(toObserveError(error));
+        },
+      );
+    },
+
+    observeMemberUids(groupId, observer) {
+      return onSnapshot(
+        doc(db, "groups", groupId),
+        (snapshot) => {
+          observer.next((snapshot.get("memberUids") ?? []) as UserUid[]);
         },
         (error) => {
           observer.error(toObserveError(error));

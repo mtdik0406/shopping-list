@@ -225,10 +225,6 @@ test("開いている間に除外されると、S-35 を出す（ADR 0010）", a
   await mergeAsAdmin(env, paths(a.groupId).group, {
     memberUids: [FORMER_UID],
   });
-  // 購読中の文書が変わったときに Rules が評価し直される。除外は担当を付け替えたリストの版を進める（ADR 0011）。
-  await mergeAsAdmin(env, paths(a.groupId).list(seeded.listId), {
-    revision: 1,
-  });
   await expect(page).toHaveURL(/\/removed$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "グループから外れました",

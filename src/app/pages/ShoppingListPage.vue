@@ -49,21 +49,25 @@ const store = ref<StoreSummary | null>(null);
 
 let checkingMembership = false;
 
-async function fail(error: ObserveError) {
-  if (error.code === "permission-denied" && !checkingMembership) {
-    checkingMembership = true;
-    try {
-      await session.refreshMembership();
-    } catch {
-      // 下で知らせる。
-    }
-    // 除外された後は、起動時と同じ振り分けで S-35 を開く（ui.md 3.3）。
-    if (session.membership.type !== "member") {
-      await router.replace({ name: "lists" });
-      return;
-    }
-    checkingMembership = false;
+/** 除外された後は、起動時と同じ振り分けで S-35 を開く（ui.md 3.3）。まだ所属していれば false。 */
+async function leaveIfRemoved(): Promise<boolean> {
+  if (checkingMembership) return true;
+  checkingMembership = true;
+  try {
+    await session.refreshMembership();
+  } catch {
+    // 呼び出し元で知らせる。
   }
+  if (session.membership.type !== "member") {
+    await router.replace({ name: "lists" });
+    return true;
+  }
+  checkingMembership = false;
+  return false;
+}
+
+async function fail(error: ObserveError) {
+  if (error.code === "permission-denied" && (await leaveIfRemoved())) return;
   failed.value = true;
 }
 
@@ -81,6 +85,12 @@ watch(
       }),
       services.lists.observeItems(groupId, id, {
         next: (value) => (items.value = value),
+        error: (error) => void fail(error),
+      }),
+      services.members.observeMemberUids(groupId, {
+        next: (uids) => {
+          if (!uids.includes(viewerUid)) void leaveIfRemoved();
+        },
         error: (error) => void fail(error),
       }),
       services.members.observeMembers(groupId, {
