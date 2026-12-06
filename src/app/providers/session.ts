@@ -26,8 +26,8 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   async function load() {
-    const services = appServices();
     try {
+      const services = appServices();
       auth.value = await resumeSession(services.auth, services.users);
       if (auth.value.type === "signed-in")
         membership.value = await resolveMembership(

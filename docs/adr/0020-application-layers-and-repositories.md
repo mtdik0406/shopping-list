@@ -6,7 +6,7 @@
 
 ## 背景
 
-`development.md`「リポジトリ推奨構成」は、`domain` と `shared` の参照の向きを決めた。`components`・`application`・`infrastructure` の向きと Repository の置き場所など7つの点は、最初のユースケース（ログイン・はじめに・起動時の振り分け、Issue #100）で決めるとした。
+`development.md`「リポジトリ推奨構成」は、`domain` と `shared` の参照の向きを決めた。`components`・`application`・`infrastructure` の向きと Repository の置き場所など7つの点を、最初に作るユースケースで決めるとしていた。これを Issue #100（ログイン・はじめに・起動時の振り分け）で決めた。
 
 前提：
 
@@ -46,26 +46,12 @@ Repository インターフェースの置き場所：
 
 ## 決定
 
-参照してよいアプリ内のコードは、次の表のとおりとする。表の「すべての `domain`」は、`features/*/domain` のどれでもよいことを表す。`domain`・`shared/domain`・`shared/utils` の向きは `development.md` のまま変えない。
-
-| 参照元                                           | 参照してよいアプリ内のコード                                                                                                |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `features/*/components`                          | 同じ `features/*` の `components`、すべての `domain`、`shared/components`・`shared/domain`・`shared/utils`                  |
-| `features/*/application`                         | 同じ `features/*` の `application`、すべての `domain`、`shared/domain`・`shared/utils`                                      |
-| `features/*/infrastructure`                      | 同じ `features/*` の `infrastructure`・`application`、すべての `domain`、`shared/firebase`・`shared/domain`・`shared/utils` |
-| `shared/firebase`                                | `shared/firebase`、`shared/utils`                                                                                           |
-| `shared/components`                              | `shared/components`、`shared/domain`、`shared/utils`                                                                        |
-| `src/app`（`src/main.ts`・`src/App.vue` を含む） | すべて                                                                                                                      |
-
-- `src/app` は、ほかから参照しない。
-- Firebase の SDK を使うのは、`features/*/infrastructure` と `shared/firebase` だけとする。`shared/firebase` は Firebase の初期化と Emulator への接続だけを持つ。
-- Repository インターフェースは選択肢2とし、使う `features/*` の `application` に置く。実装は同じ `features/*` の `infrastructure` に置く。
-- 実装の受け渡しは選択肢2とする。`application` は Repository を引数で受け、`src/app/providers` が実装を作って渡す。`application` どうしは参照しない。
-- `components` は選択肢2とする。`components` は入力の判定の表示に `domain` の関数を呼んでよいが、`application` は呼ばない。`src/app/pages` の画面が `application` を呼ぶ。ほかの `features/*` の `components` は参照しない。
-- 複数の `features/*` にまたがるユースケースは選択肢1とする。ほかの `features/*` の `domain` を参照し、書き込みは置いた `features/*` の Repository が1つのトランザクションで行う（例：グループの作成は所属の印 `users.currentGroupId` も書くが、`groups` に置く）。
-- 起動時の振り分けのように、複数の `features/*` の状態から画面を決める処理は `src/app` に置く。振り分けは UX のためのもので、認可は Security Rules が担う（`ui.md` 3.3）。
-- 値オブジェクトは選択肢3とする。ID と、確かめた後の名前・数量を branded type にし、`parseXxx` などの確かめる関数の戻り値をその型にする。`infrastructure` は、Firestore から読んだ値に型を付けるだけにし、確かめ直さない。
-- これらの参照の制限は、型だけの参照にも適用し、dependency-cruiser で検査する（`.dependency-cruiser.mjs`）。
+- Repository インターフェースは選択肢2とする。Repository 以外の外部とのインターフェース（認証など）も同じ置き方にする。
+- 実装の受け渡しは選択肢2とする。`application` どうしは参照しない。
+- `components` は選択肢2とする。`components` は入力の判定の表示に `domain` の関数を呼んでよい。
+- 複数の `features/*` にまたがるユースケースは選択肢1とする。ほかの `features/*` の状態が要るときは、`src/app` が値を渡す。`src/app` に置くのは、複数の `features/*` の状態から開く画面を決める処理（起動時の振り分け）だけで、業務ルールの判定は置かない。
+- 値オブジェクトは選択肢3とする。
+- 各層から参照してよいコードの表と決まりの内容は、ADR 0008 と同じく `development.md`「リポジトリ推奨構成」に書き、dependency-cruiser で検査する。
 
 ## 根拠
 
@@ -79,7 +65,8 @@ Repository インターフェースの置き場所：
 
 - 画面を作るたびに、`src/app/pages` に `components` と `application` をつなぐ画面が増える。
 - 1つの `features/*` の Repository が、ほかの `features/*` が管理する文書も書くことがある（例：`groups` の Repository が `users` を書く）。どの文書をどの Repository が書くかは、コードを読まないと分からない。
-- `src/app` は検査の対象外で、何でも参照できる。判定が `src/app` に入らないよう、レビューで確かめる。
+- `src/app` から `features/*`・`shared/` への参照は検査しない（Firebase の SDK を除く）。業務ルールの判定が `src/app` に入らないよう、レビューで確かめる。
+- Rules は名前の文字数を確かめないので（ADR 0017）、画面を通さずに保存された値は、確かめた後の型が付いていても要件を満たさないことがある。型は、アプリが確かめたことだけを表す。
 - 単体の試験で ID を作るときは、型を付けるだけの関数を使う（`tests/unit/domain/ids.ts`）。
 
 ## 見直し条件

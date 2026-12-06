@@ -9,7 +9,7 @@ allowBuilds:
 minimumReleaseAge: 1440
 # pnpm audit の high を解消する。
 # tar：firebase-tools が App Hosting のデプロイでだけ使う。
-# @grpc/grpc-js：firebase の Firestore SDK の Node 用のビルドが使う（ブラウザのビルドには入らない）。
+# @grpc/grpc-js：firebase の Firestore SDK の依存（アプリのビルドには入らない）。
 overrides:
   "tar@<8.0.4": 8.1.2
   "@grpc/grpc-js@<1.13.6": 1.14.7
