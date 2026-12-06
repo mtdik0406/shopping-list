@@ -5,6 +5,9 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # 公開から日の浅い版を避ける。GitHub の既定と同じ値だが、auto-merge の前提なので明記する。
+    cooldown:
+      default-days: 3
     groups:
       # 開発用依存のパッチ版だけの更新。auto-merge の対象（.github/workflows/dependabot-auto-merge.yml）。
       # 先に一致したグループに入るので、minor-and-patch より前に置く。
