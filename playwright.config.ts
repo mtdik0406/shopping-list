@@ -1,7 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const APP_PORT = 4173;
-const POC_CLIENT_PORT = 4174;
+function port(name: string, fallback: number): number {
+  const value = process.env[name];
+  if (value === undefined) return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} がポート番号ではない: "${value}"`);
+  }
+  return parsed;
+}
+
+const APP_PORT = port("E2E_APP_PORT", 4173);
+const POC_CLIENT_PORT = port("E2E_POC_CLIENT_PORT", 4174);
 
 export default defineConfig({
   testDir: "tests/e2e",
