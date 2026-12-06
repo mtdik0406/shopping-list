@@ -20,7 +20,7 @@ const props = defineProps<{
       :aria-pressed="selected === store.id ? 'true' : 'false'"
       @click="selected = store.id"
     >
-      <StoreIcon :icon-key="store.iconKey" :size="20" />
+      <StoreIcon :icon-key="store.iconKey" plain />
       <span class="chip-label">{{ store.name }}</span>
     </button>
   </div>

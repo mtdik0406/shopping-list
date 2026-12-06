@@ -27,7 +27,7 @@ function submit() {
 
 <template>
   <BottomSheet v-model:open="open" title="購入先を変更">
-    <form class="change-store" @submit.prevent="submit">
+    <form v-if="open" class="change-store" @submit.prevent="submit">
       <StoreChoice v-model="storeId" label="購入先" :stores="props.stores" />
       <AppButton variant="primary" type="submit" block>変更する</AppButton>
     </form>

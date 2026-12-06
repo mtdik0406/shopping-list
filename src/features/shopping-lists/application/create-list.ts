@@ -1,4 +1,7 @@
-import type { CreateListError, ListRepository } from "./list-repository";
+import type {
+  CreateListError,
+  ShoppingListRepository,
+} from "./shopping-list-repository";
 import { type ListId, resolveListName } from "../domain/list";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { StoreId } from "@/features/stores/domain/store";
@@ -15,7 +18,7 @@ export interface NewListInput {
 
 /** リスト名と購入先1つを持つリストを作成する（FR-016）。 */
 export async function createList(
-  lists: ListRepository,
+  lists: ShoppingListRepository,
   groupId: GroupId,
   input: NewListInput,
 ): Promise<Result<ListId, NameError | CreateListError>> {

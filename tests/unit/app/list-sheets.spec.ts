@@ -116,7 +116,7 @@ describe("S-10 リストのカード", () => {
       },
     });
     expect(wrapper.get(".list-card-sub").text()).toBe("スーパー · 3/7 品");
-    expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe(
+    expect(wrapper.get(".list-card-bar").attributes("aria-label")).toBe(
       "7品中3品をカゴに入れた",
     );
     const remaining = wrapper.get(".list-card-remaining");

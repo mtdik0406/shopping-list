@@ -5,19 +5,25 @@ import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { isGroupMember } from "@/features/groups/domain/member-uids";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
+import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
+import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
-import type { ListId } from "@/features/shopping-lists/domain/list";
+import {
+  acceptsChanges,
+  type ListId,
+} from "@/features/shopping-lists/domain/list";
 import {
   partnerOf,
   resolveViewKey,
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
-import type { StoreSummary } from "@/features/stores/application/store-reader";
+import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
 import type { ObserveError } from "@/shared/utils/observer";
@@ -46,7 +52,11 @@ const opened = ref<OpenedList | undefined>();
 const items = ref<readonly ListItem[] | undefined>();
 // 呼び名が届く前に表示すると、担当がすべて以前のメンバーになるので、届くまで読み込み中にする。
 const members = ref<readonly Member[] | undefined>();
-const store = ref<StoreSummary | null>(null);
+const store = ref<StoreOption | null>(null);
+const stores = ref<readonly StoreOption[]>([]);
+const actionsOpen = ref(false);
+const changingStore = ref(false);
+let changing = false;
 
 let membershipCheck: Promise<MembershipCheck> | undefined;
 type MembershipCheck = "removed" | "member" | "unknown";
@@ -106,6 +116,10 @@ watch(
         next: (value) => (members.value = value),
         error: (error) => void fail(error),
       }),
+      services.stores.observeAll(groupId, {
+        next: (value) => (stores.value = value),
+        error: (error) => void fail(error),
+      }),
     ];
     onCleanup(() => {
       unsubscribes.forEach((unsubscribe) => {
@@ -153,6 +167,17 @@ const state = computed((): ScreenState => {
   };
 });
 
+const activeList = computed(() =>
+  state.value.type === "ready" && acceptsChanges(state.value.list)
+    ? state.value.list
+    : undefined,
+);
+watch(activeList, (list) => {
+  if (list) return;
+  actionsOpen.value = false;
+  changingStore.value = false;
+});
+
 const viewKey = computed(() =>
   resolveViewKey(
     route.query.who,
@@ -180,6 +205,34 @@ function toggle(item: ListItem) {
     showToast("チェックを反映できませんでした");
   });
 }
+
+function openChangeStore() {
+  actionsOpen.value = false;
+  changingStore.value = true;
+}
+
+async function changeStore(storeId: StoreId) {
+  if (changing) return;
+  changing = true;
+  try {
+    const result = await changeListStore(
+      services.lists,
+      groupId,
+      listId.value,
+      storeId,
+    );
+    if (result.ok) {
+      changingStore.value = false;
+      showToast("購入先を変更しました");
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  } finally {
+    changing = false;
+  }
+  showToast("購入先を変更できませんでした");
+}
 </script>
 
 <template>
@@ -193,9 +246,22 @@ function toggle(item: ListItem) {
     @select="select"
     @toggle="toggle"
     @reload="attempt++"
+    @more="actionsOpen = true"
   >
     <template #store-icon>
       <StoreIcon :icon-key="store?.iconKey ?? null" />
     </template>
   </ShoppingScreen>
+  <template v-if="activeList">
+    <ListActionsSheet
+      v-model:open="actionsOpen"
+      @change-store="openChangeStore"
+    />
+    <ChangeStoreSheet
+      v-model:open="changingStore"
+      :stores="stores"
+      :current-store-id="activeList.storeId"
+      @change="changeStore"
+    />
+  </template>
 </template>

@@ -1,11 +1,6 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { expect, type Page, test } from "@playwright/test";
-import {
-  createEnv,
-  listAsAdmin,
-  readAsAdmin,
-  setAsAdmin,
-} from "../support/env";
+import { createEnv, readAsAdmin, setAsAdmin } from "../support/env";
 import {
   itemDoc,
   storeDoc,
@@ -13,6 +8,7 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
+import { findGroupByAdminNickname } from "./support/groups";
 import { signInAsMember } from "./support/session";
 
 let env: RulesTestEnvironment;
@@ -33,22 +29,11 @@ function tomorrowName() {
   return `${String(date.getMonth() + 1)}月${String(date.getDate())}日（${weekday}）`;
 }
 
-async function groupIdOf(nickname: string) {
-  for (const group of await listAsAdmin(env, "groups")) {
-    const groupId = group.id as string;
-    const member = await readAsAdmin(
-      env,
-      paths(groupId).member(group.adminUid as string),
-    );
-    if (member?.nickname === nickname) return groupId;
-  }
-  throw new Error(`グループがない: ${nickname}`);
-}
-
 /** AC-11 の前提：G にスーパーとドラッグストアが登録されている。 */
 async function signInWithStores(page: Page) {
   const account = await signInAsMember(page);
-  const p = paths(await groupIdOf(account.displayName));
+  const { group } = await findGroupByAdminNickname(env, account.displayName);
+  const p = paths(group.id as string);
   const stores = { super: randomAutoId(), drug: randomAutoId() };
   for (const [id, name, iconKey] of [
     [stores.super, "スーパー", "cart"],
@@ -91,11 +76,11 @@ test("AC-11 購入先ごとにリストを作成し、利用中のリストを�
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     tomorrowName(),
   );
-  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
 
   const second = await createList(page, "ドラッグストア", " 週末の薬 ");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("週末の薬");
-  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
 
   // 新しく作った順に並ぶ。
   await expect(cards(page)).toHaveCount(2);
@@ -106,7 +91,7 @@ test("AC-11 購入先ごとにリストを作成し、利用中のリストを�
 
   await cards(page).nth(1).getByRole("button").click();
   await expect(page).toHaveURL(new RegExp(`/lists/${first}$`));
-  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await cards(page).nth(0).getByRole("button").click();
   await expect(page).toHaveURL(new RegExp(`/lists/${second}$`));
 
@@ -184,7 +169,7 @@ test("AC-11 利用中のリストの購入先を変えても、商品は変わ�
   for (const id of [stores.super, stores.drug])
     expect(await readAsAdmin(env, p.store(id))).toMatchObject({ revision: 1 });
 
-  await page.getByRole("button", { name: "戻る" }).click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await expect(cards(page)).toContainText("ドラッグストア · 1/1 品");
 });
 
@@ -195,7 +180,7 @@ for (const width of [320, 375, 390, 414]) {
   }) => {
     await signInWithStores(page);
     await createList(page, "ドラッグストア", "あ".repeat(50));
-    await page.getByRole("button", { name: "戻る" }).click();
+    await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
 
     await page.setViewportSize({ width, height: 700 });
     await page.addStyleTag({ content: "html { font-size: 200%; }" });

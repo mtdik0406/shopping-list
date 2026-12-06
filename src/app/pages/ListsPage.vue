@@ -49,7 +49,7 @@ async function create(input: NewListInput) {
   busy = true;
   try {
     const result = await createList(
-      appServices().listRepository,
+      appServices().lists,
       session.membership.groupId,
       input,
     );

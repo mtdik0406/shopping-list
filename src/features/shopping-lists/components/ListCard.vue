@@ -23,9 +23,7 @@ const percent = computed(() =>
 
 <template>
   <button type="button" class="list-card" @click="emit('open')">
-    <span class="list-card-icon">
-      <StoreIcon :icon-key="props.iconKey" />
-    </span>
+    <StoreIcon :icon-key="props.iconKey" />
     <span class="list-card-body">
       <span class="list-card-name">{{ props.name }}</span>
       <span class="list-card-sub">
@@ -76,17 +74,6 @@ const percent = computed(() =>
 .list-card:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-
-.list-card-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  background: var(--color-muted);
 }
 
 .list-card-body {

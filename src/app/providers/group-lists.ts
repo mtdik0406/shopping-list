@@ -1,7 +1,7 @@
 import { onBeforeUnmount, shallowRef } from "vue";
 import { appServices } from "./services";
 import { useSessionStore } from "./session";
-import type { ListEntry } from "@/features/shopping-lists/application/list-repository";
+import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
 import {
   type ListId,
   type ListProgress,
@@ -13,7 +13,7 @@ import type { Unsubscribe } from "@/shared/utils/observer";
 
 /**
  * グループのリストと購入先を、画面を開いている間だけ購読する。
- * withProgress なら、利用中のリストごとに商品の購入状態も購読する。
+ * withProgress なら、利用中のリストごとに商品も購読する。
  */
 export function useGroupLists(options: { withProgress: boolean }) {
   const session = useSessionStore();
@@ -32,7 +32,7 @@ export function useGroupLists(options: { withProgress: boolean }) {
 
   if (session.membership.type === "member") {
     const { groupId } = session.membership;
-    const { listRepository, storeCatalog } = appServices();
+    const services = appServices();
 
     const followProgress = (entries: readonly ListEntry[]) => {
       const active = new Set(
@@ -47,7 +47,7 @@ export function useGroupLists(options: { withProgress: boolean }) {
         if (progressSubscriptions.has(id)) continue;
         progressSubscriptions.set(
           id,
-          listRepository.observePurchases(groupId, id, {
+          services.lists.observeItems(groupId, id, {
             next: (items) => {
               progress.value = new Map(progress.value).set(
                 id,
@@ -61,11 +61,11 @@ export function useGroupLists(options: { withProgress: boolean }) {
     };
 
     unsubscribes.push(
-      storeCatalog.observeAll(groupId, {
+      services.stores.observeAll(groupId, {
         next: (value) => (stores.value = value),
         error,
       }),
-      listRepository.observeAll(groupId, {
+      services.lists.observeAll(groupId, {
         next: (value) => {
           lists.value = value;
           if (options.withProgress) followProgress(value);
