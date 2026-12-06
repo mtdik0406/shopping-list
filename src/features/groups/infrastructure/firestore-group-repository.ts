@@ -68,14 +68,8 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
           error.code !== "permission-denied"
         )
           throw error;
-        // 拒否の理由は返らないので、所属済みかを印を読み直して見分ける。
-        const user = await getDoc(userRef);
-        return err({
-          code:
-            user.get("currentGroupId") === null
-              ? "not-allowed"
-              : "already-in-group",
-        } as const);
+        // 所属済みは読んだ印で先に返し、印が変われば SDK が読み直すので、拒否は許可リストにいないとき。
+        return err({ code: "not-allowed" } as const);
       }
     },
   };
