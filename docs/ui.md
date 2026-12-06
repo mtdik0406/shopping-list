@@ -1,6 +1,6 @@
 # UI設計 — 家族共有型・買い物リストPWA
 
-- 版：v1.0.15
+- 版：v1.0.16
 - 上位の文書：`product.md`、`requirements.md`、`acceptance.md`
 - 本書と並ぶ正本：`tokens.css`（デザイントークン）
 - 参照用：Designキャンバスの操作できるプロトタイプほか5ボード（ソースは`ui-prototype/Main.dc.html`）
@@ -323,6 +323,6 @@
 
 ## 11. 範囲外
 
-- 実装、Storybook化、Figmaへの移植。
+- 実装、Storybook化。
 - アプリ名・アプリアイコン・マニフェストの値（名称未定）。
 - ダークモード、並べ替え、通知、価格、誰がチェックしたかの表示（MVP後に検討）。
