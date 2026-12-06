@@ -31,6 +31,8 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
       return onSnapshot(
         doc(db, "groups", groupId),
         (snapshot) => {
+          // オフラインでキャッシュにないだけのときは、除外と区別できないので知らせない。
+          if (!snapshot.exists() && snapshot.metadata.fromCache) return;
           observer.next((snapshot.get("memberUids") ?? []) as UserUid[]);
         },
         (error) => {
