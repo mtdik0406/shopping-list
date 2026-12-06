@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.15
+- 版: v0.9.16
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -32,18 +32,25 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 
 ## 3. システム境界
 
-```text
-iPhone Safari/PWA, Android Chrome/PWA
-        Vue UI -> Use cases -> Domain -> Repository interface
-                                         -> Firebase Web SDK
-                  Auth <- Firebase Authentication (Google)
-                  Reads / writes / listeners <-> Firestore
-                                       ^ Security Rules
-                  static app <- Firebase Hosting
-            optional local persistent cache / outbox metadata
+```mermaid
+flowchart LR
+  subgraph PWA["PWA（iPhone Safari・Android Chrome）"]
+    PAGES["画面（src/app/pages）"] --> UC[Use cases]
+    PAGES --> UI[Vue components]
+    PROVIDERS["組み立て（src/app/providers）"] -. 実装を渡す .-> UC
+    UC --> D[Domain]
+    UC --> RI[Repository interface]
+    R[Repository implementation] -. 実装 .-> RI
+    R --> SDK[Firebase Web SDK]
+    SDK --- CACHE[("永続キャッシュ・操作記録（任意）")]
+  end
+  SDK -- 認証 --> AUTH["Firebase Authentication（Google）"]
+  SDK -- 読み書き・監視 --> FS[(Firestore)]
+  RULES[Security Rules] --- FS
+  HOSTING[Firebase Hosting] -- 静的ファイル --> PWA
 ```
 
-UI層からFirestoreを直接変更しない。ドメイン層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
+UI層からFirestoreを直接変更しない。層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く（ADR 0020）。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
 
 ## 4. データモデル（設計候補、PoCにより改訂あり）
 
@@ -72,7 +79,7 @@ groups/{groupId}
 
 `items`: name、nameKey、quantity（範囲は`requirements.md`第5章）、assigneeUid、purchased(bool)、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012。Rulesで確かめられない点と、それにより残るリスクも同じADR）。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で数量の上限を超える追加は拒否する。追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt）で二重に適用しない。取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。履歴の商品は、担当者が脱退した後も変更しない。
 
-`SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。端末に記録し、送信はFirestore SDKの送信待ちだけが行う。**操作キューを2系統で並行して送信しない**。結果の決め方と、拒否を通知するまで保持する方法はADR 0016。記録の置き場所と、認証状態の変化の処理は最初のユースケースで決める。
+`SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。端末に記録し、送信はFirestore SDKの送信待ちだけが行う。**操作キューを2系統で並行して送信しない**。結果の決め方と、拒否を通知するまで保持する方法はADR 0016。記録の置き場所と、認証状態の変化の処理は、同期状態の表示を作るときに決め、ADRに書く。
 
 ### 入力規則
 
