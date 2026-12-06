@@ -17,7 +17,7 @@ PR の merge と Firebase へのデプロイ（どちらも承認ゲートの区
 
 ## 層と境界
 
-- 置き場所と参照の向きは `docs/development.md`「リポジトリ推奨構成」と ADR 0008 に従う。`domain` と `shared` の向きは dependency-cruiser（`.dependency-cruiser.mjs`）が検査する。
+- 置き場所と参照の向きは `docs/development.md`「リポジトリ推奨構成」と ADR 0008・0020 に従う。層の参照の向きは dependency-cruiser（`.dependency-cruiser.mjs`）が検査する。
 - 業務ルールは `domain` に純粋関数で書き、`components`・`application` に判定を書かない。
 
 ## 作業の進め方

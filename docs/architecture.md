@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.15
+- 版: v0.9.16
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -34,8 +34,9 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 
 ```text
 iPhone Safari/PWA, Android Chrome/PWA
-        Vue UI -> Use cases -> Domain -> Repository interface
-                                         -> Firebase Web SDK
+        Vue UI -> Use cases -> Domain
+                  Use cases -> Repository interface
+                               ^ Repository implementation -> Firebase Web SDK
                   Auth <- Firebase Authentication (Google)
                   Reads / writes / listeners <-> Firestore
                                        ^ Security Rules
@@ -43,7 +44,7 @@ iPhone Safari/PWA, Android Chrome/PWA
             optional local persistent cache / outbox metadata
 ```
 
-UI層からFirestoreを直接変更しない。ドメイン層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
+UI層からFirestoreを直接変更しない。層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く（ADR 0020）。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
 
 ## 4. データモデル（設計候補、PoCにより改訂あり）
 
