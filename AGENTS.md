@@ -25,6 +25,6 @@ PR の merge と Firebase へのデプロイ（どちらも承認ゲートの区
 - 1つの Issue を、1つのブランチと1つの PR にする。PR には `Closes #n` を書く。
 - 複数の Issue を並行して進めるときは、Issue ごとに git worktree を作り、その中で `pnpm install --frozen-lockfile` を実行してから作業する。ほかの worktree のファイルは変更しない。
 - 振る舞いを変えたら、テスト戦略（`docs/development.md`）に沿ってテストを加える。
-- 完了の条件は `pnpm run check` が成功すること。Stop hook（`.claude/hooks/check-on-stop.sh`）が作業ブランチで実行し、失敗していれば作業を続けさせる。
+- 完了の条件は `pnpm run check` が成功すること。Rules の試験の結果を左右するファイル（`firestore.rules`・`tests/security-rules/`・試験が使う `src/shared/domain/` など。対象は hook に書く）を変えたときは、`pnpm run test:rules` の成功も条件に含める。Stop hook（`.claude/hooks/check-on-stop.sh`）が作業ブランチで実行し、失敗していれば作業を続けさせる。
 - 検査が失敗したときに、検査を弱める・外す・skip して通さない。検査を変えるべきだと考えたら、利用者に相談する。
 - PR 本文・コミット・文書に、利用者の実名・続柄・メールアドレス・秘密情報を書かない（`docs/development.md`「デプロイ・運用」）。
