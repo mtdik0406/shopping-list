@@ -5,6 +5,8 @@ import { currentToast, dismissToast, toastLayer } from "./toast";
 const props = defineProps<{
   /** 0 は画面の下部。モーダルの中に置くときは、そのモーダルの層の番号。 */
   layer: number;
+  /** 下部を覆うモーダル（シート）の中では、操作を隠さないよう画面の上に出す。 */
+  placement?: "bottom" | "top";
 }>();
 
 const active = computed(() => props.layer === toastLayer.value);
@@ -21,7 +23,10 @@ function runAction(): void {
   <div
     v-if="active"
     class="toast-region"
-    :class="{ 'toast-region-modal': props.layer > 0 }"
+    :class="{
+      'toast-region-modal': props.layer > 0,
+      'toast-region-top': props.placement === 'top',
+    }"
     role="status"
   >
     <div v-if="currentToast" :key="currentToast.id" class="toast">
@@ -50,6 +55,10 @@ function runAction(): void {
   position: fixed;
   inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
   padding-bottom: 0;
+}
+
+.toast-region-top {
+  inset: max(var(--space-4), env(safe-area-inset-top)) var(--space-4) auto;
 }
 
 .toast {

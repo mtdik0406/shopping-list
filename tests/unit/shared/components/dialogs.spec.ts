@@ -126,4 +126,15 @@ describe("BottomSheet", () => {
     expect(wrapper.props("open")).toBe(false);
     expect(dialog.element.open).toBe(false);
   });
+
+  it("トーストは、シートの下部の操作を隠さないよう画面の上に出す", async () => {
+    const wrapper = mount(BottomSheet, {
+      attachTo: document.body,
+      props: { open: false, title: "購入先を選ぶ" },
+    });
+    await wrapper.setProps({ open: true });
+
+    const region = wrapper.get('dialog [role="status"]');
+    expect(region.classes()).toContain("toast-region-top");
+  });
 });

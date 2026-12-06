@@ -34,7 +34,7 @@ const titleId = useId();
       </button>
     </div>
     <slot />
-    <AppToast v-if="layer > 0" :layer="layer" />
+    <AppToast v-if="layer > 0" :layer="layer" placement="top" />
   </dialog>
 </template>
 
