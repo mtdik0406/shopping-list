@@ -116,7 +116,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 4. Firebase Emulator Suite + Rulesの許可/拒否テスト
 5. Vite build、PWA manifest検査
 6. 秘密情報の検出、Dependabotによる依存関係の更新、脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
-7. Playwrightの代表的利用フロー（Emulator上、画面幅320・375・390・414px）。実機試験は別ゲート。
+7. Playwrightの代表的利用フロー（Emulator上、AC-N04の画面幅と文字サイズ）。実機試験は別ゲート。
 
 ## テスト戦略
 
