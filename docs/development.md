@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.18
+- 版: v0.9.17
 
 ## リポジトリ推奨構成
 
@@ -140,7 +140,6 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 ## デプロイ・運用
 
 - Firebaseプロジェクトは開発用と本番用に分ける。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
-- 開発用プロジェクトへは、GitHub Actions（`.github/workflows/deploy-dev.yml`）から、Environment `dev` の承認を受けてデプロイする。Web設定の値と認証（Workload Identity Federation）の値は、そのEnvironmentのsecretsに置く。
 - サービスアカウントキー・Refresh Token・招待URLは、ログにもリポジトリにも保存しない。
 - 公開リポジトリのため、PR本文・コミット・ADR・試験記録に利用者の実名・続柄・メールアドレス・秘密情報を書かない（「家族」「利用者B」などで表す）。
 - Sparkの利用量を定期的に確認する。
