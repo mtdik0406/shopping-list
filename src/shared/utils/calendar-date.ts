@@ -43,3 +43,12 @@ export function formatCalendarDate(date: CalendarDate): string {
   const weekday = WEEKDAYS.charAt(toUtc(date).getUTCDay());
   return `${String(date.month)}月${String(date.day)}日（${weekday}）`;
 }
+
+/** 端末のタイムゾーンでの、その時刻の暦日。 */
+export function calendarDateOf(time: Date): CalendarDate {
+  return {
+    year: time.getFullYear(),
+    month: time.getMonth() + 1,
+    day: time.getDate(),
+  };
+}
