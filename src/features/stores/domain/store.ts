@@ -1,7 +1,10 @@
 import { type NameError, parseName } from "@/shared/domain/name-policy";
-import { err, type Result } from "@/shared/utils/result";
+import type { Brand } from "@/shared/utils/brand";
+import { err, ok, type Result } from "@/shared/utils/result";
 
-export type StoreId = string;
+export type StoreId = Brand<string, "StoreId">;
+
+export type StoreName = Brand<string, "StoreName">;
 
 const MAX_STORE_NAME_LENGTH = 50;
 
@@ -19,7 +22,7 @@ export function checkStoreName(
   editingId: StoreId | null,
   input: string,
 ): Result<
-  string,
+  StoreName,
   NameError | { readonly code: "store-duplicate"; readonly name: string }
 > {
   const name = parseName(input, MAX_STORE_NAME_LENGTH);
@@ -30,5 +33,5 @@ export function checkStoreName(
   );
   return duplicate
     ? err({ code: "store-duplicate", name: duplicate.name })
-    : name;
+    : ok(name.value as StoreName);
 }

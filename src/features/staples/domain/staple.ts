@@ -2,7 +2,10 @@ import { parseUsualQuantity, type UsualQuantityError } from "./usual-quantity";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { NameError } from "@/shared/domain/name-policy";
 import { parseProductName, toNameKey } from "@/shared/domain/product-name";
+import type { Brand } from "@/shared/utils/brand";
 import { err, ok, type Result } from "@/shared/utils/result";
+
+export type StapleId = Brand<string, "StapleId">;
 
 interface StapleValues {
   readonly storeId: StoreId;
@@ -11,7 +14,7 @@ interface StapleValues {
 }
 
 interface Staple extends StapleValues {
-  readonly id: string;
+  readonly id: StapleId;
 }
 
 /**
@@ -20,7 +23,7 @@ interface Staple extends StapleValues {
  */
 export function checkStaple(
   staples: readonly Staple[],
-  editingId: string | null,
+  editingId: StapleId | null,
   input: StapleValues,
 ): Result<
   StapleValues,

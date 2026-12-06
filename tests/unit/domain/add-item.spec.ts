@@ -1,24 +1,34 @@
 import { describe, expect, it } from "vitest";
+import { itemId, uid } from "./ids";
 import { addItem, type ListItem } from "@/features/shopping-lists/domain/item";
 
-const members = ["a", "b"];
+const members = [uid("a"), uid("b")];
 const milk: ListItem = {
-  id: "i1",
+  id: itemId("i1"),
   name: "牛乳",
   quantity: 2,
-  assigneeUid: "a",
+  assigneeUid: uid("a"),
   purchased: true,
 };
 
 describe("T-INV-03 商品の追加と合算", () => {
   it("同じ商品がなければ、名前の前後の空白を除いて未購入で追加する", () => {
     expect(
-      addItem([milk], { name: " 卵 ", quantity: 1, assigneeUid: "b" }, members),
+      addItem(
+        [milk],
+        { name: " 卵 ", quantity: 1, assigneeUid: uid("b") },
+        members,
+      ),
     ).toEqual({
       ok: true,
       value: {
         type: "added",
-        item: { name: "卵", quantity: 1, assigneeUid: "b", purchased: false },
+        item: {
+          name: "卵",
+          quantity: 1,
+          assigneeUid: uid("b"),
+          purchased: false,
+        },
       },
     });
   });
@@ -28,7 +38,7 @@ describe("T-INV-03 商品の追加と合算", () => {
     expect(
       addItem(
         items,
-        { name: "ＭＩＬＫ", quantity: 1, assigneeUid: "b" },
+        { name: "ＭＩＬＫ", quantity: 1, assigneeUid: uid("b") },
         members,
       ),
     ).toEqual({
@@ -36,10 +46,10 @@ describe("T-INV-03 商品の追加と合算", () => {
       value: {
         type: "merged",
         item: {
-          id: "i1",
+          id: itemId("i1"),
           name: "Milk",
           quantity: 3,
-          assigneeUid: "a",
+          assigneeUid: uid("a"),
           purchased: false,
         },
       },
@@ -48,7 +58,11 @@ describe("T-INV-03 商品の追加と合算", () => {
 
   it("合計9は合算し、合計10は合計を示して拒否する", () => {
     const add = (quantity: number) =>
-      addItem([milk], { name: "牛乳", quantity, assigneeUid: "b" }, members);
+      addItem(
+        [milk],
+        { name: "牛乳", quantity, assigneeUid: uid("b") },
+        members,
+      );
     expect(add(7)).toMatchObject({
       ok: true,
       value: { item: { quantity: 9 } },
@@ -68,16 +82,16 @@ describe("T-INV-03 商品の追加と合算", () => {
     },
     {
       label: "担当なし",
-      input: { assigneeUid: "" },
+      input: { assigneeUid: uid("") },
       code: "assignee-not-member",
     },
     {
       label: "所属していない担当",
-      input: { assigneeUid: "x" },
+      input: { assigneeUid: uid("x") },
       code: "assignee-not-member",
     },
   ])("$label を拒否する", ({ input, code }) => {
-    const base = { name: "牛乳", quantity: 1, assigneeUid: "a" };
+    const base = { name: "牛乳", quantity: 1, assigneeUid: uid("a") };
     expect(addItem([milk], { ...base, ...input }, members)).toEqual({
       ok: false,
       error: { code },

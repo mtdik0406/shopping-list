@@ -1,4 +1,4 @@
-import type { ListItem, NewItem } from "./item";
+import type { ItemId, ListItem, NewItem } from "./item";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 
@@ -20,7 +20,7 @@ export function carryOverCandidates(items: readonly ListItem[]): ListItem[] {
 /** 選んだ未購入の商品を、同じ購入先の新しいリストへ写す内容を作る（FR-027・028）。 */
 export function carryOver(
   source: SourceList,
-  selectedIds: ReadonlySet<string>,
+  selectedIds: ReadonlySet<ItemId>,
   memberUids: readonly UserUid[],
   operatorUid: UserUid,
 ): CarryOver {
