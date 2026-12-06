@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.12
+- 版: v0.9.13
 
 ## リポジトリ推奨構成
 
@@ -73,7 +73,7 @@ firebase.json
 - 要件：要件・受け入れ条件・UI設計の変更・緩和・延期、30日以内消去目標の扱いの変更、PoCがFAILしたときの代替設計
 - 権限・データ：Security Rulesで、`architecture.md`「7. 認証・認可・セキュリティ」に書かれていない許可を加えること、同じ章の検証条件を外す・緩めること、個人データ保持の拡大
 - 承認の仕組み：
-  - PRのmerge
+  - PRのmerge（Dependabotによる開発用依存のパッチ版だけの更新を除く。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`）
   - GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）
   - `AGENTS.md`・`.claude/`・`.mcp.json`の変更
   - MCPサーバー・プラグインの追加
@@ -96,7 +96,8 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 ## Pull Request運用
 
-- mainへ直接コミットしない。feature branch → PR → CI → レビュー → Squash merge の順に進める。mergeは「承認ゲート」の区分1に当たる。
+- mainへ直接コミットしない。feature branch → PR → CI → レビュー → Squash merge の順に進める。mergeは「承認ゲート」の区分1に当たる（例外は同じ節に書く）。
+- 自動でmergeするDependabotのPRには、Dependabot以外はpushしない。mainに追従させるときは `@dependabot rebase` とコメントする。ほかのコミットが入ると、自動のmergeは解除される。
 - 次のPRは、作成者とは別のエージェントにレビューさせる。
   - 文書（`docs/`・`AGENTS.md`）を書き換えるPRは、会話の文脈を持たない別のClaudeエージェントにレビューさせる。元の文書と差分を渡し、作成者の方針・結論は渡さない。
   - Security RulesとPoCのPRは、Codexにレビューさせる。差分と、問題・制約を渡し、作成者の方針・結論は渡さない。
