@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import { useRouter } from "vue-router";
 import WelcomeScreen from "@/features/groups/components/WelcomeScreen.vue";
 import { showToast } from "@/shared/components/toast";
@@ -7,6 +8,7 @@ import { useSessionStore } from "../providers/session";
 const session = useSessionStore();
 const router = useRouter();
 let busy = false;
+const notAllowed = ref(false);
 const initialNickname =
   session.auth.type === "signed-in"
     ? (session.auth.user.displayName ?? "")
@@ -15,11 +17,18 @@ const initialNickname =
 async function create(nickname: string) {
   if (busy) return;
   busy = true;
+  // 再び拒否されたときに出し直し、焦点を移して読ませる。
+  notAllowed.value = false;
   try {
     const result = await session.createGroup(nickname);
     // 別の端末で先に所属していた場合も、所属を読み直したので振り分けに任せる。
     if (result.ok || result.error.code === "already-in-group") {
       await router.replace({ name: "lists" });
+      return;
+    }
+    if (result.error.code === "not-allowed") {
+      notAllowed.value = true;
+      busy = false;
       return;
     }
   } catch {
@@ -31,5 +40,9 @@ async function create(nickname: string) {
 </script>
 
 <template>
-  <WelcomeScreen :initial-nickname="initialNickname" @create="create" />
+  <WelcomeScreen
+    :initial-nickname="initialNickname"
+    :not-allowed="notAllowed"
+    @create="create"
+  />
 </template>

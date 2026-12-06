@@ -1,5 +1,7 @@
 // アプリの E2E で、Auth Emulator を通ってログインする操作。
 import { expect, type Page } from "@playwright/test";
+import { demoProjectId } from "../../support/env";
+import { allowedCreatorPath } from "../../support/firestore/paths";
 
 export interface Account {
   readonly email: string;
@@ -40,8 +42,55 @@ export async function signIn(page: Page, account: Account, existing = false) {
   await page.waitForURL(/^http:\/\/localhost:\d+\//);
 }
 
-export async function createGroup(page: Page, nickname: string) {
+function emulatorHost(name: string): string {
+  const host = process.env[name];
+  if (!host)
+    throw new Error(
+      `${name} がない（scripts/with-emulator.mjs の中で実行する）`,
+    );
+  return host;
+}
+
+/** Emulator の管理者として呼ぶ。Rules を通らない。 */
+async function asOwner(url: string, method: string, body: unknown) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok)
+    throw new Error(`${method} ${url}: ${String(response.status)}`);
+  return (await response.json()) as unknown;
+}
+
+/** ログインした後に、利用者がコンソールで行う許可リストへの登録の代わりをする。 */
+async function allowCreator(account: Account) {
+  const projectId = demoProjectId();
+  const found = (await asOwner(
+    `http://${emulatorHost("FIREBASE_AUTH_EMULATOR_HOST")}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:lookup`,
+    "POST",
+    { email: [account.email] },
+  )) as { users?: { localId: string }[] };
+  const uid = found.users?.[0]?.localId;
+  if (!uid) throw new Error(`アカウントがない: ${account.email}`);
+  await asOwner(
+    `http://${emulatorHost("FIRESTORE_EMULATOR_HOST")}/v1/projects/${projectId}/databases/(default)/documents/${allowedCreatorPath(uid)}`,
+    "PATCH",
+    { fields: {} },
+  );
+}
+
+/** 許可リストに載せてから、S-02 でグループを作成する。 */
+export async function createGroup(
+  page: Page,
+  account: Account,
+  nickname = account.displayName,
+) {
   await expect(page).toHaveURL(/\/welcome$/);
+  await allowCreator(account);
   await page.getByLabel("呼び名").fill(nickname);
   await page.getByRole("button", { name: "グループを作成" }).click();
   await expect(page).toHaveURL(/\/lists$/);
@@ -52,6 +101,6 @@ export async function signInAsMember(page: Page) {
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account.displayName);
+  await createGroup(page, account);
   return account;
 }

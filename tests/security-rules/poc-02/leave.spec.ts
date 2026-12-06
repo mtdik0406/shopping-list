@@ -36,7 +36,11 @@ import {
   registerUser,
   removeMember,
 } from "../../support/poc-02/operations";
-import { groupWithInvitation, type Scenario } from "../../support/scenario";
+import {
+  allowCreators,
+  groupWithInvitation,
+  type Scenario,
+} from "../../support/scenario";
 import {
   closeSeededList,
   seedItem,
@@ -217,6 +221,7 @@ describe("所属の印が指すグループがない（Issue #116）", () => {
   /** B の印が、存在しないグループを指す。グループの削除が終わった後と同じ。 */
   async function lostMark(mark: unknown = randomAutoId()) {
     const db = (uid: string) => device(env, uid);
+    await allowCreators(env, ["B", "D"]);
     for (const uid of ["B", "D"]) await registerUser(db(uid), uid);
     await mergeAsAdmin(env, "users/B", { currentGroupId: mark });
     return db;
@@ -244,12 +249,14 @@ describe("所属の印が指すグループがない（Issue #116）", () => {
 
   it("対照：印が null なら、指定した ID のグループを作れる", async () => {
     const db = (uid: string) => device(env, uid);
+    await allowCreators(env, ["B"]);
     await registerUser(db("B"), "B");
     await assertSucceeds(rawCreateGroup(db("B"), randomAutoId(), true));
   });
 
   it("印が null でも、印を書かずにグループだけを作れない", async () => {
     const db = (uid: string) => device(env, uid);
+    await allowCreators(env, ["B"]);
     await registerUser(db("B"), "B");
     await assertFails(rawCreateGroup(db("B"), randomAutoId(), false));
   });
