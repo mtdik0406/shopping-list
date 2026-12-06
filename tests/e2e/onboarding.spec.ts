@@ -155,6 +155,7 @@ test("AC-24 所属の印が指すグループがなくなっていても、［�
   await signIn(page, account);
   await createGroup(page, account.displayName);
   const { group, adminUid } = await findGroupByAdminNickname(
+    env,
     account.displayName,
   );
   const groupId = group.id as string;
