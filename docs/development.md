@@ -66,7 +66,6 @@ firebase.json
 
 ブランチでの編集とPRの作成も、着手に含む。案はIssueか会話で示す。承認は、その件への利用者の明示の返答に限る。
 
-- 工程：PoC（Issue #5〜#7）より後の作業（画面実装など。計画は Issue #11）。PoCの結果を報告してから承認を受ける
 - 課金：Blaze移行、Cloud Billingのリンク、Cloud Functionsの導入
 - Firebase・本番：Firebaseプロジェクトの作成・設定、Hostingへのデプロイ（毎回）、本番環境の操作
 - 削除：元に戻せない削除

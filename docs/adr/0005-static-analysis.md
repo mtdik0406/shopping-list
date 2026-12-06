@@ -14,13 +14,13 @@ CI の lint・型検査・gitleaks・`pnpm audit` に加えて、どの静的解
 
 ## 決定
 
-| 道具                                                    | 扱い                         |
-| ------------------------------------------------------- | ---------------------------- |
-| CodeQL（default setup、javascript-typescript・actions） | 有効にする                   |
-| knip（未使用のファイル・依存・export の検出）           | Issue #4 で入れる            |
-| dependency-cruiser（依存の向きの検査）                  | 入れる（ADR 0008）           |
-| eslint-plugin-vuejs-accessibility                       | Issue #11 の共通部品で入れる |
-| zizmor・actionlint・Semgrep                             | 入れない                     |
+| 道具                                                    | 扱い                          |
+| ------------------------------------------------------- | ----------------------------- |
+| CodeQL（default setup、javascript-typescript・actions） | 有効にする                    |
+| knip（未使用のファイル・依存・export の検出）           | Issue #4 で入れる             |
+| dependency-cruiser（依存の向きの検査）                  | 入れる（ADR 0008）            |
+| eslint-plugin-vuejs-accessibility                       | Issue #99（共通部品）で入れる |
+| zizmor・actionlint・Semgrep                             | 入れない                      |
 
 ## 根拠
 
@@ -28,7 +28,7 @@ CI の lint・型検査・gitleaks・`pnpm audit` に加えて、どの静的解
 
 ## 影響
 
-- knip は Issue #4、eslint-plugin-vuejs-accessibility は Issue #11 の共通部品で CI に加える。
+- knip は Issue #4、eslint-plugin-vuejs-accessibility は Issue #99（共通部品）で CI に加える。
 
 ## 見直し条件
 
