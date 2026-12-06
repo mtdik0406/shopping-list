@@ -3,8 +3,13 @@ import { computed, ref } from "vue";
 import { parseNickname } from "../domain/nickname";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
+import ErrorBanner from "@/shared/components/ErrorBanner.vue";
 
-const props = defineProps<{ initialNickname: string }>();
+const props = defineProps<{
+  initialNickname: string;
+  /** 許可リストにいないため、作成が拒否された。 */
+  notAllowed?: boolean;
+}>();
 const emit = defineEmits<{ create: [nickname: string] }>();
 
 const nickname = ref(props.initialNickname);
@@ -26,6 +31,12 @@ function submit() {
 <template>
   <main class="welcome">
     <h1 class="welcome-title">はじめに</h1>
+    <ErrorBanner
+      v-if="props.notAllowed"
+      class="welcome-banner"
+      title="このアカウントではグループを作成できません"
+      description="招待を受けて参加してください"
+    />
     <form class="welcome-form" @submit.prevent="submit">
       <AppTextField
         v-model="nickname"
@@ -52,6 +63,10 @@ function submit() {
 .welcome-title {
   margin: 0 0 var(--space-5);
   font: var(--text-display);
+}
+
+.welcome-banner {
+  margin-bottom: var(--space-5);
 }
 
 .welcome-form {
