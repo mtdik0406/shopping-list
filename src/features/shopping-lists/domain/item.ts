@@ -1,8 +1,15 @@
 import { MAX_QUANTITY, parseQuantity, type QuantityError } from "./quantity";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { NameError } from "@/shared/domain/name-policy";
-import { parseProductName, toNameKey } from "@/shared/domain/product-name";
+import {
+  parseProductName,
+  type ProductName,
+  toNameKey,
+} from "@/shared/domain/product-name";
+import type { Brand } from "@/shared/utils/brand";
 import { err, ok, type Result } from "@/shared/utils/result";
+
+export type ItemId = Brand<string, "ItemId">;
 
 export interface ItemValues {
   readonly name: string;
@@ -15,7 +22,7 @@ export interface NewItem extends ItemValues {
 }
 
 export interface ListItem extends ItemValues {
-  readonly id: string;
+  readonly id: ItemId;
   readonly purchased: boolean;
 }
 
@@ -74,10 +81,10 @@ export function addItem(
 /** 名称変更で重複するときは、合算せずに拒否する（FR-018）。 */
 export function checkItemRename(
   items: readonly ListItem[],
-  itemId: string,
+  itemId: ItemId,
   input: string,
 ): Result<
-  string,
+  ProductName,
   NameError | { readonly code: "item-duplicate"; readonly name: string }
 > {
   const name = parseProductName(input);

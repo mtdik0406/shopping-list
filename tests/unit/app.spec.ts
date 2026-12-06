@@ -13,10 +13,11 @@ async function mountAt(path: string) {
 }
 
 describe("App", () => {
-  it("ルートで仮の画面を表示する", async () => {
-    const wrapper = await mountAt("/");
+  it("ログインの画面を表示する", async () => {
+    const wrapper = await mountAt("/login");
 
     expect(wrapper.get("h1").text()).toBe("買い物リスト");
+    expect(wrapper.get("main button").text()).toBe("Googleでログイン");
   });
 
   it.each([
@@ -36,7 +37,7 @@ describe("App", () => {
   });
 
   it("タブのない画面では下部タブを隠す", async () => {
-    const wrapper = await mountAt("/");
+    const wrapper = await mountAt("/login");
 
     expect(wrapper.find("nav").exists()).toBe(false);
   });

@@ -1,12 +1,12 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.13
+- 版: v0.9.14
 
 ## リポジトリ推奨構成
 
 ```text
 src/
-  app/{router,providers}/
+  app/{router,providers,pages}/
   features/{auth,groups,invitations,stores,staples,shopping-lists}/
     [feature]/{components,application,domain,infrastructure}/
   shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
@@ -31,16 +31,12 @@ firebase.json
 - `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く（例：書記素を数える処理）。
 - `features/*/domain`から参照してよいアプリ内のコードは、同じ`features/*`の`domain`、下の表にある参照先の`domain`、`shared/domain`、`shared/utils`だけとする。
 - `shared/domain`から参照してよいアプリ内のコードは`shared/domain`と`shared/utils`だけ、`shared/utils`からは`shared/utils`だけとする。`shared/`から`features/`は参照しない。
-- `features/*`の`components`・`application`・`infrastructure`は、`shared/domain`と`shared/utils`を直接参照してよい。
-- `application`は、同じ`features/*`の`domain`に加えて、調整に必要なほかの`features/*`の`domain`も参照してよい。判定は`application`に書かず、そのルールを置いた`domain`に書く。
-- 次の点は、最初のユースケースを作るときに決める。
-  - `components`からの`features/*`の参照
-  - `application`どうしの参照
-  - Repositoryインターフェースの置き場所
-  - `infrastructure`からの`features/*`の参照（同じ`features/*`を含む）
-  - `application`から`infrastructure`への参照
-  - `components`・`application`・`infrastructure`からの`shared/firebase`・`shared/components`の参照
-  - 複数の`features/*`にまたがるユースケースの置き場所
+- `components`・`application`・`infrastructure`・`shared/firebase`・`shared/components`から参照してよいアプリ内のコードは、下の「層の参照」の表に限る（理由はADR 0020）。判定は`application`に書かず、そのルールを置いた`domain`に書く。
+- Repositoryなど外部とのインターフェース（認証を含む）は、使う`features/*`の`application`に置き、実装は同じ`features/*`の`infrastructure`に置く。`application`は実装を引数で受け、`src/app/providers`が実装を作って渡す。
+- `components`は`application`を呼ばない。`src/app/pages`の画面が`application`を呼び、結果を`components`に渡す。
+- 複数の`features/*`にまたがるユースケースは、利用者が操作する概念を管理する`features/*`の`application`に置き、そこのRepositoryが1つのトランザクションで書く（例：グループの作成は`users`も書くが`groups`に置く）。ほかの`features/*`の状態が要るときは、`src/app`が値を引数で渡す。
+- 複数の`features/*`の状態から開く画面を決める処理（起動時の振り分け）は、`src/app`に置く。業務ルールの判定は`src/app`に書かない。
+- IDと、確かめた後の名前・数量は、branded typeで表す。確かめる関数（`parseXxx`など）の戻り値をその型にし、`infrastructure`はFirestoreから読んだ値に型を付けるだけで確かめ直さない。
 - `features/*/domain`と`shared/domain`の業務ルールは、純粋関数で書く（ADR 0004）。
 - `features/*/domain`・`shared/domain`・`shared/utils`は、Vue・Pinia・Firebase・検証ライブラリに、直接にも間接にも依存しない（検証ライブラリについてはADR 0004）。
 - この節の参照と依存の制限は、型だけの参照（`import type`）にも適用する。
@@ -55,6 +51,19 @@ firebase.json
 | `invitations`    | `groups`         | 招待された人が参加するとメンバーになる（FR-005、FR-006）。グループが2人の間は招待を作成できない（FR-004）。参加時の呼び名にもメンバーの呼び名と同じルールを使う（FR-002、FR-005） |
 
 表にない向きの連携は、`application`で調整する（例：`staples`と`shopping-lists`の間のやり取りはFR-015・FR-036、脱退・除外のときの担当の再割り当てはFR-007、グループの削除はFR-008、購入先の削除はFR-012）。
+
+層の参照（「すべての`domain`」は`features/*/domain`のどれでもよいことを表す）：
+
+| 参照元                                          | 参照してよいアプリ内のコード                                                                                            |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `features/*/components`                         | 同じ`features/*`の`components`、すべての`domain`、`shared/components`・`shared/domain`・`shared/utils`                  |
+| `features/*/application`                        | 同じ`features/*`の`application`、すべての`domain`、`shared/domain`・`shared/utils`                                      |
+| `features/*/infrastructure`                     | 同じ`features/*`の`infrastructure`・`application`、すべての`domain`、`shared/firebase`・`shared/domain`・`shared/utils` |
+| `shared/firebase`                               | `shared/firebase`、`shared/utils`                                                                                       |
+| `shared/components`                             | `shared/components`、`shared/domain`、`shared/utils`                                                                    |
+| `src/app`（`src/main.ts`・`src/App.vue`を含む） | すべて（Firebase の SDK を除く）。`src/app`はほかから参照しない                                                         |
+
+Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebase`だけとする。`shared/firebase`は初期化とEmulatorへの接続だけを持つ。この表の制限は dependency-cruiser（`.dependency-cruiser.mjs`）で検査する。
 
 ## 承認ゲート
 

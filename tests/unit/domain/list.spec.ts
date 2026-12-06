@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { itemId, storeId, uid } from "./ids";
 import {
   carryOver,
   carryOverCandidates,
@@ -39,7 +40,7 @@ describe("リスト名の初期値（FR-016）", () => {
 describe("T-INV-05 終了時の購入先名の固定", () => {
   const active: ActiveList = Object.freeze({
     name: "週末",
-    storeId: "st1",
+    storeId: storeId("st1"),
     status: "active",
   });
 
@@ -47,7 +48,7 @@ describe("T-INV-05 終了時の購入先名の固定", () => {
     const closed = closeList(active, "スーパー");
     expect(closed).toEqual({
       name: "週末",
-      storeId: "st1",
+      storeId: storeId("st1"),
       status: "closed",
       storeNameAtClose: "スーパー",
     });
@@ -61,21 +62,26 @@ describe("T-INV-05 終了時の購入先名の固定", () => {
 
 describe("AC-18 未購入商品の引き継ぎ", () => {
   const milk: ListItem = {
-    id: "i1",
+    id: itemId("i1"),
     name: "牛乳",
     quantity: 2,
-    assigneeUid: "a",
+    assigneeUid: uid("a"),
     purchased: false,
   };
-  const egg: ListItem = { ...milk, id: "i2", name: "卵", purchased: true };
+  const egg: ListItem = {
+    ...milk,
+    id: itemId("i2"),
+    name: "卵",
+    purchased: true,
+  };
   const tofu: ListItem = {
     ...milk,
-    id: "i3",
+    id: itemId("i3"),
     name: "豆腐",
-    assigneeUid: "former",
+    assigneeUid: uid("former"),
   };
   const source = {
-    storeId: "st1",
+    storeId: storeId("st1"),
     items: [milk, egg, tofu].map((item) => Object.freeze(item)),
   };
 
@@ -84,17 +90,27 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
   });
 
   it("選んだ未購入の商品だけを、同じ購入先へ未購入で写す", () => {
-    expect(carryOver(source, new Set(["i1", "i2"]), ["a", "b"], "b")).toEqual({
-      storeId: "st1",
+    expect(
+      carryOver(
+        source,
+        new Set([itemId("i1"), itemId("i2")]),
+        [uid("a"), uid("b")],
+        uid("b"),
+      ),
+    ).toEqual({
+      storeId: storeId("st1"),
       items: [
-        { name: "牛乳", quantity: 2, assigneeUid: "a", purchased: false },
+        { name: "牛乳", quantity: 2, assigneeUid: uid("a"), purchased: false },
       ],
     });
   });
 
   it("以前のメンバーの担当は操作者にする", () => {
-    expect(carryOver(source, new Set(["i3"]), ["a", "b"], "b").items).toEqual([
-      { name: "豆腐", quantity: 2, assigneeUid: "b", purchased: false },
+    expect(
+      carryOver(source, new Set([itemId("i3")]), [uid("a"), uid("b")], uid("b"))
+        .items,
+    ).toEqual([
+      { name: "豆腐", quantity: 2, assigneeUid: uid("b"), purchased: false },
     ]);
   });
 });

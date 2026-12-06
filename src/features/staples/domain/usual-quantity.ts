@@ -1,4 +1,7 @@
+import type { Brand } from "@/shared/utils/brand";
 import { err, ok, type Result } from "@/shared/utils/result";
+
+export type UsualQuantity = Brand<number, "UsualQuantity">;
 
 const MIN_USUAL_QUANTITY = 1;
 const MAX_USUAL_QUANTITY = 9;
@@ -11,10 +14,10 @@ export interface UsualQuantityError {
 /** 定番商品のいつもの数量（FR-013）。 */
 export function parseUsualQuantity(
   input: number,
-): Result<number, UsualQuantityError> {
+): Result<UsualQuantity, UsualQuantityError> {
   return Number.isInteger(input) &&
     input >= MIN_USUAL_QUANTITY &&
     input <= MAX_USUAL_QUANTITY
-    ? ok(input)
+    ? ok(input as UsualQuantity)
     : err({ code: "usual-quantity-invalid" });
 }

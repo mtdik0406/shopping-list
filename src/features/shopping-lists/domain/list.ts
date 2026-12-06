@@ -8,7 +8,10 @@ import {
   type NameError,
   parseName,
 } from "@/shared/domain/name-policy";
+import type { Brand } from "@/shared/utils/brand";
 import { ok, type Result } from "@/shared/utils/result";
+
+export type ListName = Brand<string, "ListName">;
 
 const MAX_LIST_NAME_LENGTH = 50;
 
@@ -30,10 +33,11 @@ export interface ClosedList extends ListBase {
 export function resolveListName(
   input: string,
   purchaseDate: CalendarDate,
-): Result<string, NameError> {
-  return isBlankName(input)
-    ? ok(formatCalendarDate(purchaseDate))
-    : parseName(input, MAX_LIST_NAME_LENGTH);
+): Result<ListName, NameError> {
+  if (isBlankName(input))
+    return ok(formatCalendarDate(purchaseDate) as ListName);
+  const name = parseName(input, MAX_LIST_NAME_LENGTH);
+  return name.ok ? ok(name.value as ListName) : name;
 }
 
 /** 終了時の購入先名を固定する（FR-026）。 */

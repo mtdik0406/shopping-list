@@ -1,4 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { signInAsMember } from "./support/session";
+
+// 下部タブはグループに所属している利用者の画面にだけある。
+test.beforeEach(async ({ page }) => {
+  await signInAsMember(page);
+});
 
 // AC-N04：ブラウザの文字サイズを200%にした状態は、ルートの文字の大きさを200%にして再現する（rem が追従する）。
 for (const width of [320, 375, 390, 414]) {
