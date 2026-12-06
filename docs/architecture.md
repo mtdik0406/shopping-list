@@ -32,16 +32,20 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 
 ## 3. システム境界
 
-```text
-iPhone Safari/PWA, Android Chrome/PWA
-        Vue UI -> Use cases -> Domain
-                  Use cases -> Repository interface
-                               ^ Repository implementation -> Firebase Web SDK
-                  Auth <- Firebase Authentication (Google)
-                  Reads / writes / listeners <-> Firestore
-                                       ^ Security Rules
-                  static app <- Firebase Hosting
-            optional local persistent cache / outbox metadata
+```mermaid
+flowchart LR
+  subgraph PWA["PWA（iPhone Safari・Android Chrome）"]
+    UI[Vue UI] --> UC[Use cases]
+    UC --> D[Domain]
+    UC --> RI[Repository interface]
+    R[Repository implementation] -. 実装 .-> RI
+    R --> SDK[Firebase Web SDK]
+    SDK --- CACHE[("永続キャッシュ・操作記録（任意）")]
+  end
+  SDK -- 認証 --> AUTH["Firebase Authentication（Google）"]
+  SDK -- 読み書き・監視 --> FS[(Firestore)]
+  RULES[Security Rules] --- FS
+  HOSTING[Firebase Hosting] -- 静的ファイル --> PWA
 ```
 
 UI層からFirestoreを直接変更しない。層の依存の決まりは`development.md`「リポジトリ推奨構成」に書く（ADR 0020）。Repositoryはクエリ、トランザクション、リアルタイム監視、結果のエラー分類を担う。Rulesはクライアント検証とは独立してサーバーで制約を守る。Firebase Admin SDKの認証情報をPWAへ組み込まない。
