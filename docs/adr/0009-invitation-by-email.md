@@ -61,4 +61,4 @@ PoC-02 の Rules と Emulator の試験を作る途中で（結果は `validatio
 
 ## 注
 
-- 2026-12-06：PoC-02 の Emulator での結果は `validation.md`「PoC-02」に記録した。
+- 2026-12-06：背景の「結果は `validation.md` に記録していない」と、根拠の「PoC-02 は実施していない」は古くなった。PoC-02 の Emulator での結果は `validation.md`「PoC-02」に記録した。
