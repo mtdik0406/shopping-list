@@ -248,6 +248,12 @@ describe("所属の印が指すグループがない（Issue #116）", () => {
     await assertSucceeds(rawCreateGroup(db("B"), randomAutoId(), true));
   });
 
+  it("印が null でも、印を書かずにグループだけを作れない", async () => {
+    const db = (uid: string) => device(env, uid);
+    await registerUser(db("B"), "B");
+    await assertFails(rawCreateGroup(db("B"), randomAutoId(), false));
+  });
+
   it("古い印が指すグループを、印を消さずに作り直せない", async () => {
     const groupId = randomAutoId();
     const db = await lostMark(groupId);
