@@ -25,6 +25,7 @@
     "check": "pnpm run lint && pnpm run lint:deps && pnpm run format:check && pnpm run typecheck && pnpm run lint:style && pnpm run knip && pnpm run test && pnpm run build"
   },
   "dependencies": {
+    "@fontsource/zen-maru-gothic": "5.3.1",
     "@lucide/vue": "1.86.0",
     "pinia": "4.1.0",
     "vue": "3.5.46",
@@ -44,6 +45,7 @@
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "eslint-plugin-vue": "10.13.0",
+    "eslint-plugin-vuejs-accessibility": "2.6.3",
     "firebase": "13.4.0",
     "firebase-tools": "15.38.1",
     "globals": "17.15.0",

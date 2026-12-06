@@ -43,3 +43,59 @@ describe("stylelint の色の直接指定の禁止", () => {
     expect(await ruleIds(code, tokensFile)).toEqual([]);
   });
 });
+
+describe("stylelint の余白の直接指定の禁止", () => {
+  it.each([
+    ["margin: 8px", ".a {\n  margin: 8px;\n}\n"],
+    ["padding の一部の値", ".a {\n  padding: 0 var(--space-4) 12px;\n}\n"],
+    ["gap の rem", ".a {\n  gap: 0.5rem;\n}\n"],
+    [
+      "calc() の中の数値",
+      ".a {\n  margin-top: calc(var(--space-2) + 2px);\n}\n",
+    ],
+    [
+      "env() の代わりの値",
+      ".a {\n  padding-bottom: env(safe-area-inset-bottom, 8px);\n}\n",
+    ],
+    ["負の数値", ".a {\n  margin-inline-start: -4px;\n}\n"],
+  ])("%s を拒否する", async (_label, code) => {
+    expect(await ruleIds(code)).toContain(
+      "declaration-property-value-disallowed-list",
+    );
+  });
+
+  it.each([
+    ["0", ".a {\n  margin: 0;\n}\n"],
+    ["auto と 0", ".a {\n  margin: auto 0 0;\n}\n"],
+    ["トークン", ".a {\n  padding: var(--space-2) var(--space-4);\n}\n"],
+    ["calc() の負の値", ".a {\n  margin: calc(-1 * var(--space-2)) 0;\n}\n"],
+    [
+      "max() と env()",
+      ".a {\n  padding-bottom: max(var(--space-2), env(safe-area-inset-bottom));\n}\n",
+    ],
+    ["余白ではないプロパティ", ".a {\n  max-width: 400px;\n}\n"],
+  ])("%s を許可する", async (_label, code) => {
+    expect(await ruleIds(code)).toEqual([]);
+  });
+});
+
+describe("stylelint の書体の直接指定の禁止", () => {
+  it.each([
+    ["font の値", ".a {\n  font: 700 1rem/1.5 sans-serif;\n}\n"],
+    ["font-family の値", '.a {\n  font-family: "Zen Maru Gothic";\n}\n'],
+    ["font-size", ".a {\n  font-size: 14px;\n}\n"],
+    ["line-height", ".a {\n  line-height: 1.5;\n}\n"],
+  ])("%s を拒否する", async (_label, code) => {
+    expect(await ruleIds(code)).toContain(
+      "declaration-property-value-allowed-list",
+    );
+  });
+
+  it.each([
+    ["font のトークン", ".a {\n  font: var(--text-body);\n}\n"],
+    ["font-family のトークン", ".a {\n  font-family: var(--font-round);\n}\n"],
+    ["inherit", ".a {\n  font: inherit;\n}\n"],
+  ])("%s を許可する", async (_label, code) => {
+    expect(await ruleIds(code)).toEqual([]);
+  });
+});
