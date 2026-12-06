@@ -62,6 +62,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { access: "member" },
   },
   {
+    path: "/settings/stores",
+    name: "stores",
+    component: () => import("../pages/StoresPage.vue"),
+    meta: { access: "member" },
+  },
+  {
     path: "/join/:groupId/:invitationId",
     name: "join",
     component: () => import("../pages/JoinPage.vue"),

@@ -24,9 +24,11 @@ const emit = defineEmits<{
   create: [
     list: { storeId: StoreId; name: string; purchaseDate: CalendarDate },
   ];
+  addStore: [];
 }>();
 
-const storeId = ref<StoreId | null>(null);
+/** 「＋ 購入先」で追加した購入先を、呼び出し元が選ぶ。 */
+const storeId = defineModel<StoreId | null>("storeId", { default: null });
 const purchaseDate = ref<CalendarDate>(nextDay(props.today));
 const nameOpen = ref(false);
 const name = ref("");
@@ -44,11 +46,23 @@ watch(
   { immediate: true },
 );
 
+// 追加した直後の購入先は、購読の一覧に初めて届くまでだけ、一覧になくても選んだままにする。
+const awaitedId = ref<StoreId | null>(null);
+watch(storeId, (id) => {
+  awaitedId.value =
+    id !== null && !props.stores.some((s) => s.id === id) ? id : null;
+});
+
 watch(
   () => props.stores,
   (stores) => {
-    if (!stores.some((s) => s.id === storeId.value))
-      storeId.value = stores[0]?.id ?? null;
+    const selected = storeId.value;
+    if (selected !== null && stores.some((s) => s.id === selected)) {
+      awaitedId.value = null;
+      return;
+    }
+    if (selected !== null && selected === awaitedId.value) return;
+    storeId.value = stores[0]?.id ?? null;
   },
 );
 
@@ -87,7 +101,11 @@ function submit() {
           v-model="storeId"
           label="どのお店？"
           :stores="props.stores"
-        />
+        >
+          <button type="button" class="add-store" @click="emit('addStore')">
+            ＋ 購入先
+          </button>
+        </StoreChoice>
       </section>
       <section class="field">
         <h3 class="field-label">いつ買う？</h3>
@@ -135,6 +153,22 @@ function submit() {
   margin: 0;
   font: var(--text-label);
   color: var(--color-text);
+}
+
+.add-store {
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-4);
+  border: 1.5px dashed var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-label);
+  cursor: pointer;
+}
+
+.add-store:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
 }
 
 .name-row {

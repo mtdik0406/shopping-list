@@ -12,8 +12,8 @@ import type { InvitationRepository } from "@/features/invitations/application/in
 import { firestoreInvitationRepository } from "@/features/invitations/infrastructure/firestore-invitation-repository";
 import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
-import type { StoreReader } from "@/features/stores/application/store-reader";
-import { firestoreStoreReader } from "@/features/stores/infrastructure/firestore-store-reader";
+import type { StoreRepository } from "@/features/stores/application/store-repository";
+import { firestoreStoreRepository } from "@/features/stores/infrastructure/firestore-store-repository";
 import { firebaseServices } from "@/shared/firebase";
 
 export interface Services {
@@ -22,7 +22,7 @@ export interface Services {
   readonly groups: GroupRepository;
   readonly members: MemberDirectory;
   readonly lists: ShoppingListRepository;
-  readonly stores: StoreReader;
+  readonly stores: StoreRepository;
   readonly invitations: InvitationRepository;
 }
 
@@ -38,7 +38,7 @@ export function appServices(): Services {
       groups: firestoreGroupRepository(db),
       members: firestoreMemberDirectory(db),
       lists: firestoreShoppingListRepository(db),
-      stores: firestoreStoreReader(db),
+      stores: firestoreStoreRepository(db),
       invitations: firestoreInvitationRepository(db),
     };
   }
