@@ -16,6 +16,55 @@ if (!port || !projectId || !authHost || !firestoreHost) {
   process.exit(2);
 }
 
+// Auth Emulator のログインの画面で選べるアカウントを1つ作り、グループを作れるよう許可リストに載せる。
+// 画面で新しく足したアカウントは載らないので、作れないときの表示も試せる。
+const creator = {
+  localId: "dev-creator",
+  email: "creator@example.com",
+  displayName: "開発者",
+};
+async function asOwner(url, method, body) {
+  const response = await fetch(url, {
+    method,
+    headers: {
+      Authorization: "Bearer owner",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  // batchCreate は、アカウントごとの失敗を 200 の本文の error で返す。
+  if (!response.ok || JSON.parse(text).error?.length) {
+    console.error(`${method} ${url}: ${response.status} ${text}`);
+    process.exit(1);
+  }
+}
+await asOwner(
+  `http://${authHost}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:batchCreate`,
+  "POST",
+  {
+    users: [
+      {
+        ...creator,
+        emailVerified: true,
+        providerUserInfo: [
+          {
+            providerId: "google.com",
+            rawId: creator.localId,
+            email: creator.email,
+            displayName: creator.displayName,
+          },
+        ],
+      },
+    ],
+  },
+);
+await asOwner(
+  `http://${firestoreHost}/v1/projects/${projectId}/databases/(default)/documents/allowedCreators/${creator.localId}`,
+  "PATCH",
+  { fields: {} },
+);
+
 const origin = `localhost:${port}`;
 const child = spawn("vite", ["--port", port, "--strictPort"], {
   stdio: "inherit",

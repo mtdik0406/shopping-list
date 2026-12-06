@@ -28,7 +28,7 @@ import {
   registerUser,
   removeMember,
 } from "../../support/poc-02/operations";
-import { groupWithInvitation } from "../../support/scenario";
+import { allowCreators, groupWithInvitation } from "../../support/scenario";
 import { rawJoin } from "./raw";
 
 let env: RulesTestEnvironment;
@@ -76,6 +76,7 @@ describe("グループの作成", () => {
     overrides: Record<string, unknown> = {},
   ) {
     const db = device(env, uid);
+    await allowCreators(env, [uid]);
     await registerUser(db, uid);
     const groupRef = doc(collection(db, "groups"));
     const batch = writeBatch(db);
@@ -192,6 +193,7 @@ describe("招待の宛先の長さ", () => {
 
   async function group() {
     const db = device(env, "A");
+    await allowCreators(env, ["A"]);
     await registerUser(db, "A");
     return { db, groupId: await createGroup(db, "A", "A") };
   }

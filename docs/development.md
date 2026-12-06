@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.18
+- 版: v0.9.19
 
 ## リポジトリ推奨構成
 
@@ -140,6 +140,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 ## デプロイ・運用
 
 - Firebaseプロジェクトは開発用と本番用に分ける。開発用へは、mainへのmergeのときにCIが自動でデプロイする（`.github/workflows/deploy-dev.yml`）。開発用のWeb設定の値はGitHubのsecretsに置き、手元では`pnpm run dev:emulator`を使う。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
+- グループを作成できる利用者は、Firebaseコンソールで登録する（`architecture.md`第4章の`allowedCreators`）。Authenticationのユーザー一覧でUIDを確かめ、Firestoreに`allowedCreators`コレクションを作り、文書IDをそのUIDにした文書を追加する（項目は読まない）。`pnpm run dev:emulator`では、ログインの画面で選べる登録済みのアカウントを1つ用意する（`scripts/dev-emulator.mjs`）。
 - サービスアカウントキー・Refresh Token・招待URLは、ログにもリポジトリにも保存しない。
 - 公開リポジトリのため、PR本文・コミット・ADR・試験記録に利用者の実名・続柄・メールアドレス・秘密情報を書かない（「家族」「利用者B」などで表す）。
 - Sparkの利用量を定期的に確認する。
