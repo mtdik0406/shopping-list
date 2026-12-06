@@ -35,7 +35,9 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 ```mermaid
 flowchart LR
   subgraph PWA["PWA（iPhone Safari・Android Chrome）"]
-    UI[Vue UI] --> UC[Use cases]
+    PAGES["画面（src/app/pages）"] --> UC[Use cases]
+    PAGES --> UI[Vue components]
+    PROVIDERS["組み立て（src/app/providers）"] -. 実装を渡す .-> UC
     UC --> D[Domain]
     UC --> RI[Repository interface]
     R[Repository implementation] -. 実装 .-> RI
