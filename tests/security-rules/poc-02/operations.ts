@@ -15,27 +15,32 @@ import {
   type DocumentReference,
   type Firestore,
   type Transaction,
-} from 'firebase/firestore'
+} from "firebase/firestore";
 
-let retries = 0
+let retries = 0;
 
 /** 前回の呼び出しからのトランザクションの再試行の回数。同時の操作が実際に重なった証拠として記録する。 */
 export function takeRetries(): number {
-  const count = retries
-  retries = 0
-  return count
+  const count = retries;
+  retries = 0;
+  return count;
 }
 
-function counted<T>(body: (tx: Transaction) => Promise<T>): (tx: Transaction) => Promise<T> {
-  let attempt = 0
+function counted<T>(
+  body: (tx: Transaction) => Promise<T>,
+): (tx: Transaction) => Promise<T> {
+  let attempt = 0;
   return (tx) => {
-    if (attempt++ > 0) retries++
-    return body(tx)
-  }
+    if (attempt++ > 0) retries++;
+    return body(tx);
+  };
 }
 
 export async function registerUser(db: Firestore, uid: string) {
-  await setDoc(doc(db, `users/${uid}`), { currentGroupId: null, createdAt: serverTimestamp() })
+  await setDoc(doc(db, `users/${uid}`), {
+    currentGroupId: null,
+    createdAt: serverTimestamp(),
+  });
 }
 
 export async function createGroup(
@@ -44,35 +49,36 @@ export async function createGroup(
   nickname: string,
   { clientChecks = true } = {},
 ): Promise<string> {
-  const groupRef = doc(collection(db, 'groups'))
+  const groupRef = doc(collection(db, "groups"));
   await runTransaction(
     db,
     counted(async (tx) => {
-      const user = await tx.get(doc(db, `users/${uid}`))
-      if (clientChecks && user.get('currentGroupId') !== null) throw new Error('already-in-group')
+      const user = await tx.get(doc(db, `users/${uid}`));
+      if (clientChecks && user.get("currentGroupId") !== null)
+        throw new Error("already-in-group");
       tx.set(groupRef, {
         adminUid: uid,
         memberUids: [uid],
         activeInvitationId: null,
-        status: 'active',
+        status: "active",
         createdAt: serverTimestamp(),
-      })
+      });
       tx.set(doc(db, `groups/${groupRef.id}/members/${uid}`), {
         uid,
-        role: 'admin',
+        role: "admin",
         nickname,
         joinedAt: serverTimestamp(),
         invitationId: null,
-      })
-      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id })
+      });
+      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id });
     }),
-  )
-  return groupRef.id
+  );
+  return groupRef.id;
 }
 
 /** 宛先の入力をそろえる（architecture.md 第4章）。 */
 function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase()
+  return email.trim().toLowerCase();
 }
 
 /**
@@ -84,29 +90,29 @@ export async function createInvitation(
   groupId: string,
   inviteeEmail: string,
 ): Promise<string> {
-  const groupRef = doc(db, `groups/${groupId}`)
-  const invitationRef = doc(collection(db, `groups/${groupId}/invitations`))
+  const groupRef = doc(db, `groups/${groupId}`);
+  const invitationRef = doc(collection(db, `groups/${groupId}/invitations`));
   await runTransaction(
     db,
     counted(async (tx) => {
-      const group = await tx.get(groupRef)
-      const current = group.get('activeInvitationId') as string | null
+      const group = await tx.get(groupRef);
+      const current = group.get("activeInvitationId") as string | null;
       if (current !== null) {
-        const currentRef = doc(db, `groups/${groupId}/invitations/${current}`)
-        const previous = await tx.get(currentRef)
-        if (previous.get('inviteeEmail') !== undefined) {
-          tx.update(currentRef, { inviteeEmail: deleteField() })
+        const currentRef = doc(db, `groups/${groupId}/invitations/${current}`);
+        const previous = await tx.get(currentRef);
+        if (previous.get("inviteeEmail") !== undefined) {
+          tx.update(currentRef, { inviteeEmail: deleteField() });
         }
       }
       tx.set(invitationRef, {
         inviteeEmail: normalizeEmail(inviteeEmail),
         createdAt: serverTimestamp(),
-        status: 'active',
-      })
-      tx.update(groupRef, { activeInvitationId: invitationRef.id })
+        status: "active",
+      });
+      tx.update(groupRef, { activeInvitationId: invitationRef.id });
     }),
-  )
-  return invitationRef.id
+  );
+  return invitationRef.id;
 }
 
 /** 取消。表示していた招待だけを取り消し、宛先を消す（FR-004・FR-006）。 */
@@ -116,25 +122,36 @@ export async function revokeInvitation(
   invitationId: string,
   { clientChecks = true } = {},
 ) {
-  const invitationRef = doc(db, `groups/${groupId}/invitations/${invitationId}`)
+  const invitationRef = doc(
+    db,
+    `groups/${groupId}/invitations/${invitationId}`,
+  );
   await runTransaction(
     db,
     counted(async (tx) => {
-      const invitation = await tx.get(invitationRef)
-      if (clientChecks && invitation.get('status') !== 'active') throw new Error('not-active')
-      tx.update(invitationRef, { status: 'revoked', inviteeEmail: deleteField() })
+      const invitation = await tx.get(invitationRef);
+      if (clientChecks && invitation.get("status") !== "active")
+        throw new Error("not-active");
+      tx.update(invitationRef, {
+        status: "revoked",
+        inviteeEmail: deleteField(),
+      });
     }),
-  )
+  );
 }
 
 /** 期限が切れた招待の宛先を消す（管理者がメンバーの画面を開いたとき。FR-006）。 */
-export async function eraseExpiredInvitee(db: Firestore, groupId: string, invitationId: string) {
+export async function eraseExpiredInvitee(
+  db: Firestore,
+  groupId: string,
+  invitationId: string,
+) {
   await updateDoc(doc(db, `groups/${groupId}/invitations/${invitationId}`), {
     inviteeEmail: deleteField(),
-  })
+  });
 }
 
-export type JoinResult = 'joined' | 'already-member'
+export type JoinResult = "joined" | "already-member";
 
 /**
  * 招待による参加（FR-005・FR-006）。宛先の本人が1つのトランザクションで、
@@ -149,79 +166,102 @@ export async function joinByInvitation(
   nickname: string,
   { clientChecks = true } = {},
 ): Promise<JoinResult> {
-  const invitationRef = doc(db, `groups/${groupId}/invitations/${invitationId}`)
-  const userRef = doc(db, `users/${uid}`)
-  if (clientChecks) await clearStaleMembership(db, uid)
+  const invitationRef = doc(
+    db,
+    `groups/${groupId}/invitations/${invitationId}`,
+  );
+  const userRef = doc(db, `users/${uid}`);
+  if (clientChecks) await clearStaleMembership(db, uid);
   return runTransaction(
     db,
     counted(async (tx) => {
-      const user = await tx.get(userRef)
-      if (clientChecks && user.get('currentGroupId') === groupId) return 'already-member'
-      if (clientChecks && user.get('currentGroupId') !== null) throw new Error('already-in-group')
-      await tx.get(invitationRef)
+      const user = await tx.get(userRef);
+      if (clientChecks && user.get("currentGroupId") === groupId)
+        return "already-member";
+      if (clientChecks && user.get("currentGroupId") !== null)
+        throw new Error("already-in-group");
+      await tx.get(invitationRef);
       tx.update(doc(db, `groups/${groupId}`), {
         memberUids: arrayUnion(uid),
         activeInvitationId: null,
-      })
+      });
       tx.set(doc(db, `groups/${groupId}/members/${uid}`), {
         uid,
-        role: 'member',
+        role: "member",
         nickname,
         joinedAt: serverTimestamp(),
         invitationId,
-      })
-      tx.update(userRef, { currentGroupId: groupId })
+      });
+      tx.update(userRef, { currentGroupId: groupId });
       tx.update(invitationRef, {
-        status: 'consumed',
+        status: "consumed",
         consumedAt: serverTimestamp(),
         inviteeEmail: deleteField(),
-      })
-      return 'joined'
+      });
+      return "joined";
     }),
-  )
+  );
 }
 
 /** 脱退（本人）・除外（管理者）。利用中のリストの担当を管理者へ付け替え、終了済みのリストは変えない（FR-007）。 */
-export async function removeMember(db: Firestore, actorUid: string, groupId: string, uid: string) {
-  const groupRef = doc(db, `groups/${groupId}`)
+export async function removeMember(
+  db: Firestore,
+  actorUid: string,
+  groupId: string,
+  uid: string,
+) {
+  const groupRef = doc(db, `groups/${groupId}`);
   await runTransaction(
     db,
     counted(async (tx) => {
-      const group = await tx.get(groupRef)
-      const adminUid = group.get('adminUid') as string
+      const group = await tx.get(groupRef);
+      const adminUid = group.get("adminUid") as string;
       const lists = await getDocs(
-        query(collection(db, `groups/${groupId}/lists`), where('status', '==', 'active')),
-      )
-      const items: DocumentReference[] = []
-      const touched: { ref: DocumentReference; revision: number }[] = []
+        query(
+          collection(db, `groups/${groupId}/lists`),
+          where("status", "==", "active"),
+        ),
+      );
+      const items: DocumentReference[] = [];
+      const touched: { ref: DocumentReference; revision: number }[] = [];
       for (const list of lists.docs) {
         // リストが同時に終了したときに、終了済みの商品の担当を書き換えないよう、リストも読み直す。
-        const current = await tx.get(list.ref)
-        if (current.get('status') !== 'active') continue
+        const current = await tx.get(list.ref);
+        if (current.get("status") !== "active") continue;
         const assigned = await getDocs(
-          query(collection(db, `${list.ref.path}/items`), where('assigneeUid', '==', uid)),
-        )
-        if (assigned.empty) continue
-        items.push(...assigned.docs.map((d) => d.ref))
-        touched.push({ ref: list.ref, revision: current.get('revision') as number })
+          query(
+            collection(db, `${list.ref.path}/items`),
+            where("assigneeUid", "==", uid),
+          ),
+        );
+        if (assigned.empty) continue;
+        items.push(...assigned.docs.map((d) => d.ref));
+        touched.push({
+          ref: list.ref,
+          revision: current.get("revision") as number,
+        });
       }
-      for (const ref of items) await tx.get(ref)
+      for (const ref of items) await tx.get(ref);
       for (const ref of items) {
         tx.update(ref, {
           assigneeUid: adminUid,
           updatedAt: serverTimestamp(),
           lastOpId: `${actorUid}:${crypto.randomUUID()}`,
-        })
+        });
       }
       // 商品の書き込みはリストの版を進める（ADR 0011）。
       for (const { ref, revision } of touched) {
-        tx.update(ref, { revision: revision + 1, updatedAt: serverTimestamp() })
+        tx.update(ref, {
+          revision: revision + 1,
+          updatedAt: serverTimestamp(),
+        });
       }
-      tx.delete(doc(db, `groups/${groupId}/members/${uid}`))
-      tx.update(groupRef, { memberUids: [adminUid] })
-      if (actorUid === uid) tx.update(doc(db, `users/${uid}`), { currentGroupId: null })
+      tx.delete(doc(db, `groups/${groupId}/members/${uid}`));
+      tx.update(groupRef, { memberUids: [adminUid] });
+      if (actorUid === uid)
+        tx.update(doc(db, `users/${uid}`), { currentGroupId: null });
     }),
-  )
+  );
 }
 
 /**
@@ -229,16 +269,18 @@ export async function removeMember(db: Firestore, actorUid: string, groupId: str
  * 除外の直後に同じグループへ招待し直されたときに、参加済みと誤って判定しないため。
  */
 async function clearStaleMembership(db: Firestore, uid: string) {
-  const current = (await getDoc(doc(db, `users/${uid}`))).get('currentGroupId') as string | null
-  if (current === null) return
+  const current = (await getDoc(doc(db, `users/${uid}`))).get(
+    "currentGroupId",
+  ) as string | null;
+  if (current === null) return;
   const readable = await getDoc(doc(db, `groups/${current}`)).then(
     () => true,
     () => false,
-  )
-  if (!readable) await clearMembership(db, uid)
+  );
+  if (!readable) await clearMembership(db, uid);
 }
 
 /** 除外された利用者が、次に開いたときに所属を消す。 */
 export async function clearMembership(db: Firestore, uid: string) {
-  await updateDoc(doc(db, `users/${uid}`), { currentGroupId: null })
+  await updateDoc(doc(db, `users/${uid}`), { currentGroupId: null });
 }
