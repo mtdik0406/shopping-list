@@ -85,6 +85,7 @@ const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
 const editingId = ref<ItemId | undefined>();
 const editOpen = ref(false);
 let saving = false;
+let adding = false;
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
@@ -242,7 +243,9 @@ function addedMessage({ outcome }: AddedToList): string {
 }
 
 async function add(name: string, quantity: number | null) {
-  if (state.value.type !== "ready") return;
+  // 確定するまで入力欄を空にしないので、続けて押した追加を合算しないよう、確定を待つ。
+  if (adding || state.value.type !== "ready") return;
+  adding = true;
   const submitted = quickText.value;
   let result;
   try {
@@ -261,6 +264,8 @@ async function add(name: string, quantity: number | null) {
   } catch {
     showToast("追加できませんでした");
     return;
+  } finally {
+    adding = false;
   }
   if (!result.ok) {
     const { error } = result;
@@ -415,6 +420,7 @@ async function changeStore(storeId: StoreId) {
     @select="select"
     @toggle="toggle"
     @open="openItem"
+    @flashed="flash = undefined"
     @reload="attempt++"
     @more="actionsOpen = true"
   >

@@ -218,3 +218,64 @@ test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し�
   expect(await s.item("パン")).toBeUndefined();
   await expect(rowNames(page)).toHaveText(["生卵"]);
 });
+
+test("Enter を続けて押しても、1回だけ追加する", async ({ page }) => {
+  const s = await setUp(page);
+  await input(page).fill("卵");
+  await input(page).press("Enter");
+  await input(page).press("Enter");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await expect(input(page)).toHaveValue("");
+  expect(await s.item("卵")).toMatchObject({ quantity: 1 });
+});
+
+test("P01-10 相手が後から変えた商品は取り消さず、理由を出す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await mergeAsAdmin(env, await s.itemPath("卵"), {
+    purchased: true,
+    lastOpId: `${PARTNER_UID}:op1`,
+  });
+  await expect(page.getByRole("button", { name: /^卵、/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(
+    page.getByText("相手が変更したため取り消せませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({ purchased: true });
+});
+
+test("追加の時刻を持たない以前の商品は先頭に並び、チェック・名称変更できる", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  const legacy: Record<string, unknown> = itemDoc(
+    { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: s.uid },
+    `${s.uid}:seed`,
+    Timestamp.now(),
+  );
+  delete legacy.createdAt;
+  await setAsAdmin(env, await s.itemPath("豆腐"), legacy);
+  await expect(rowNames(page)).toHaveText(["豆腐", "卵"]);
+
+  await page.getByRole("button", { name: /^豆腐、/ }).click();
+  await expect.poll(async () => (await s.item("豆腐"))?.purchased).toBe(true);
+
+  await page.getByRole("button", { name: /^豆腐( |$)/ }).click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  await sheet.getByLabel("商品名").fill("木綿豆腐");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  expect(await s.item("豆腐")).toBeUndefined();
+  expect(await s.item("木綿豆腐")).toMatchObject({
+    purchased: true,
+    createdAt: expect.any(Timestamp),
+  });
+});

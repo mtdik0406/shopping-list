@@ -498,6 +498,9 @@ service cloud.firestore {
             && writable()
             && ownOpId(opId)
             && request.resource.data.keys().hasOnly(['itemId', 'createdAt', 'movedFrom'])
+            && (!('movedFrom' in request.resource.data)
+              || (request.resource.data.movedFrom is string
+                && request.resource.data.movedFrom.matches('[0-9A-F]{64}')))
             && request.resource.data.createdAt == request.time
             && getAfter(itemPath(listId, request.resource.data.itemId)).data.lastOpId == opId;
 

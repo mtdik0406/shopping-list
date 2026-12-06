@@ -15,7 +15,7 @@ const props = defineProps<{
   flash?: number | undefined;
 }>();
 
-const emit = defineEmits<{ toggle: []; open: [] }>();
+const emit = defineEmits<{ toggle: []; open: []; flashed: [] }>();
 
 // 読み上げは「牛乳、2つ、未購入。購入済みにする」。数量1は読まない（ui.md 第8章）。
 const checkLabel = computed(() =>
@@ -65,6 +65,7 @@ const checkLabel = computed(() =>
       :key="props.flash"
       class="flash"
       aria-hidden="true"
+      @animationend="emit('flashed')"
     />
   </li>
 </template>

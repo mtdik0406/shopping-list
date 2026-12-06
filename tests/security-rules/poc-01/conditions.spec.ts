@@ -403,4 +403,36 @@ describe("商品の追加の時刻（createdAt、ui.md S-12 の追加順）", ()
     );
     await assertSucceeds(move(s, itemId, "低脂肪乳", createdAt));
   });
+
+  it("操作 ID の記録の movedFrom は、商品の文書 ID の形（SHA-256 の大文字の16進）だけ", async () => {
+    const s = await sharedList(env);
+    const opId = newOpId("A");
+    const added = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "牛乳", quantity: 1, assigneeUid: "A" },
+      opId,
+    );
+    if (added.type !== "added") throw new Error(added.type);
+    const record = (movedFrom: unknown) => {
+      const id = newOpId("A");
+      const batch = writeBatch(s.a);
+      batch.update(doc(s.a, itemPath(s, added.itemId)), {
+        quantity: 2,
+        updatedAt: serverTimestamp(),
+        lastOpId: id,
+      });
+      batch.set(doc(s.a, `${listPath(s)}/ops/${id}`), {
+        ...opDoc(added.itemId),
+        movedFrom,
+      });
+      batch.update(doc(s.a, listPath(s)), bumpList());
+      return batch.commit();
+    };
+    await assertFails(record(1));
+    await assertFails(record("x".repeat(64)));
+    await assertFails(record(added.itemId.toLowerCase()));
+    await assertSucceeds(record(added.itemId));
+  });
 });

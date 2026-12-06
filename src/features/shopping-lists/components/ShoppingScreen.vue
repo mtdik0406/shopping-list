@@ -55,6 +55,8 @@ const emit = defineEmits<{
   select: [key: ViewKey];
   toggle: [item: ListItem];
   open: [item: ListItem];
+  /** 行を光らせ終えた。行を作り直しても光らせ直さないよう、呼び出し側で flash を消す。 */
+  flashed: [];
   reload: [];
   more: [];
 }>();
@@ -243,6 +245,7 @@ function assigneeOf(item: ListItem) {
             :flash="flashOf(item)"
             @toggle="emit('toggle', item)"
             @open="emit('open', item)"
+            @flashed="emit('flashed')"
           />
         </ul>
         <div v-else-if="summary.completion === 'none' || locked" class="empty">
@@ -270,6 +273,7 @@ function assigneeOf(item: ListItem) {
               :flash="flashOf(item)"
               @toggle="emit('toggle', item)"
               @open="emit('open', item)"
+              @flashed="emit('flashed')"
             />
           </ul>
         </template>
