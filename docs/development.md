@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.14
+- 版: v0.9.16
 
 ## リポジトリ推奨構成
 
@@ -94,7 +94,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 - Firestoreに保存するデータの形（フィールド名・型・ドキュメントの階層）
 - Security Rulesで許可する範囲（区分1に当たるものを除く）
-- ADRの追加・変更（「最初のユースケースを作るときに決める」点は、ADRの草案をPRに含める）
+- ADRの追加・変更
 - 実行時の依存（`dependencies`）の追加
 - 要件・受け入れ条件・UI設計の読み方が分かれる点。選んだ読み方が要件を緩める・狭めるなら区分1
 
@@ -123,18 +123,19 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 2. 静的な検査（lint・整形・型・スタイル）
 3. Vitest（ドメイン、アプリケーション）
 4. Firebase Emulator Suite + Rulesの許可/拒否テスト
-5. Vite build、PWA manifest検査
+5. Vite build、Storybook build、PWA manifest検査
 6. 秘密情報の検出、Dependabotによる依存関係の更新、脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
 7. Playwrightの代表的利用フロー（Emulator上、AC-N04の画面幅と文字サイズ）。実機試験は別ゲート。
 
 ## テスト戦略
 
+- 見た目：共通部品と下部タブの状態は Storybook（`.storybook/`）で確かめる。Figma は使わない。
 - 単体：商品名trim/正規化、文字数境界、数量の下限・上限（`requirements.md`第5章）と合算超過、いつもの数量（定番。いつもの数量として有効な値がリストの数量としても有効なこと）、編集による重複拒否、担当者と初期値（表示中の人）、呼び名、リスト名の初期値（購入予定日）、履歴スナップショット。
 - 統合：招待の24時間、宛先の照合、参加と取消の競合、1ユーザー1グループ、Rules拒否（呼び名の参照範囲を含む）、購入先参照削除拒否、同時商品追加、定番の同時登録、終了競合、利用中リスト削除と遅延チェック、未同期拒否。
 - E2E：ログイン、グループ作成（呼び名）、共有、入力欄と定番候補からの追加・合算・取り消し、担当者別（自分／相手／すべて）、購入チェック、買い物を終える（4つの入口）、履歴、引継ぎ、リスト削除、空/失敗状態。
 - 実機：iPhone Safari/PWAとAndroid Chrome/PWAで認証・永続化・再接続・アカウント切替・権限失効。キーボード表示時の入力欄、日本語変換確定のEnter、文字サイズ最大（ui.md 第10章）。
 - 品質を行カバレッジの数値だけで判定せず、振る舞い・境界・権限を検証する。
-- Rulesを手元で直すときは、`pnpm run test:rules:watch` を実行する。Rulesの試験の結果を左右するファイルを変えたときは、手元でも `pnpm run test:rules` を通す（Stop hookが実行する。対象は `.claude/hooks/check-on-stop.sh`）。末尾にファイル名を付けると対象を絞れる。同時の試験の回数は `POC_REPEAT` で減らせる（CIは10回のまま）。`test:rules`・`test:rules:watch`・`test:e2e` は、Emulatorを空いているポートで起動する（`scripts/with-emulator.mjs`）ので、worktreeを並行して使っても互いのEmulatorに接続しない。
+- Rulesを手元で直すときは、`pnpm run test:rules:watch` を実行する。Rulesの試験の結果を左右するファイルを変えたときは、手元でも `pnpm run test:rules` を通す（Stop hookが実行する。対象は `.claude/hooks/check-on-stop.sh`）。末尾にファイル名を付けると対象を絞れる。同時の試験の回数は `POC_REPEAT` で減らせる（CIは10回のまま）。`test:rules`・`test:rules:watch`・`test:e2e` は、Emulatorと、E2Eのアプリのサーバーを空いているポートで起動する（`scripts/with-emulator.mjs`）ので、worktreeを並行して使っても互いのサーバーに接続しない。
 
 ## デプロイ・運用
 

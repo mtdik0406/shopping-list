@@ -1,4 +1,5 @@
 // Firestore と Authentication の Emulator を空いているポートで起動し、終わるまでコマンドを実行する。
+// E2E のアプリのサーバーのポートも選び、E2E_APP_PORT・E2E_POC_CLIENT_PORT で渡す（playwright.config.ts が読む）。
 // worktree を並行して使っても、ポートを奪い合わず、ほかの worktree の Emulator に接続してデータを消すこともない。
 // 使い方：node scripts/with-emulator.mjs <プロジェクトID> <コマンド> [コマンドに渡す引数...]
 import { spawn } from "node:child_process";
@@ -37,7 +38,8 @@ async function freePorts(count) {
 }
 
 const base = JSON.parse(readFileSync("firebase.json", "utf8"));
-const [firestore, auth, hub, logging] = await freePorts(4);
+const [firestore, auth, hub, logging, appPort, pocClientPort] =
+  await freePorts(6);
 const config = {
   ...base,
   firestore: { ...base.firestore, rules: resolve(base.firestore.rules) },
@@ -67,7 +69,14 @@ const child = spawn(
     "firestore,auth",
     script,
   ],
-  { stdio: "inherit" },
+  {
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      E2E_APP_PORT: String(appPort),
+      E2E_POC_CLIENT_PORT: String(pocClientPort),
+    },
+  },
 );
 child.on("error", (error) => {
   rmSync(dir, { recursive: true, force: true });

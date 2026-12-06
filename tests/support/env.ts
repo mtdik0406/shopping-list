@@ -5,6 +5,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -115,4 +116,12 @@ export function mergeAsAdmin(
   data: Record<string, unknown>,
 ): Promise<void> {
   return asAdmin(env, (db) => setDoc(doc(db, path), data, { merge: true }));
+}
+
+/** 文書を消す。Rules では作れない状態を作るときに使う。 */
+export function deleteAsAdmin(
+  env: RulesTestEnvironment,
+  path: string,
+): Promise<void> {
+  return asAdmin(env, (db) => deleteDoc(doc(db, path)));
 }
