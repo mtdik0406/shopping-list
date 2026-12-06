@@ -6,9 +6,17 @@ import {
   type BrowserContext,
   type TestInfo,
 } from "@playwright/test";
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { Timestamp } from "firebase/firestore";
+import {
+  listAsAdmin,
+  readAsAdmin as readWith,
+  setAsAdmin,
+} from "../../support/env";
+import { groupDoc, memberDoc } from "../../support/firestore/documents";
+import { paths, randomAutoId } from "../../support/firestore/paths";
 import type { ClientEvent } from "./client/protocol";
-import { countAsAdmin, Device, readAsAdmin, writeAsAdmin } from "./emulator";
+import { Device, testEnv } from "./emulator";
 
 interface Shared {
   groupId: string;
@@ -20,6 +28,15 @@ interface Shared {
 }
 
 const contexts: BrowserContext[] = [];
+let env: RulesTestEnvironment;
+
+test.beforeAll(async () => {
+  env = await testEnv();
+});
+
+function readAsAdmin(path: string) {
+  return readWith(env, path);
+}
 
 async function openDevice(browser: Browser, uid: string, persistent: boolean) {
   const context = await browser.newContext();
@@ -41,25 +58,18 @@ async function sharedList(
 ): Promise<Shared> {
   const groupId = `g-${testInfo.project.name}-${String(testInfo.workerIndex)}-${String(Date.now())}`;
   const now = Timestamp.now();
-  await writeAsAdmin(`groups/${groupId}`, {
-    adminUid: "B",
+  const p = paths(groupId);
+  // A は、B の招待で参加した後の形にする。
+  await setAsAdmin(env, p.group, {
+    ...groupDoc("B", now),
     memberUids: ["B", "A"],
-    activeInvitationId: null,
-    status: "active",
-    createdAt: now,
   });
-  for (const [uid, role] of [
-    ["B", "admin"],
-    ["A", "member"],
-  ] as const) {
-    await writeAsAdmin(`groups/${groupId}/members/${uid}`, {
-      uid,
-      role,
-      nickname: uid,
-      joinedAt: now,
-      invitationId: null,
-    });
-  }
+  await setAsAdmin(env, p.member("B"), memberDoc("B", "B", null, now));
+  await setAsAdmin(
+    env,
+    p.member("A"),
+    memberDoc("A", "A", randomAutoId(), now),
+  );
   const b = await openDevice(browser, "B", false);
   await b.run("購入先", {
     name: "createStore",
@@ -225,8 +235,8 @@ for (const [scenario, partner] of Object.entries(partners)) {
           }
           if (partner.reason === "list-deleted") {
             expect(await readAsAdmin(s.list)).toBeUndefined();
-            expect(await countAsAdmin(`${s.list}/items`)).toBe(0);
-            expect(await countAsAdmin(`${s.list}/ops`)).toBe(0);
+            expect(await listAsAdmin(env, `${s.list}/items`)).toHaveLength(0);
+            expect(await listAsAdmin(env, `${s.list}/ops`)).toHaveLength(0);
           } else {
             expect(item).toMatchObject({ purchased: false });
             expect(await readAsAdmin(s.list)).toEqual(listAfterPartner);

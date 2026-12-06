@@ -4,10 +4,8 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection,
   deleteDoc,
   doc,
-  getDocs,
   increment,
   serverTimestamp,
   Timestamp,
@@ -16,7 +14,10 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, readAsAdmin } from "../poc-02/env";
+import { REPEAT } from "../../support/constants";
+import { createEnv, listAsAdmin, readAsAdmin } from "../../support/env";
+import { bumpList, itemDoc } from "../../support/firestore/documents";
+import { sha256Hex } from "../../support/firestore/hash";
 import {
   addItem,
   changeListStore,
@@ -29,13 +30,11 @@ import {
   renameStore,
   setPurchased,
   setPurchasedBlind,
-  sha256Hex,
   updateItem,
-} from "./operations";
+} from "../../support/poc-01/operations";
 import {
   race,
   repeatConcurrently,
-  REPEAT,
   sharedList,
   type ListScenario,
 } from "./scenario";
@@ -78,7 +77,7 @@ function itemWrites(
   itemId: string,
 ) {
   const list = doc(db, `groups/${s.groupId}/lists/${s.listId}`);
-  const touch = { revision: increment(1), updatedAt: serverTimestamp() };
+  const touch = bumpList();
   const newKey = `new-${uid}`;
   return [
     () =>
@@ -90,15 +89,10 @@ function itemWrites(
           db,
           `groups/${s.groupId}/lists/${s.listId}/items/${await sha256Hex(newKey)}`,
         ),
-        {
-          name: newKey,
-          nameKey: newKey,
-          quantity: 1,
-          assigneeUid: "A",
-          purchased: false,
-          updatedAt: serverTimestamp(),
-          lastOpId: `${uid}:c`,
-        },
+        itemDoc(
+          { name: newKey, nameKey: newKey, quantity: 1, assigneeUid: "A" },
+          `${uid}:c`,
+        ),
       );
       batch.update(list, touch);
       return batch.commit();
@@ -190,7 +184,7 @@ describe("P01-05 終了（FR-025・026・033・034）", () => {
       type: "list-not-active",
     });
     const list = doc(s.b, `groups/${s.groupId}/lists/${s.listId}`);
-    const touch = { revision: increment(1), updatedAt: serverTimestamp() };
+    const touch = bumpList();
     await assertFails(updateDoc(list, { ...touch, storeId: other.storeId }));
     await assertFails(updateDoc(list, { ...touch, name: "別の名前" }));
     await assertFails(
@@ -368,15 +362,11 @@ describe("P01-08 の前提：削除（FR-026・037）", () => {
     await deleteList(s.a, s.groupId, s.listId);
     await expectItemWritesRejected(s, s.b, itemId);
     expect(await listDoc(s)).toBeUndefined();
-    await env.withSecurityRulesDisabled(async (context) => {
-      const db = context.firestore() as unknown as Firestore;
-      for (const sub of ["items", "ops"]) {
-        const rest = await getDocs(
-          collection(db, `groups/${s.groupId}/lists/${s.listId}/${sub}`),
-        );
-        expect(rest.size).toBe(0);
-      }
-    });
+    for (const sub of ["items", "ops"]) {
+      expect(
+        await listAsAdmin(env, `groups/${s.groupId}/lists/${s.listId}/${sub}`),
+      ).toHaveLength(0);
+    }
   });
 
   it("削除の途中で止まっても、別の端末が続きを消せる。途中の状態では商品を書けない", async () => {
@@ -409,7 +399,7 @@ describe("P01-08 の前提：削除（FR-026・037）", () => {
   it("削除の始まりは、削除中のリストを active・closed に戻せない", async () => {
     const s = await sharedList(env);
     const list = doc(s.a, `groups/${s.groupId}/lists/${s.listId}`);
-    const touch = { revision: increment(1), updatedAt: serverTimestamp() };
+    const touch = bumpList();
     await assertSucceeds(updateDoc(list, { ...touch, status: "deleting" }));
     await assertFails(updateDoc(list, { ...touch, status: "active" }));
     await assertFails(updateDoc(list, { ...touch, status: "closed" }));

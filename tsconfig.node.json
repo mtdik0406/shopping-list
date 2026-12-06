@@ -17,6 +17,7 @@
     "eslint.config.js",
     ".dependency-cruiser.mjs",
     "stylelint.config.js",
+    "tests/support/**/*.ts",
     "tests/security-rules/**/*.ts",
     "tests/e2e/**/*.ts"
   ],

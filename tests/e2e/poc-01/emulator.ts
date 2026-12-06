@@ -1,18 +1,8 @@
 /// <reference lib="dom" />
-import {
-  initializeTestEnvironment,
-  type RulesTestEnvironment,
-} from "@firebase/rules-unit-testing";
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { BrowserContext, Page } from "@playwright/test";
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  setDoc,
-  type Firestore,
-} from "firebase/firestore";
 import { expect } from "@playwright/test";
+import { createEnv, demoProjectId } from "../../support/env";
 import type {
   ClientEvent,
   ClientOptions,
@@ -22,14 +12,10 @@ import type {
 
 /** `firebase emulators:exec` が渡すプロジェクトと Emulator の場所。 */
 function emulator() {
-  const projectId = process.env.GCLOUD_PROJECT ?? "";
   const hostAndPort = process.env.FIRESTORE_EMULATOR_HOST ?? "";
-  if (!projectId.startsWith("demo-")) {
-    throw new Error(`demo- で始まるプロジェクトで実行すること: ${projectId}`);
-  }
   const [host = "", port = ""] = hostAndPort.split(":");
   return {
-    projectId,
+    projectId: demoProjectId(),
     host,
     port: Number(port),
     origin: `http://${hostAndPort}`,
@@ -38,46 +24,10 @@ function emulator() {
 
 let env: Promise<RulesTestEnvironment> | undefined;
 
-function testEnv(): Promise<RulesTestEnvironment> {
-  env ??= initializeTestEnvironment({ projectId: emulator().projectId });
+/** Rules を外して読み書きする環境（../../support/env.ts の readAsAdmin などに渡す）。 */
+export function testEnv(): Promise<RulesTestEnvironment> {
+  env ??= createEnv();
   return env;
-}
-
-export async function writeAsAdmin(
-  path: string,
-  data: Record<string, unknown>,
-) {
-  await (
-    await testEnv()
-  ).withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore() as unknown as Firestore, path), data);
-  });
-}
-
-export async function readAsAdmin(path: string) {
-  let data: Record<string, unknown> | undefined;
-  await (
-    await testEnv()
-  ).withSecurityRulesDisabled(async (context) => {
-    data = (
-      await getDoc(doc(context.firestore() as unknown as Firestore, path))
-    ).data();
-  });
-  return data;
-}
-
-export async function countAsAdmin(collectionPath: string) {
-  let count = 0;
-  await (
-    await testEnv()
-  ).withSecurityRulesDisabled(async (context) => {
-    count = (
-      await getDocs(
-        collection(context.firestore() as unknown as Firestore, collectionPath),
-      )
-    ).size;
-  });
-  return count;
 }
 
 /** ブラウザ上の Web SDK の端末。オフラインは、ブラウザの通信の遮断と Emulator への接続の拒否で作る。 */

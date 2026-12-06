@@ -15,43 +15,18 @@ import {
 } from "firebase/firestore";
 import { parseName } from "@/shared/domain/name-policy";
 import { parseProductName, toNameKey } from "@/shared/domain/product-name";
-
-let retries = 0;
-let deniedRetries = 0;
-// 繰り返しを並行に行うときは、回ごとに別の端末を使い、端末ごとに数える。
-const retriesOf = new WeakMap<Firestore, { retries: number; denied: number }>();
-
-function recordRetry(db: Firestore, denied: boolean) {
-  retries++;
-  if (denied) deniedRetries++;
-  const c = retriesOf.get(db) ?? { retries: 0, denied: 0 };
-  c.retries++;
-  if (denied) c.denied++;
-  retriesOf.set(db, c);
-}
-
-/** 前回の呼び出しからのトランザクションの再試行の回数。同時の操作が実際に重なった証拠として記録する。 */
-export function takeRetries(): number {
-  const count = retries;
-  retries = 0;
-  return count;
-}
-
-/** 指定した端末の、前回の呼び出しからの再試行の回数と、そのうち Rules の拒否を受けて試し直した回数。 */
-export function takeRetriesOf(dbs: Firestore[]): {
-  retries: number;
-  denied: number;
-} {
-  const total = { retries: 0, denied: 0 };
-  for (const db of new Set(dbs)) {
-    const c = retriesOf.get(db);
-    if (!c) continue;
-    total.retries += c.retries;
-    total.denied += c.denied;
-    retriesOf.delete(db);
-  }
-  return total;
-}
+import {
+  bumpList,
+  itemDoc,
+  listDoc,
+  opDoc,
+  stapleDoc,
+  storeDoc,
+  storeNameDoc,
+} from "../firestore/documents";
+import { sha256Hex } from "../firestore/hash";
+import { paths } from "../firestore/paths";
+import { counted, recordRetry } from "../retries";
 
 /**
  * Emulator は、トランザクションで読んだ文書が消された・変わった後のコミットに、版の不一致ではなく
@@ -63,12 +38,8 @@ async function transact<T>(
   body: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    let tries = 0;
     try {
-      return await runTransaction(db, (tx) => {
-        if (tries++ > 0) recordRetry(db, false);
-        return body(tx);
-      });
+      return await runTransaction(db, counted(db, body));
     } catch (error) {
       if (
         (error as { code?: unknown }).code !== "permission-denied" ||
@@ -81,41 +52,10 @@ async function transact<T>(
   }
 }
 
-/** Rules の拒否を受けて試し直した回数。 */
-export function takeDeniedRetries(): number {
-  const count = deniedRetries;
-  deniedRetries = 0;
-  return count;
-}
-
-/** Rules の `hashing.sha256(...).toHexString()` と同じ大文字の16進。 */
-export async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  )
-    .join("")
-    .toUpperCase();
-}
-
 /** 操作 ID。`<uid>:` で始め、Rules は書き込んだ本人の ID であることを確かめる。同じ操作を送り直すときは同じ値を使う。 */
 export function newOpId(uid: string): string {
   return `${uid}:${crypto.randomUUID()}`;
 }
-
-const paths = (groupId: string) => ({
-  store: (id: string) => `groups/${groupId}/stores/${id}`,
-  storeName: (key: string) => `groups/${groupId}/storeNames/${key}`,
-  staple: (id: string) => `groups/${groupId}/staples/${id}`,
-  list: (id: string) => `groups/${groupId}/lists/${id}`,
-  item: (listId: string, id: string) =>
-    `groups/${groupId}/lists/${listId}/items/${id}`,
-  op: (listId: string, id: string) =>
-    `groups/${groupId}/lists/${listId}/ops/${id}`,
-});
 
 function autoId(db: Firestore, path: string): string {
   return doc(collection(db, path)).id;
@@ -143,16 +83,12 @@ export async function createStore(
   const name = parseName(input, 50);
   if (!name.ok) return { type: "invalid" };
   const p = paths(groupId);
-  const storeId = autoId(db, `groups/${groupId}/stores`);
+  const storeId = autoId(db, p.stores);
   const nameRef = doc(db, p.storeName(await sha256Hex(name.value)));
   return transact(db, async (tx) => {
     if ((await tx.get(nameRef)).exists()) return { type: "store-duplicate" };
-    tx.set(doc(db, p.store(storeId)), {
-      name: name.value,
-      iconKey,
-      revision: 0,
-    });
-    tx.set(nameRef, { storeId });
+    tx.set(doc(db, p.store(storeId)), storeDoc(name.value, iconKey));
+    tx.set(nameRef, storeNameDoc(storeId));
     return { type: "ok", storeId };
   });
 }
@@ -175,7 +111,7 @@ export async function renameStore(
     if ((await tx.get(newNameRef)).exists()) return { type: "store-duplicate" };
     tx.update(storeRef, { name: name.value });
     tx.delete(doc(db, p.storeName(await sha256Hex(current))));
-    tx.set(newNameRef, { storeId });
+    tx.set(newNameRef, storeNameDoc(storeId));
     return { type: "ok", storeId };
   });
 }
@@ -197,16 +133,10 @@ export async function deleteStore(
   return transact(db, async (tx) => {
     const store = await tx.get(storeRef);
     const lists = await getDocsFromServer(
-      query(
-        collection(db, `groups/${groupId}/lists`),
-        where("storeId", "==", storeId),
-      ),
+      query(collection(db, p.lists), where("storeId", "==", storeId)),
     );
     const staples = await getDocsFromServer(
-      query(
-        collection(db, `groups/${groupId}/staples`),
-        where("storeId", "==", storeId),
-      ),
+      query(collection(db, p.staples), where("storeId", "==", storeId)),
     );
     if (!lists.empty || !staples.empty) return { type: "store-in-use" };
     await beforeCommit?.();
@@ -249,12 +179,7 @@ export async function createStaple(
   const storeRef = doc(db, p.store(input.storeId));
   return transact(db, async (tx) => {
     if ((await tx.get(stapleRef)).exists()) return { type: "staple-duplicate" };
-    tx.set(stapleRef, {
-      storeId: input.storeId,
-      name: name.value,
-      nameKey,
-      usualQty: input.usualQty,
-    });
+    tx.set(stapleRef, stapleDoc({ ...input, name: name.value, nameKey }));
     touch(tx, storeRef);
     return { type: "ok", stapleId };
   });
@@ -286,12 +211,7 @@ export async function updateStaple(
     await tx.get(oldRef);
     if ((await tx.get(newRef)).exists()) return { type: "staple-duplicate" };
     tx.delete(oldRef);
-    tx.set(newRef, {
-      storeId: input.storeId,
-      name: name.value,
-      nameKey,
-      usualQty: input.usualQty,
-    });
+    tx.set(newRef, stapleDoc({ ...input, name: name.value, nameKey }));
     touch(tx, storeRef);
     return { type: "ok", stapleId: newId };
   });
@@ -306,21 +226,12 @@ export async function createList(
   name: string,
 ): Promise<string> {
   const p = paths(groupId);
-  const listId = autoId(db, `groups/${groupId}/lists`);
+  const listId = autoId(db, p.lists);
   const storeRef = doc(db, p.store(storeId));
   await transact(db, async (tx) => {
     const store = await tx.get(storeRef);
     if (!store.exists()) throw new Error("store-not-found");
-    tx.set(doc(db, p.list(listId)), {
-      name,
-      storeId,
-      status: "active",
-      storeNameAtClose: null,
-      closedAt: null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      revision: 0,
-    });
+    tx.set(doc(db, p.list(listId)), listDoc(name, storeId));
     touch(tx, storeRef);
   });
   return listId;
@@ -340,14 +251,10 @@ export async function changeListStore(
     if (list.get("status") !== "active") return { type: "list-not-active" };
     const store = await tx.get(storeRef);
     if (!store.exists()) throw new Error("store-not-found");
-    tx.update(listRef, bump({ storeId }));
+    tx.update(listRef, bumpList({ storeId }));
     touch(tx, storeRef);
     return { type: "ok", revision: (list.get("revision") as number) + 1 };
   });
-}
-
-function bump(extra: Record<string, unknown> = {}) {
-  return { ...extra, revision: increment(1), updatedAt: serverTimestamp() };
 }
 
 export type ListOpResult =
@@ -367,7 +274,7 @@ export async function closeList(
     const store = await tx.get(doc(db, p.store(list.get("storeId") as string)));
     tx.update(
       listRef,
-      bump({
+      bumpList({
         status: "closed",
         storeNameAtClose: store.get("name") as string,
         closedAt: serverTimestamp(),
@@ -392,7 +299,7 @@ export async function deleteList(
   await transact(db, async (tx) => {
     const list = await tx.get(listRef);
     if (!list.exists() || list.get("status") === "deleting") return;
-    tx.update(listRef, bump({ status: "deleting" }));
+    tx.update(listRef, bumpList({ status: "deleting" }));
   });
   await finishDeletingList(db, groupId, listId, { chunk });
 }
@@ -404,10 +311,8 @@ export async function finishDeletingList(
   { chunk = 10 } = {},
 ): Promise<void> {
   const p = paths(groupId);
-  for (const sub of ["items", "ops"]) {
-    const snapshot = await getDocsFromServer(
-      collection(db, `${p.list(listId)}/${sub}`),
-    );
+  for (const sub of [p.items, p.ops]) {
+    const snapshot = await getDocsFromServer(collection(db, sub(listId)));
     for (let i = 0; i < snapshot.docs.length; i += chunk) {
       const batch = writeBatch(db);
       for (const d of snapshot.docs.slice(i, i + chunk)) batch.delete(d.ref);
@@ -489,21 +394,13 @@ export async function addItem(
         updatedAt: serverTimestamp(),
         lastOpId: opId,
       });
-      tx.set(opRef, { itemId, createdAt: serverTimestamp() });
-      tx.update(listRef, bump());
+      tx.set(opRef, opDoc(itemId));
+      tx.update(listRef, bumpList());
       return { type: "merged", itemId, revision, previous };
     }
-    tx.set(itemRef, {
-      name: name.value,
-      nameKey,
-      quantity: input.quantity,
-      assigneeUid: input.assigneeUid,
-      purchased: false,
-      updatedAt: serverTimestamp(),
-      lastOpId: opId,
-    });
-    tx.set(opRef, { itemId, createdAt: serverTimestamp() });
-    tx.update(listRef, bump());
+    tx.set(itemRef, itemDoc({ ...input, name: name.value, nameKey }, opId));
+    tx.set(opRef, opDoc(itemId));
+    tx.update(listRef, bumpList());
     return { type: "added", itemId, revision };
   });
 }
@@ -547,10 +444,7 @@ export function setPurchasedBlind(
     updatedAt: serverTimestamp(),
     lastOpId: opId,
   });
-  batch.update(doc(db, p.list(listId)), {
-    revision: increment(1),
-    updatedAt: serverTimestamp(),
-  });
+  batch.update(doc(db, p.list(listId)), bumpList());
   return batch.commit();
 }
 
@@ -579,7 +473,7 @@ export async function updateItem(
       updatedAt: serverTimestamp(),
       lastOpId: opId,
     });
-    tx.update(listRef, bump());
+    tx.update(listRef, bumpList());
     return {
       type: "ok",
       revision: (list.get("revision") as number) + 1,
@@ -628,7 +522,7 @@ export async function renameItem(
         lastOpId: opId,
       });
     }
-    tx.update(listRef, bump());
+    tx.update(listRef, bumpList());
     return { type: "ok", revision, itemId: newId };
   });
 }
@@ -663,7 +557,7 @@ export async function undoAdd(
         lastOpId: undoOpId,
       });
     }
-    tx.update(listRef, bump());
+    tx.update(listRef, bumpList());
     return {
       type: "ok",
       revision: (list.get("revision") as number) + 1,

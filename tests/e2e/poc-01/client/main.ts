@@ -19,7 +19,8 @@ import {
   deleteList,
   newOpId,
   setPurchasedBlind,
-} from "../../../security-rules/poc-01/operations";
+} from "../../../support/poc-01/operations";
+import { assertDemoProject } from "../../../support/demo-project";
 import type { ClientEvent, Operation, OperationRecord } from "./protocol";
 
 let db: Firestore | undefined;
@@ -178,13 +179,8 @@ async function reconcile(): Promise<OperationRecord[]> {
 
 window.client = {
   start(options) {
-    if (!options.projectId.startsWith("demo-")) {
-      return Promise.reject(
-        new Error(
-          `demo- で始まるプロジェクトで実行すること: ${options.projectId}`,
-        ),
-      );
-    }
+    // 投げた例外は、呼び出した page.evaluate の失敗になる。
+    assertDemoProject(options.projectId);
     uid = options.uid;
     const app = initializeApp({ projectId: options.projectId, apiKey: "demo" });
     db = initializeFirestore(app, {

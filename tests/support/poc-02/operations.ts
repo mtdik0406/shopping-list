@@ -14,33 +14,18 @@ import {
   where,
   type DocumentReference,
   type Firestore,
-  type Transaction,
 } from "firebase/firestore";
-
-let retries = 0;
-
-/** 前回の呼び出しからのトランザクションの再試行の回数。同時の操作が実際に重なった証拠として記録する。 */
-export function takeRetries(): number {
-  const count = retries;
-  retries = 0;
-  return count;
-}
-
-function counted<T>(
-  body: (tx: Transaction) => Promise<T>,
-): (tx: Transaction) => Promise<T> {
-  let attempt = 0;
-  return (tx) => {
-    if (attempt++ > 0) retries++;
-    return body(tx);
-  };
-}
+import {
+  groupDoc,
+  invitationDoc,
+  memberDoc,
+  userDoc,
+} from "../firestore/documents";
+import { paths, userPath } from "../firestore/paths";
+import { counted } from "../retries";
 
 export async function registerUser(db: Firestore, uid: string) {
-  await setDoc(doc(db, `users/${uid}`), {
-    currentGroupId: null,
-    createdAt: serverTimestamp(),
-  });
+  await setDoc(doc(db, userPath(uid)), userDoc());
 }
 
 export async function createGroup(
@@ -50,27 +35,16 @@ export async function createGroup(
   { clientChecks = true } = {},
 ): Promise<string> {
   const groupRef = doc(collection(db, "groups"));
+  const p = paths(groupRef.id);
   await runTransaction(
     db,
-    counted(async (tx) => {
-      const user = await tx.get(doc(db, `users/${uid}`));
+    counted(db, async (tx) => {
+      const user = await tx.get(doc(db, userPath(uid)));
       if (clientChecks && user.get("currentGroupId") !== null)
         throw new Error("already-in-group");
-      tx.set(groupRef, {
-        adminUid: uid,
-        memberUids: [uid],
-        activeInvitationId: null,
-        status: "active",
-        createdAt: serverTimestamp(),
-      });
-      tx.set(doc(db, `groups/${groupRef.id}/members/${uid}`), {
-        uid,
-        role: "admin",
-        nickname,
-        joinedAt: serverTimestamp(),
-        invitationId: null,
-      });
-      tx.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id });
+      tx.set(groupRef, groupDoc(uid));
+      tx.set(doc(db, p.member(uid)), memberDoc(uid, nickname, null));
+      tx.update(doc(db, userPath(uid)), { currentGroupId: groupRef.id });
     }),
   );
   return groupRef.id;
@@ -90,25 +64,22 @@ export async function createInvitation(
   groupId: string,
   inviteeEmail: string,
 ): Promise<string> {
-  const groupRef = doc(db, `groups/${groupId}`);
-  const invitationRef = doc(collection(db, `groups/${groupId}/invitations`));
+  const p = paths(groupId);
+  const groupRef = doc(db, p.group);
+  const invitationRef = doc(collection(db, p.invitations));
   await runTransaction(
     db,
-    counted(async (tx) => {
+    counted(db, async (tx) => {
       const group = await tx.get(groupRef);
       const current = group.get("activeInvitationId") as string | null;
       if (current !== null) {
-        const currentRef = doc(db, `groups/${groupId}/invitations/${current}`);
+        const currentRef = doc(db, p.invitation(current));
         const previous = await tx.get(currentRef);
         if (previous.get("inviteeEmail") !== undefined) {
           tx.update(currentRef, { inviteeEmail: deleteField() });
         }
       }
-      tx.set(invitationRef, {
-        inviteeEmail: normalizeEmail(inviteeEmail),
-        createdAt: serverTimestamp(),
-        status: "active",
-      });
+      tx.set(invitationRef, invitationDoc(normalizeEmail(inviteeEmail)));
       tx.update(groupRef, { activeInvitationId: invitationRef.id });
     }),
   );
@@ -122,13 +93,10 @@ export async function revokeInvitation(
   invitationId: string,
   { clientChecks = true } = {},
 ) {
-  const invitationRef = doc(
-    db,
-    `groups/${groupId}/invitations/${invitationId}`,
-  );
+  const invitationRef = doc(db, paths(groupId).invitation(invitationId));
   await runTransaction(
     db,
-    counted(async (tx) => {
+    counted(db, async (tx) => {
       const invitation = await tx.get(invitationRef);
       if (clientChecks && invitation.get("status") !== "active")
         throw new Error("not-active");
@@ -146,7 +114,7 @@ export async function eraseExpiredInvitee(
   groupId: string,
   invitationId: string,
 ) {
-  await updateDoc(doc(db, `groups/${groupId}/invitations/${invitationId}`), {
+  await updateDoc(doc(db, paths(groupId).invitation(invitationId)), {
     inviteeEmail: deleteField(),
   });
 }
@@ -166,32 +134,24 @@ export async function joinByInvitation(
   nickname: string,
   { clientChecks = true } = {},
 ): Promise<JoinResult> {
-  const invitationRef = doc(
-    db,
-    `groups/${groupId}/invitations/${invitationId}`,
-  );
-  const userRef = doc(db, `users/${uid}`);
+  const p = paths(groupId);
+  const invitationRef = doc(db, p.invitation(invitationId));
+  const userRef = doc(db, userPath(uid));
   if (clientChecks) await clearStaleMembership(db, uid);
   return runTransaction(
     db,
-    counted(async (tx) => {
+    counted(db, async (tx) => {
       const user = await tx.get(userRef);
       if (clientChecks && user.get("currentGroupId") === groupId)
         return "already-member";
       if (clientChecks && user.get("currentGroupId") !== null)
         throw new Error("already-in-group");
       await tx.get(invitationRef);
-      tx.update(doc(db, `groups/${groupId}`), {
+      tx.update(doc(db, p.group), {
         memberUids: arrayUnion(uid),
         activeInvitationId: null,
       });
-      tx.set(doc(db, `groups/${groupId}/members/${uid}`), {
-        uid,
-        role: "member",
-        nickname,
-        joinedAt: serverTimestamp(),
-        invitationId,
-      });
+      tx.set(doc(db, p.member(uid)), memberDoc(uid, nickname, invitationId));
       tx.update(userRef, { currentGroupId: groupId });
       tx.update(invitationRef, {
         status: "consumed",
@@ -210,17 +170,15 @@ export async function removeMember(
   groupId: string,
   uid: string,
 ) {
-  const groupRef = doc(db, `groups/${groupId}`);
+  const p = paths(groupId);
+  const groupRef = doc(db, p.group);
   await runTransaction(
     db,
-    counted(async (tx) => {
+    counted(db, async (tx) => {
       const group = await tx.get(groupRef);
       const adminUid = group.get("adminUid") as string;
       const lists = await getDocs(
-        query(
-          collection(db, `groups/${groupId}/lists`),
-          where("status", "==", "active"),
-        ),
+        query(collection(db, p.lists), where("status", "==", "active")),
       );
       const items: DocumentReference[] = [];
       const touched: { ref: DocumentReference; revision: number }[] = [];
@@ -256,10 +214,10 @@ export async function removeMember(
           updatedAt: serverTimestamp(),
         });
       }
-      tx.delete(doc(db, `groups/${groupId}/members/${uid}`));
+      tx.delete(doc(db, p.member(uid)));
       tx.update(groupRef, { memberUids: [adminUid] });
       if (actorUid === uid)
-        tx.update(doc(db, `users/${uid}`), { currentGroupId: null });
+        tx.update(doc(db, userPath(uid)), { currentGroupId: null });
     }),
   );
 }
@@ -269,11 +227,11 @@ export async function removeMember(
  * 除外の直後に同じグループへ招待し直されたときに、参加済みと誤って判定しないため。
  */
 async function clearStaleMembership(db: Firestore, uid: string) {
-  const current = (await getDoc(doc(db, `users/${uid}`))).get(
+  const current = (await getDoc(doc(db, userPath(uid)))).get(
     "currentGroupId",
   ) as string | null;
   if (current === null) return;
-  const readable = await getDoc(doc(db, `groups/${current}`)).then(
+  const readable = await getDoc(doc(db, paths(current).group)).then(
     () => true,
     () => false,
   );
@@ -282,5 +240,5 @@ async function clearStaleMembership(db: Firestore, uid: string) {
 
 /** 除外された利用者が、次に開いたときに所属を消す。 */
 export async function clearMembership(db: Firestore, uid: string) {
-  await updateDoc(doc(db, `users/${uid}`), { currentGroupId: null });
+  await updateDoc(doc(db, userPath(uid)), { currentGroupId: null });
 }

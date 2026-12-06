@@ -3,24 +3,18 @@ import {
   assertSucceeds,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  Timestamp,
-  updateDoc,
-} from "firebase/firestore";
+import { doc, getDoc, Timestamp, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { EXPIRED_AGE, REPEAT } from "../../support/constants";
 import {
   createEnv,
-  HOUR,
+  mergeAsAdmin,
   readAsAdmin,
-  setInvitationAge,
-  settle,
+  setAsAdmin,
   token,
   type Token,
-  writeAsAdmin,
-} from "./env";
+} from "../../support/env";
+import { invitationDoc } from "../../support/firestore/documents";
 import {
   clearMembership,
   createGroup,
@@ -28,13 +22,11 @@ import {
   joinByInvitation,
   removeMember,
   revokeInvitation,
-} from "./operations";
-import { rawCreateInvitation, rawJoin } from "./raw";
+} from "../../support/poc-02/operations";
+import { groupWithInvitation } from "../../support/scenario";
 import { expectGroupInvariants } from "./invariants";
-import { groupWithInvitation } from "./scenario";
-
-// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
-const REPEAT = Number(process.env.POC_REPEAT ?? "10");
+import { rawCreateInvitation, rawJoin } from "./raw";
+import { setInvitationAge, settle } from "./scenario";
 
 let env: RulesTestEnvironment;
 
@@ -118,7 +110,7 @@ describe("P02-05 宛先の偽装", () => {
       rawCreateInvitation(
         s.db("A"),
         s.groupId,
-        { inviteeEmail, createdAt: serverTimestamp(), status: "active" },
+        invitationDoc(inviteeEmail),
         id,
       );
     for (const bad of [
@@ -272,16 +264,12 @@ describe("P02-11 参加成立後の招待", () => {
       rawJoin(s.db("D", 0, token("B")), "D", s.groupId, s.invitationId),
     );
     // 人数の条件だけで拒否されることを確かめるため、2人のまま有効な招待を置く（通常の操作では作れない状態）。
-    await writeAsAdmin(
+    await setAsAdmin(
       env,
       `groups/${s.groupId}/invitations/${"d".repeat(20)}`,
-      {
-        inviteeEmail: "d@example.com",
-        createdAt: Timestamp.now(),
-        status: "active",
-      },
+      invitationDoc("d@example.com", Timestamp.now()),
     );
-    await writeAsAdmin(env, `groups/${s.groupId}`, {
+    await mergeAsAdmin(env, `groups/${s.groupId}`, {
       activeInvitationId: "d".repeat(20),
     });
     await assertFails(rawJoin(s.db("D"), "D", s.groupId, "d".repeat(20)));
@@ -301,7 +289,7 @@ describe("P02-11 参加成立後の招待", () => {
     await assertFails(rawJoin(s.db("C"), "C", s.groupId, revoked));
 
     const expired = await createInvitation(admin, s.groupId, "c@example.com");
-    await setInvitationAge(env, s.groupId, expired, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, expired, EXPIRED_AGE);
     await assertFails(rawJoin(s.db("C"), "C", s.groupId, expired));
 
     const fresh = await createInvitation(admin, s.groupId, "c@example.com");

@@ -4,16 +4,15 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection,
   doc,
-  getDocs,
-  increment,
   serverTimestamp,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, readAsAdmin } from "../poc-02/env";
+import { NON_HASH_ID, REPEAT } from "../../support/constants";
+import { createEnv, listAsAdmin, readAsAdmin } from "../../support/env";
+import { bumpList, itemDoc, opDoc } from "../../support/firestore/documents";
 import {
   addItem,
   createList,
@@ -25,11 +24,11 @@ import {
   updateItem,
   type AddResult,
   type ItemOpResult,
-} from "./operations";
+} from "../../support/poc-01/operations";
+import { value } from "../../support/race";
 import {
   race,
   repeatConcurrently,
-  REPEAT,
   sharedList,
   type ListScenario,
 } from "./scenario";
@@ -48,16 +47,8 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-async function items(s: ListScenario, listId: string) {
-  let all: Record<string, unknown>[] = [];
-  await env.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore() as unknown as Firestore;
-    const snapshot = await getDocs(
-      collection(db, `groups/${s.groupId}/lists/${listId}/items`),
-    );
-    all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-  });
-  return all;
+function items(s: ListScenario, listId: string) {
+  return listAsAdmin(env, `groups/${s.groupId}/lists/${listId}/items`);
 }
 
 async function add(
@@ -70,12 +61,6 @@ async function add(
   opId = newOpId(db === s.a ? "A" : "B"),
 ) {
   return addItem(db, s.groupId, listId, { name, quantity, assigneeUid }, opId);
-}
-
-function value<T>(result: PromiseSettledResult<T> | undefined): T {
-  if (result?.status !== "fulfilled")
-    throw new Error(`rejected: ${String(result?.reason)}`);
-  return result.value;
 }
 
 describe("P01-01 購入チェックの同時更新（FR-032）", () => {
@@ -313,21 +298,13 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
     await add(s, s.a, s.listId, "牛乳", 1, "A");
     const batch = writeBatch(s.b);
     batch.set(
-      doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${"Z".repeat(64)}`),
-      {
-        name: "牛乳",
-        nameKey: "牛乳",
-        quantity: 1,
-        assigneeUid: "B",
-        purchased: false,
-        updatedAt: serverTimestamp(),
-        lastOpId: "B:x",
-      },
+      doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${NON_HASH_ID}`),
+      itemDoc(
+        { name: "牛乳", nameKey: "牛乳", quantity: 1, assigneeUid: "B" },
+        "B:x",
+      ),
     );
-    batch.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
-      revision: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    batch.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), bumpList());
     await assertFails(batch.commit());
   });
 });
@@ -391,10 +368,10 @@ describe("P01-03 上限と名称変更の重複（FR-018・020）", () => {
           lastOpId: "B:x",
         },
       );
-      batch.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
-        revision: increment(1),
-        updatedAt: serverTimestamp(),
-      });
+      batch.update(
+        doc(s.b, `groups/${s.groupId}/lists/${s.listId}`),
+        bumpList(),
+      );
       await assertFails(batch.commit());
     }
     const ok = writeBatch(s.b);
@@ -406,10 +383,7 @@ describe("P01-03 上限と名称変更の重複（FR-018・020）", () => {
         lastOpId: "B:x",
       },
     );
-    ok.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
-      revision: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    ok.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), bumpList());
     await assertSucceeds(ok.commit());
   });
 
@@ -587,10 +561,7 @@ describe("P01-06 同じ操作 ID の再送", () => {
       itemId: added.itemId,
       createdAt: serverTimestamp(),
     });
-    batch.update(doc(s.a, `groups/${s.groupId}/lists/${s.listId}`), {
-      revision: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    batch.update(doc(s.a, `groups/${s.groupId}/lists/${s.listId}`), bumpList());
     await assertFails(batch.commit());
   });
 });
@@ -599,7 +570,7 @@ describe("操作 ID と商品の結び付き（P01-06・10）", () => {
   function touchList(s: ListScenario, db: Firestore) {
     return [
       doc(db, `groups/${s.groupId}/lists/${s.listId}`),
-      { revision: increment(1), updatedAt: serverTimestamp() },
+      bumpList(),
     ] as const;
   }
 
@@ -631,10 +602,10 @@ describe("操作 ID と商品の結び付き（P01-06・10）", () => {
     if (added.type !== "added") throw new Error(added.type);
     const record = (db: Firestore, opId: string, withItem: boolean) => {
       const batch = writeBatch(db);
-      batch.set(doc(db, `groups/${s.groupId}/lists/${s.listId}/ops/${opId}`), {
-        itemId: added.itemId,
-        createdAt: serverTimestamp(),
-      });
+      batch.set(
+        doc(db, `groups/${s.groupId}/lists/${s.listId}/ops/${opId}`),
+        opDoc(added.itemId),
+      );
       if (withItem) {
         batch.update(
           doc(

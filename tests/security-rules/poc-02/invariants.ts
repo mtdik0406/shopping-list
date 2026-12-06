@@ -8,7 +8,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { expect } from "vitest";
-import { HOUR } from "./env";
+import { INVITATION_TTL } from "../../support/constants";
 
 /**
  * 同時の操作の後に、グループについて常に成り立つべきことを確かめる（FR-003〜006）。
@@ -44,7 +44,7 @@ export async function expectGroupInvariants(
       const createdAt = d.get("createdAt") as Timestamp;
       return (
         d.get("status") === "active" &&
-        createdAt.toMillis() + 24 * HOUR > Date.now()
+        createdAt.toMillis() + INVITATION_TTL > Date.now()
       );
     });
     expect(active.length).toBeLessThanOrEqual(1);

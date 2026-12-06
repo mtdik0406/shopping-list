@@ -10,15 +10,18 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, HOUR, readAsAdmin, setInvitationAge } from "./env";
+import { EXPIRED_AGE } from "../../support/constants";
+import { createEnv, readAsAdmin } from "../../support/env";
+import { invitationDoc } from "../../support/firestore/documents";
 import {
   createInvitation,
   eraseExpiredInvitee,
   joinByInvitation,
   revokeInvitation,
-} from "./operations";
+} from "../../support/poc-02/operations";
+import { groupWithInvitation } from "../../support/scenario";
 import { rawCreateInvitation, rawJoin } from "./raw";
-import { groupWithInvitation } from "./scenario";
+import { setInvitationAge } from "./scenario";
 
 let env: RulesTestEnvironment;
 
@@ -67,7 +70,7 @@ describe("P02-12 宛先のメールアドレスの削除", () => {
     await assertFails(
       eraseExpiredInvitee(s.db("A"), s.groupId, s.invitationId),
     );
-    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, s.invitationId, EXPIRED_AGE);
     // 一般の利用者は消せない。
     await assertFails(
       eraseExpiredInvitee(s.db("B"), s.groupId, s.invitationId),
@@ -82,13 +85,9 @@ describe("P02-12 宛先のメールアドレスの削除", () => {
 
   it("期限切れの後に作成すると、前の招待の宛先は同じ書き込みで消える。消さない作成は拒否する", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, s.invitationId, EXPIRED_AGE);
     await assertFails(
-      rawCreateInvitation(s.db("A"), s.groupId, {
-        inviteeEmail: "c@example.com",
-        createdAt: serverTimestamp(),
-        status: "active",
-      }),
+      rawCreateInvitation(s.db("A"), s.groupId, invitationDoc("c@example.com")),
     );
     await createInvitation(s.db("A"), s.groupId, "c@example.com");
     expect(

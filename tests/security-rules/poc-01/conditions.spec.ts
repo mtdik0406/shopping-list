@@ -10,21 +10,27 @@ import {
   doc,
   getDoc,
   increment,
-  serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { toNameKey } from "@/shared/domain/product-name";
-import { createEnv, writeAsAdmin } from "../poc-02/env";
+import { createEnv, mergeAsAdmin } from "../../support/env";
+import {
+  itemDoc,
+  listDoc,
+  stapleDoc,
+  storeDoc,
+  storeNameDoc,
+} from "../../support/firestore/documents";
+import { sha256Hex } from "../../support/firestore/hash";
 import {
   addItem,
   createStaple,
   createStore,
   newOpId,
-  sha256Hex,
-} from "./operations";
+} from "../../support/poc-01/operations";
 import { sharedList, type ListScenario } from "./scenario";
 
 let env: RulesTestEnvironment;
@@ -44,31 +50,14 @@ afterAll(async () => {
 const storePath = (s: ListScenario) =>
   `groups/${s.groupId}/stores/${s.storeId}`;
 
-function newList(name = "L") {
-  return {
-    name,
-    status: "active",
-    storeNameAtClose: null,
-    closedAt: null,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    revision: 0,
-  };
-}
-
-async function newItem(s: ListScenario, name: string) {
+async function newItem(name: string) {
   const nameKey = toNameKey(name);
   return {
     id: await sha256Hex(nameKey),
-    data: {
-      name,
-      nameKey,
-      quantity: 1,
-      assigneeUid: "A",
-      purchased: false,
-      updatedAt: serverTimestamp(),
-      lastOpId: newOpId("A"),
-    },
+    data: itemDoc(
+      { name, nameKey, quantity: 1, assigneeUid: "A" },
+      newOpId("A"),
+    ),
   };
 }
 
@@ -76,9 +65,9 @@ describe("引き継ぎ（新しいリストと同じ書き込みで商品を作�
   it("新しいリストと同じ書き込みなら、リストの版を進めずに商品を作れる", async () => {
     const s = await sharedList(env);
     const listRef = doc(collection(s.a, `groups/${s.groupId}/lists`));
-    const item = await newItem(s, "牛乳");
+    const item = await newItem("牛乳");
     const batch = writeBatch(s.a);
-    batch.set(listRef, { ...newList(), storeId: s.storeId });
+    batch.set(listRef, listDoc("L", s.storeId));
     batch.update(doc(s.a, storePath(s)), { revision: increment(1) });
     batch.set(doc(s.a, `${listRef.path}/items/${item.id}`), item.data);
     await assertSucceeds(batch.commit());
@@ -87,7 +76,7 @@ describe("引き継ぎ（新しいリストと同じ書き込みで商品を作�
   it("リストを作らずに、ないリストの商品だけを作れない", async () => {
     const s = await sharedList(env);
     const listRef = doc(collection(s.a, `groups/${s.groupId}/lists`));
-    const item = await newItem(s, "牛乳");
+    const item = await newItem("牛乳");
     await assertFails(
       setDoc(doc(s.a, `${listRef.path}/items/${item.id}`), item.data),
     );
@@ -95,7 +84,7 @@ describe("引き継ぎ（新しいリストと同じ書き込みで商品を作�
 
   it("既にあるリストには、版を進めずに商品を作れない", async () => {
     const s = await sharedList(env);
-    const item = await newItem(s, "牛乳");
+    const item = await newItem("牛乳");
     await assertFails(
       setDoc(
         doc(s.a, `groups/${s.groupId}/lists/${s.listId}/items/${item.id}`),
@@ -131,10 +120,10 @@ describe("購入先", () => {
       [2, assertFails],
     ] as const) {
       const batch = writeBatch(s.a);
-      batch.set(doc(collection(s.a, `groups/${s.groupId}/lists`)), {
-        ...newList(),
-        storeId: s.storeId,
-      });
+      batch.set(
+        doc(collection(s.a, `groups/${s.groupId}/lists`)),
+        listDoc("L", s.storeId),
+      );
       batch.update(doc(s.a, storePath(s)), { revision: increment(step) });
       await expected(batch.commit());
     }
@@ -158,12 +147,10 @@ describe("購入先名の索引", () => {
     const s = await sharedList(env);
     const storeRef = doc(collection(s.a, `groups/${s.groupId}/stores`));
     const batch = writeBatch(s.a);
-    batch.set(storeRef, { name: "スーパー", iconKey: null, revision: 0 });
+    batch.set(storeRef, storeDoc("スーパー"));
     batch.set(
       doc(s.a, `groups/${s.groupId}/storeNames/${await sha256Hex("スーパー")}`),
-      {
-        storeId: storeRef.id,
-      },
+      storeNameDoc(storeRef.id),
     );
     await assertFails(batch.commit());
   });
@@ -178,7 +165,7 @@ describe("定番", () => {
         s.a,
         `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/${nameKey}`)}`,
       ),
-      { storeId: s.storeId, name, nameKey, usualQty },
+      stapleDoc({ storeId: s.storeId, name, nameKey, usualQty }),
     );
     batch.update(doc(s.a, storePath(s)), { revision: increment(1) });
     return batch.commit();
@@ -231,7 +218,7 @@ describe("グループの状態", () => {
     const s = await sharedList(env);
     const list = doc(s.b, `groups/${s.groupId}/lists/${s.listId}`);
     await assertSucceeds(getDoc(list));
-    await writeAsAdmin(env, `groups/${s.groupId}`, { status: "closed" });
+    await mergeAsAdmin(env, `groups/${s.groupId}`, { status: "closed" });
     await assertFails(getDoc(list));
   });
 });
