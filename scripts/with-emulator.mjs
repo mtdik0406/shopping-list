@@ -1,4 +1,4 @@
-// Firestore Emulator を空いているポートで起動し、終わるまでコマンドを実行する。
+// Firestore と Authentication の Emulator を空いているポートで起動し、終わるまでコマンドを実行する。
 // worktree を並行して使っても、ポートを奪い合わず、ほかの worktree の Emulator に接続してデータを消すこともない。
 // 使い方：node scripts/with-emulator.mjs <プロジェクトID> <コマンド> [コマンドに渡す引数...]
 import { spawn } from "node:child_process";
@@ -16,7 +16,7 @@ if (!projectId?.startsWith("demo-") || !command) {
   process.exit(2);
 }
 
-// 3つのサーバーを同時に開いたまま番号を受け取り、同じ番号が返らないようにする。
+// サーバーを同時に開いたまま番号を受け取り、同じ番号が返らないようにする。
 async function freePorts(count) {
   const servers = await Promise.all(
     Array.from(
@@ -37,13 +37,14 @@ async function freePorts(count) {
 }
 
 const base = JSON.parse(readFileSync("firebase.json", "utf8"));
-const [firestore, hub, logging] = await freePorts(3);
+const [firestore, auth, hub, logging] = await freePorts(4);
 const config = {
   ...base,
   firestore: { ...base.firestore, rules: resolve(base.firestore.rules) },
   emulators: {
     ...base.emulators,
     firestore: { ...base.emulators?.firestore, port: firestore },
+    auth: { ...base.emulators?.auth, port: auth },
     hub: { port: hub },
     logging: { port: logging },
   },
@@ -63,7 +64,7 @@ const child = spawn(
     "--project",
     projectId,
     "--only",
-    "firestore",
+    "firestore,auth",
     script,
   ],
   { stdio: "inherit" },

@@ -40,6 +40,15 @@ export default defineConfig({
       command: `pnpm run build && pnpm exec vite preview --port ${String(APP_PORT)} --strictPort`,
       url: `http://localhost:${String(APP_PORT)}`,
       reuseExistingServer: false,
+      // scripts/with-emulator.mjs が選んだ Emulator の場所を、ビルドしたアプリに埋め込む。
+      env: {
+        VITE_FIREBASE_API_KEY: "demo-api-key",
+        VITE_FIREBASE_PROJECT_ID: process.env.GCLOUD_PROJECT ?? "",
+        VITE_FIREBASE_AUTH_DOMAIN: `localhost:${String(APP_PORT)}`,
+        VITE_FIREBASE_AUTH_EMULATOR_HOST:
+          process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "",
+        VITE_FIRESTORE_EMULATOR_HOST: process.env.FIRESTORE_EMULATOR_HOST ?? "",
+      },
     },
     {
       command: `pnpm exec vite --config vite.e2e.config.ts --port ${String(POC_CLIENT_PORT)} --strictPort`,

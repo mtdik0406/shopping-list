@@ -6,9 +6,9 @@ import App from "@/App.vue";
 import { routes } from "@/app/router";
 
 describe("App", () => {
-  it("ルートで仮の画面を表示する", async () => {
+  it("ログインの画面を表示する", async () => {
     const router = createRouter({ history: createMemoryHistory(), routes });
-    await router.push("/");
+    await router.push("/login");
     await router.isReady();
 
     const wrapper = mount(App, {
@@ -16,5 +16,6 @@ describe("App", () => {
     });
 
     expect(wrapper.get("h1").text()).toBe("買い物リスト");
+    expect(wrapper.get("button").text()).toBe("Googleでログイン");
   });
 });

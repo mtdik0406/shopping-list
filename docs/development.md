@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.13
+- 版: v0.9.14
 
 ## リポジトリ推奨構成
 
@@ -33,14 +33,8 @@ firebase.json
 - `shared/domain`から参照してよいアプリ内のコードは`shared/domain`と`shared/utils`だけ、`shared/utils`からは`shared/utils`だけとする。`shared/`から`features/`は参照しない。
 - `features/*`の`components`・`application`・`infrastructure`は、`shared/domain`と`shared/utils`を直接参照してよい。
 - `application`は、同じ`features/*`の`domain`に加えて、調整に必要なほかの`features/*`の`domain`も参照してよい。判定は`application`に書かず、そのルールを置いた`domain`に書く。
-- 次の点は、最初のユースケースを作るときに決める。
-  - `components`からの`features/*`の参照
-  - `application`どうしの参照
-  - Repositoryインターフェースの置き場所
-  - `infrastructure`からの`features/*`の参照（同じ`features/*`を含む）
-  - `application`から`infrastructure`への参照
-  - `components`・`application`・`infrastructure`からの`shared/firebase`・`shared/components`の参照
-  - 複数の`features/*`にまたがるユースケースの置き場所
+- `components`・`application`・`infrastructure`・`shared/firebase`・`shared/components`から参照してよいアプリ内のコード、Repositoryインターフェースの置き場所、複数の`features/*`にまたがるユースケースの置き場所は、ADR 0020に従う。`application`どうしは参照せず、`application`は`infrastructure`を参照しない。Repositoryの実装は`src/app`が組み立てて渡す。
+- IDと、確かめた後の名前・数量は、branded typeで表す（ADR 0020）。
 - `features/*/domain`と`shared/domain`の業務ルールは、純粋関数で書く（ADR 0004）。
 - `features/*/domain`・`shared/domain`・`shared/utils`は、Vue・Pinia・Firebase・検証ライブラリに、直接にも間接にも依存しない（検証ライブラリについてはADR 0004）。
 - この節の参照と依存の制限は、型だけの参照（`import type`）にも適用する。
