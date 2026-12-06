@@ -10,6 +10,8 @@ import { firestoreGroupRepository } from "@/features/groups/infrastructure/fires
 import { firestoreMemberDirectory } from "@/features/groups/infrastructure/firestore-member-directory";
 import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
+import type { StapleReader } from "@/features/staples/application/staple-reader";
+import { firestoreStapleReader } from "@/features/staples/infrastructure/firestore-staple-reader";
 import type { StoreRepository } from "@/features/stores/application/store-repository";
 import { firestoreStoreRepository } from "@/features/stores/infrastructure/firestore-store-repository";
 import { firebaseServices } from "@/shared/firebase";
@@ -21,6 +23,7 @@ export interface Services {
   readonly members: MemberDirectory;
   readonly lists: ShoppingListRepository;
   readonly stores: StoreRepository;
+  readonly staples: StapleReader;
 }
 
 let services: Services | undefined;
@@ -36,6 +39,7 @@ export function appServices(): Services {
       members: firestoreMemberDirectory(db),
       lists: firestoreShoppingListRepository(db),
       stores: firestoreStoreRepository(db),
+      staples: firestoreStapleReader(db),
     };
   }
   return services;

@@ -1,0 +1,426 @@
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { expect, type Page, test } from "@playwright/test";
+import { Timestamp } from "firebase/firestore";
+import {
+  createEnv,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../support/env";
+import {
+  itemDoc,
+  listDoc,
+  memberDoc,
+  stapleDoc,
+  storeDoc,
+} from "../support/firestore/documents";
+import { sha256Hex } from "../support/firestore/hash";
+import { paths, randomAutoId } from "../support/firestore/paths";
+import { findGroupByAdminNickname } from "./support/groups";
+import { signInAsMember } from "./support/session";
+
+let env: RulesTestEnvironment;
+
+test.beforeAll(async () => {
+  env = await createEnv();
+});
+
+test.afterAll(async () => {
+  await env.cleanup();
+});
+
+const PARTNER_UID = "partnerUid";
+const PARTNER = "花子";
+
+/**
+ * 相手のいるグループに、スーパーの空のリストと、スーパー・ドラッグストアの定番を置く。
+ * 相手は呼び名を表示するためだけのメンバーで、ログインしない。
+ */
+async function setUp(page: Page) {
+  const account = await signInAsMember(page);
+  const { group, adminUid } = await findGroupByAdminNickname(
+    env,
+    account.displayName,
+  );
+  const groupId = group.id as string;
+  const p = paths(groupId);
+  await mergeAsAdmin(env, p.group, { memberUids: [adminUid, PARTNER_UID] });
+  await setAsAdmin(
+    env,
+    p.member(PARTNER_UID),
+    memberDoc(PARTNER_UID, PARTNER, randomAutoId()),
+  );
+  const store = randomAutoId();
+  const drugstore = randomAutoId();
+  const listId = randomAutoId();
+  await setAsAdmin(env, p.store(store), storeDoc("スーパー"));
+  await setAsAdmin(env, p.store(drugstore), storeDoc("ドラッグストア"));
+  for (const [storeId, name, usualQty] of [
+    [store, "牛乳", 2],
+    [store, "納豆", 1],
+    [drugstore, "シャンプー", 1],
+  ] as const)
+    await setAsAdmin(
+      env,
+      p.staple(await sha256Hex(`${storeId}/${name}`)),
+      stapleDoc({ storeId, name, nameKey: name, usualQty }),
+    );
+  await setAsAdmin(env, p.list(listId), listDoc("11月23日（月）", store));
+  await page.goto(`/lists/${listId}`);
+  await expect(page.getByText("商品なし")).toBeVisible();
+  return {
+    uid: adminUid,
+    listId,
+    store,
+    paths: p,
+    itemPath: async (name: string) => p.item(listId, await sha256Hex(name)),
+    item: async (name: string) =>
+      readAsAdmin(env, p.item(listId, await sha256Hex(name))),
+  };
+}
+
+const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
+const rowNames = (page: Page) => page.locator("main li .name");
+
+async function type(page: Page, name: string) {
+  await input(page).fill(name);
+  await input(page).press("Enter");
+}
+
+test("AC-08・13 定番の候補と入力欄から追加し、同じ商品は合算して取り消せる", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+
+  // 候補はリストの購入先の定番で、いつもの数量を示す（FR-015）。
+  await input(page).click();
+  const panel = page.getByRole("region", { name: "スーパーの定番" });
+  await expect(
+    panel.getByRole("button", { name: /^(?!候補を閉じる)/ }),
+  ).toHaveText(["牛乳 ×2", "納豆"]);
+  await panel.getByRole("button", { name: "牛乳 ×2" }).click();
+  await expect(page.getByText("牛乳 を追加")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "牛乳 ×2" })).toHaveCount(0);
+  expect(await s.item("牛乳")).toMatchObject({
+    quantity: 2,
+    assigneeUid: s.uid,
+    purchased: false,
+  });
+
+  // 入力した文字で絞り込み、一致しなければ↑で追加する。
+  await input(page).fill("納");
+  await expect(panel.getByRole("button", { name: "納豆" })).toBeVisible();
+  await input(page).fill("卵");
+  await expect(panel.getByText("一致なし。↑で追加")).toBeVisible();
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await expect(input(page)).toHaveValue("");
+  await expect(rowNames(page)).toHaveText(["牛乳", "卵"]);
+
+  // 購入済みの同じ商品へ追加すると、合算して未購入に戻す（FR-020・021）。
+  await page.getByRole("button", { name: /^牛乳、/ }).click();
+  await expect.poll(async () => (await s.item("牛乳"))?.purchased).toBe(true);
+  await type(page, " ぎゅうにゅう ");
+  await expect(page.getByText("ぎゅうにゅう を追加")).toBeVisible();
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(page.getByText("取り消しました")).toBeVisible();
+  expect(await s.item("ぎゅうにゅう")).toBeUndefined();
+
+  await type(page, "牛乳");
+  await expect(page.getByText("牛乳 ×4（合算）")).toBeVisible();
+  expect(await s.item("牛乳")).toMatchObject({ quantity: 4, purchased: false });
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(page.getByText("取り消しました")).toBeVisible();
+  expect(await s.item("牛乳")).toMatchObject({ quantity: 2, purchased: true });
+
+  // 定番の名前を入れたときは、いつもの数量で追加する。合算で上限を超える追加は、入力欄の上に理由を出して保存しない。
+  await mergeAsAdmin(env, await s.itemPath("牛乳"), { quantity: 9 });
+  await type(page, "牛乳");
+  await expect(page.getByRole("alert")).toHaveText("合計11：9を超えます");
+  await expect(input(page)).toHaveValue("牛乳");
+  expect(await s.item("牛乳")).toMatchObject({ quantity: 9 });
+});
+
+test("合算した商品が表示中の担当にないときは、トーストに担当を付ける", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await setAsAdmin(
+    env,
+    await s.itemPath("豆腐"),
+    itemDoc(
+      { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: PARTNER_UID },
+      `${PARTNER_UID}:seed`,
+      Timestamp.now(),
+    ),
+  );
+  await type(page, "豆腐");
+  await expect(
+    page.getByText(`豆腐 ×2（合算）（担当 ${PARTNER}）`),
+  ).toBeVisible();
+  expect(await s.item("豆腐")).toMatchObject({ assigneeUid: PARTNER_UID });
+});
+
+test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し、確認して削除する", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await type(page, "パン");
+  await expect(page.getByText("パン を追加")).toBeVisible();
+  const created = (await s.item("卵"))?.createdAt as Timestamp;
+
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  const open = (name: string) =>
+    page.getByRole("button", { name: new RegExp(`^${name}( |$)`) }).click();
+
+  // 同じ商品の数量と担当を変える。
+  await open("卵");
+  await sheet.getByRole("button", { name: "数量を増やす" }).click();
+  await sheet.getByRole("button", { name: PARTNER }).click();
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({
+    quantity: 2,
+    assigneeUid: PARTNER_UID,
+  });
+
+  // 名前の変更で新しい文書へ移しても、追加の時刻を引き継いで元の位置に残る。
+  await page.getByRole("button", { name: /^すべて/ }).click();
+  await open("卵");
+  await sheet.getByLabel("商品名").fill("生卵");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  // トランザクションの書き込みは確定してから画面に出る。
+  await expect(rowNames(page)).toHaveText(["生卵", "パン"]);
+  expect(await s.item("卵")).toBeUndefined();
+  expect(await s.item("生卵")).toMatchObject({
+    quantity: 2,
+    assigneeUid: PARTNER_UID,
+    createdAt: created,
+  });
+
+  // ほかの商品と重複する名前は、合算せずに拒否する（FR-018）。
+  await open("パン");
+  await sheet.getByLabel("商品名").fill("生卵");
+  await expect(sheet.getByText("『生卵』と重複しています")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "保存" })).toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+
+  // 削除はシートの中で確かめてから行う。
+  await sheet.getByRole("button", { name: "商品を削除" }).click();
+  await expect(
+    sheet.getByText("「パン」をリストから削除します。元に戻せません。"),
+  ).toBeVisible();
+  await sheet.getByRole("button", { name: "削除する" }).click();
+  await expect(page.getByText("削除しました")).toBeVisible();
+  expect(await s.item("パン")).toBeUndefined();
+  await expect(rowNames(page)).toHaveText(["生卵"]);
+});
+
+test("Enter を続けて押しても、1回だけ追加する", async ({ page }) => {
+  const s = await setUp(page);
+  await input(page).fill("卵");
+  await input(page).press("Enter");
+  await input(page).press("Enter");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await expect(input(page)).toHaveValue("");
+  expect(await s.item("卵")).toMatchObject({ quantity: 1 });
+});
+
+test("P01-10 相手が後から変えた商品は取り消さず、理由を出す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await mergeAsAdmin(env, await s.itemPath("卵"), {
+    purchased: true,
+    lastOpId: `${PARTNER_UID}:op1`,
+  });
+  await expect(page.getByRole("button", { name: /^卵、/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(
+    page.getByText("相手が変更したため取り消せませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({ purchased: true });
+});
+
+test("追加の時刻を持たない以前の商品は先頭に並び、チェック・名称変更できる", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  const legacy: Record<string, unknown> = itemDoc(
+    { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: s.uid },
+    `${s.uid}:seed`,
+    Timestamp.now(),
+  );
+  delete legacy.createdAt;
+  await setAsAdmin(env, await s.itemPath("豆腐"), legacy);
+  await expect(rowNames(page)).toHaveText(["豆腐", "卵"]);
+
+  await page.getByRole("button", { name: /^豆腐、/ }).click();
+  await expect.poll(async () => (await s.item("豆腐"))?.purchased).toBe(true);
+
+  await page.getByRole("button", { name: /^豆腐( |$)/ }).click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  await sheet.getByLabel("商品名").fill("木綿豆腐");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  expect(await s.item("豆腐")).toBeUndefined();
+  expect(await s.item("木綿豆腐")).toMatchObject({
+    purchased: true,
+    createdAt: expect.any(Timestamp),
+  });
+});
+
+test("別の候補を続けて押すと、どれも追加する", async ({ page }) => {
+  const s = await setUp(page);
+  await input(page).click();
+  const panel = page.getByRole("region", { name: "スーパーの定番" });
+  // 前の追加が確定する前に、次の候補を押す。
+  await panel.getByRole("button", { name: "牛乳 ×2" }).click();
+  await panel.getByRole("button", { name: "納豆" }).click();
+  await expect(rowNames(page)).toHaveCount(2);
+  expect(await s.item("牛乳")).toMatchObject({ quantity: 2 });
+  expect(await s.item("納豆")).toMatchObject({ quantity: 1 });
+});
+
+test("編集シートの保存は変えた項目だけを書き、開いている間の相手の変更を残す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await page.getByRole("button", { name: "すべて" }).click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+
+  // 担当だけを変える間に、相手が数量を変える。
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await mergeAsAdmin(env, await s.itemPath("卵"), { quantity: 3 });
+  await sheet.getByRole("button", { name: PARTNER }).click();
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({
+    quantity: 3,
+    assigneeUid: PARTNER_UID,
+  });
+
+  // 名前だけを変えて移す間に、相手が数量を変える。移した商品は移す時点の数量を持つ。
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await mergeAsAdmin(env, await s.itemPath("卵"), { quantity: 5 });
+  await sheet.getByLabel("商品名").fill("生卵");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(rowNames(page)).toHaveText(["生卵"]);
+  expect(await s.item("生卵")).toMatchObject({
+    quantity: 5,
+    assigneeUid: PARTNER_UID,
+  });
+});
+
+test("追加の後に自分が変えた商品は取り消さず、自分の変更だと示す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await mergeAsAdmin(env, await s.itemPath("卵"), {
+    purchased: true,
+    lastOpId: `${s.uid}:later`,
+  });
+  await expect(page.getByRole("button", { name: /^卵、/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(
+    page.getByText("後から変更したため取り消せませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toBeDefined();
+});
+
+test("表示中の担当に出ない行へ合算しても、後で表示を切り替えたときに光らせない", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await setAsAdmin(
+    env,
+    await s.itemPath("豆腐"),
+    itemDoc(
+      { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: PARTNER_UID },
+      `${PARTNER_UID}:seed`,
+      Timestamp.now(),
+    ),
+  );
+  await type(page, "豆腐");
+  await expect(
+    page.getByText(`豆腐 ×2（合算）（担当 ${PARTNER}）`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "すべて" }).click();
+  await expect(rowNames(page)).toHaveText(["豆腐"]);
+  await expect(page.locator("main li .flash")).toHaveCount(0);
+});
+
+test("削除して同じ名前で追加し直された商品には、前に開いた編集・削除を適用しない", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+
+  // 相手が削除して同じ名前で追加し直す。
+  const readd = async (opId: string, at: number) =>
+    setAsAdmin(
+      env,
+      await s.itemPath("卵"),
+      itemDoc(
+        { name: "卵", nameKey: "卵", quantity: 1, assigneeUid: PARTNER_UID },
+        `${PARTNER_UID}:${opId}`,
+        Timestamp.fromMillis(at),
+      ),
+    );
+
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await sheet.getByRole("button", { name: "数量を増やす" }).click();
+  await readd("x1", Date.now() + 60_000);
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため保存できませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({ quantity: 1 });
+
+  await sheet.getByRole("button", { name: "商品を削除" }).click();
+  await readd("x2", Date.now() + 120_000);
+  await sheet.getByRole("button", { name: "削除する" }).click();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため削除できませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({
+    lastOpId: `${PARTNER_UID}:x2`,
+  });
+});
+
+test("取り消しは、追加を送ったリストに対して行う", async ({ page }) => {
+  const s = await setUp(page);
+  const other = randomAutoId();
+  await setAsAdmin(env, s.paths.list(other), listDoc("週末", s.store));
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+
+  // トーストが出ている間に別のリストを開いてから取り消す。
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
+  await page.getByRole("button", { name: /週末/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("週末");
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(page.getByText("取り消しました")).toBeVisible();
+  expect(await s.item("卵")).toBeUndefined();
+});
