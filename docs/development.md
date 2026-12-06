@@ -123,7 +123,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 2. 静的な検査（lint・整形・型・スタイル）
 3. Vitest（ドメイン、アプリケーション）
 4. Firebase Emulator Suite + Rulesの許可/拒否テスト
-5. Vite build、PWA manifest検査
+5. Vite build、Storybook build、PWA manifest検査
 6. 秘密情報の検出、Dependabotによる依存関係の更新、脆弱性の検査（理由はADR 0003）、GitHub Actionsの権限最小化
 7. Playwrightの代表的利用フロー（Emulator上、AC-N04の画面幅と文字サイズ）。実機試験は別ゲート。
 
