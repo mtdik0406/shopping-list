@@ -15,7 +15,11 @@ import {
 } from "@lucide/vue";
 import { computed } from "vue";
 
-const props = defineProps<{ iconKey: string | null }>();
+const props = defineProps<{
+  iconKey: string | null;
+  /** 名前と並べるチップの中では、枠を付けず、読み上げもしない。 */
+  plain?: boolean;
+}>();
 
 // iconKey の12種（architecture.md 第4章 stores）。読み上げの名前はプロトタイプに合わせる。
 const ICONS = {
@@ -41,7 +45,13 @@ const shown = computed(() =>
 </script>
 
 <template>
-  <span class="store-icon" role="img" :aria-label="shown.label">
+  <component
+    :is="shown.icon"
+    v-if="props.plain"
+    :size="20"
+    aria-hidden="true"
+  />
+  <span v-else class="store-icon" role="img" :aria-label="shown.label">
     <component :is="shown.icon" :size="22" aria-hidden="true" />
   </span>
 </template>
