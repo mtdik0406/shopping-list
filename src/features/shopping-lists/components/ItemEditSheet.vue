@@ -5,7 +5,7 @@ import type { Member } from "../domain/assignee";
 import {
   checkItemEdit,
   type ItemChanges,
-  type ItemValues,
+  type ItemIdentity,
   type ListItem,
 } from "../domain/item";
 import { parseQuantity } from "../domain/quantity";
@@ -23,14 +23,19 @@ const props = defineProps<{
   viewerUid: UserUid;
 }>();
 
-const emit = defineEmits<{ save: [changes: ItemChanges]; delete: [] }>();
+// 保存は開いた時の商品、削除は確かめた時の商品を渡す。その後に削除・追加し直された商品は変えない。
+const emit = defineEmits<{
+  save: [changes: ItemChanges, opened: ItemIdentity];
+  delete: [confirmed: ItemIdentity];
+}>();
 
 const name = ref("");
 const quantity = ref(1);
 const assigneeUid = ref<UserUid>(props.viewerUid);
 const confirming = ref(false);
+const confirmed = shallowRef<ItemIdentity>(props.item);
 // 開いた時の値。保存では、ここから変えた項目だけを渡し、開いている間の相手の変更を上書きしない。
-const opened = shallowRef<ItemValues>(props.item);
+const opened = shallowRef<ListItem>(props.item);
 
 // 開くたびに商品の今の値に戻す。
 watch(
@@ -99,7 +104,12 @@ const unavailableReason = computed(() => {
 });
 
 function save() {
-  if (checked.value.ok) emit("save", changes.value);
+  if (checked.value.ok) emit("save", changes.value, opened.value);
+}
+
+function confirmDelete() {
+  confirmed.value = props.item;
+  confirming.value = true;
 }
 </script>
 
@@ -160,12 +170,7 @@ function save() {
         >
           保存
         </AppButton>
-        <AppButton
-          variant="ghost"
-          block
-          class="danger"
-          @click="confirming = true"
-        >
+        <AppButton variant="ghost" block class="danger" @click="confirmDelete">
           商品を削除
         </AppButton>
       </div>
@@ -177,7 +182,7 @@ function save() {
           <AppButton variant="secondary" @click="confirming = false">
             やめる
           </AppButton>
-          <AppButton variant="danger" @click="emit('delete')">
+          <AppButton variant="danger" @click="emit('delete', confirmed)">
             削除する
           </AppButton>
         </div>

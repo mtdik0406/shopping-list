@@ -1,6 +1,7 @@
 import type {
   ItemEdit,
   ItemId,
+  ItemIdentity,
   ItemState,
   ListItem,
   TotalExceedsMax,
@@ -63,8 +64,12 @@ export type UndoError =
   | { readonly code: "changed-by-other" }
   | { readonly code: "changed-by-self" };
 
+/** 画面で選んだ後に、同じ ID の商品が削除・追加し直された。 */
+export type ItemReplaced = { readonly code: "item-replaced" };
+
 export type EditItemError =
   | ListNotActive
+  | ItemReplaced
   | { readonly code: "item-not-found" }
   | { readonly code: "item-duplicate"; readonly name: string };
 
@@ -125,15 +130,16 @@ export interface ShoppingListRepository {
   editItem(
     groupId: GroupId,
     listId: ListId,
-    itemId: ItemId,
+    item: ItemIdentity,
     edit: ItemEdit,
     opId: OpId,
   ): Promise<Result<ItemId, EditItemError>>;
+  /** 画面で選んだ商品と、読んだ商品が違えば消さない。既に消えていれば成功とする。 */
   deleteItem(
     groupId: GroupId,
     listId: ListId,
-    itemId: ItemId,
-  ): Promise<Result<void, ListNotActive>>;
+    item: ItemIdentity,
+  ): Promise<Result<void, ListNotActive | ItemReplaced>>;
   /** 利用中のリストだけを変える。商品は変えない（FR-017）。 */
   changeStore(
     groupId: GroupId,

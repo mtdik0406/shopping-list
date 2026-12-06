@@ -30,6 +30,7 @@ import {
 import type {
   ItemChanges,
   ItemId,
+  ItemIdentity,
   ListItem,
 } from "@/features/shopping-lists/domain/item";
 import {
@@ -255,7 +256,6 @@ async function add(name: string, quantity: number | null) {
       services.lists,
       target(),
       state.value.list,
-      state.value.items,
       {
         name,
         quantity: quantity ?? DEFAULT_QUANTITY,
@@ -301,7 +301,7 @@ async function add(name: string, quantity: number | null) {
 
 async function undo(added: AddedToList) {
   try {
-    const result = await undoAddToList(services.lists, target(), added);
+    const result = await undoAddToList(services.lists, added);
     if (result.ok) {
       showToast("取り消しました");
       return;
@@ -337,7 +337,7 @@ function openItem(item: ListItem) {
   editOpen.value = true;
 }
 
-async function saveItem(changes: ItemChanges) {
+async function saveItem(changes: ItemChanges, opened: ItemIdentity) {
   const item = editingItem.value;
   if (saving || state.value.type !== "ready" || !item) return;
   saving = true;
@@ -348,6 +348,7 @@ async function saveItem(changes: ItemChanges) {
       state.value.list,
       state.value.items,
       item,
+      opened,
       changes,
       memberUids.value,
     );
@@ -360,6 +361,10 @@ async function saveItem(changes: ItemChanges) {
       showToast(`『${result.error.name}』と重複しています`);
       return;
     }
+    if (result.error.code === "item-replaced") {
+      showToast("商品が削除・追加し直されたため保存できませんでした");
+      return;
+    }
   } catch {
     // 下で知らせる。
   } finally {
@@ -368,20 +373,23 @@ async function saveItem(changes: ItemChanges) {
   showToast("保存できませんでした");
 }
 
-async function deleteItem() {
-  const item = editingItem.value;
-  if (saving || state.value.type !== "ready" || !item) return;
+async function deleteItem(confirmed: ItemIdentity) {
+  if (saving || state.value.type !== "ready") return;
   saving = true;
   try {
     const result = await deleteListItem(
       services.lists,
       target(),
       state.value.list,
-      item,
+      confirmed,
     );
     if (result.ok) {
       editOpen.value = false;
       showToast("削除しました");
+      return;
+    }
+    if (result.error.code === "item-replaced") {
+      showToast("商品が削除・追加し直されたため削除できませんでした");
       return;
     }
   } catch {

@@ -19,7 +19,12 @@ import {
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { toNameKey } from "@/shared/domain/product-name";
-import { createEnv, mergeAsAdmin, readAsAdmin } from "../../support/env";
+import {
+  createEnv,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../../support/env";
 import {
   bumpList,
   itemDoc,
@@ -256,18 +261,23 @@ describe("商品の追加の時刻（createdAt、ui.md S-12 の追加順）", ()
     from: string,
     name: string,
     createdAt: Timestamp,
-    { deleteFrom = true, movedFrom = from } = {},
+    {
+      deleteFrom = true,
+      movedFrom = from,
+      opId = newOpId("A"),
+      writeRecord = true,
+    } = {},
   ) {
     const nameKey = toNameKey(name);
     const to = await sha256Hex(nameKey);
-    const opId = newOpId("A");
     const batch = writeBatch(s.a);
     if (deleteFrom) batch.delete(doc(s.a, itemPath(s, from)));
     batch.set(doc(s.a, itemPath(s, to)), {
       ...itemDoc({ name, nameKey, quantity: 1, assigneeUid: "A" }, opId),
       createdAt,
     });
-    batch.set(doc(s.a, `${listPath(s)}/ops/${opId}`), opDoc(to, movedFrom));
+    if (writeRecord)
+      batch.set(doc(s.a, `${listPath(s)}/ops/${opId}`), opDoc(to, movedFrom));
     batch.update(doc(s.a, listPath(s)), bumpList());
     return batch.commit();
   }
@@ -401,6 +411,58 @@ describe("商品の追加の時刻（createdAt、ui.md S-12 の追加順）", ()
     await assertFails(
       move(s, itemId, "低脂肪乳", createdAt, { movedFrom: egg.itemId }),
     );
+    await assertSucceeds(move(s, itemId, "低脂肪乳", createdAt));
+  });
+
+  it("引き継ぐ根拠の記録は、この書き込みで作る、この商品を指す記録だけ", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const createdAt = (await createdAtOf(s, itemId)) as Timestamp;
+    const to = await sha256Hex(toNameKey("低脂肪乳"));
+    // 前からある記録（過去の名称変更の記録など）では引き継げない。
+    const past = newOpId("A");
+    await setAsAdmin(env, `${listPath(s)}/ops/${past}`, {
+      itemId: to,
+      createdAt: Timestamp.now(),
+      movedFrom: itemId,
+    });
+    await assertFails(
+      move(s, itemId, "低脂肪乳", createdAt, {
+        opId: past,
+        writeRecord: false,
+      }),
+    );
+    // 同じ書き込みで別の商品（卵）を指す記録では引き継げない。
+    const egg = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "卵", quantity: 1, assigneeUid: "A" },
+      newOpId("A"),
+    );
+    if (egg.type !== "added") throw new Error(egg.type);
+    const other = newOpId("A");
+    const nameKey = toNameKey("低脂肪乳");
+    const batch = writeBatch(s.a);
+    batch.delete(doc(s.a, itemPath(s, itemId)));
+    batch.set(doc(s.a, itemPath(s, to)), {
+      ...itemDoc(
+        { name: "低脂肪乳", nameKey, quantity: 1, assigneeUid: "A" },
+        other,
+      ),
+      createdAt,
+    });
+    batch.update(doc(s.a, itemPath(s, egg.itemId)), {
+      quantity: 2,
+      updatedAt: serverTimestamp(),
+      lastOpId: other,
+    });
+    batch.set(
+      doc(s.a, `${listPath(s)}/ops/${other}`),
+      opDoc(egg.itemId, itemId),
+    );
+    batch.update(doc(s.a, listPath(s)), bumpList());
+    await assertFails(batch.commit());
     await assertSucceeds(move(s, itemId, "低脂肪乳", createdAt));
   });
 

@@ -16,6 +16,7 @@ import type { ShoppingListRepository } from "../application/shopping-list-reposi
 import {
   checkItemRename,
   type ItemId,
+  isSameItem,
   type ListItem,
   mergeInto,
 } from "../domain/item";
@@ -69,6 +70,7 @@ function toItem(snapshot: DocumentSnapshot): ListItem {
     assigneeUid: snapshot.get("assigneeUid") as UserUid,
     purchased: snapshot.get("purchased") as boolean,
     createdAt: createdAt instanceof Timestamp ? createdAt.toDate() : null,
+    lastOpId: snapshot.get("lastOpId") as string,
   };
 }
 
@@ -315,7 +317,8 @@ export function firestoreShoppingListRepository(
       });
     },
 
-    async editItem(groupId, listId, itemId, edit, opId) {
+    async editItem(groupId, listId, expected, edit, opId) {
+      const itemId = expected.id;
       const list = listRef(groupId, listId);
       const from = doc(list, "items", itemId);
       const nextId =
@@ -331,6 +334,8 @@ export function firestoreShoppingListRepository(
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(from);
         if (!current.exists()) return err({ code: "item-not-found" } as const);
+        if (!isSameItem(toItem(current), expected))
+          return err({ code: "item-replaced" } as const);
         if (edit.name === undefined || nextId === itemId) {
           tx.update(from, values);
         } else {
@@ -368,12 +373,17 @@ export function firestoreShoppingListRepository(
       });
     },
 
-    deleteItem(groupId, listId, itemId) {
+    deleteItem(groupId, listId, expected) {
       const list = listRef(groupId, listId);
+      const itemDoc = doc(list, "items", expected.id);
       return transact(db, async (tx) => {
         if ((await tx.get(list)).get("status") !== "active")
           return err({ code: "list-not-active" } as const);
-        tx.delete(doc(list, "items", itemId));
+        const current = await tx.get(itemDoc);
+        if (!current.exists()) return ok(undefined);
+        if (!isSameItem(toItem(current), expected))
+          return err({ code: "item-replaced" } as const);
+        tx.delete(itemDoc);
         bump(tx, list);
         return ok(undefined);
       });

@@ -27,6 +27,7 @@ function item(
     assigneeUid: uid(assignee),
     purchased,
     createdAt: new Date(++clock),
+    lastOpId: "a:op",
   };
 }
 

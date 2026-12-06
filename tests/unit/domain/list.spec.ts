@@ -73,6 +73,7 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     assigneeUid: uid("a"),
     purchased: false,
     createdAt: null,
+    lastOpId: "a:op",
   };
   const egg: ListItem = {
     ...milk,
@@ -80,6 +81,7 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     name: "卵",
     purchased: true,
     createdAt: null,
+    lastOpId: "a:op",
   };
   const tofu: ListItem = {
     ...milk,

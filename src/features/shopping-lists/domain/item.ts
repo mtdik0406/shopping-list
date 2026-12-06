@@ -37,6 +37,22 @@ export interface ListItem extends ItemValues {
   readonly purchased: boolean;
   /** このリストに初めて載った時刻。項目を持たない以前の商品は null。 */
   readonly createdAt: Date | null;
+  /** 最後に書いた操作の ID（ADR 0014）。 */
+  readonly lastOpId: string;
+}
+
+export type ItemIdentity = Pick<ListItem, "id" | "createdAt" | "lastOpId">;
+
+/**
+ * 同じ商品か。削除の後に同じ名前で追加し直すと、文書 ID は同じだが追加の時刻と最後の操作が変わる。
+ * 自分の追加が確定する前に見た追加の時刻は端末の見積もりなので、最後の操作が同じなら同じ商品とする。
+ */
+export function isSameItem(a: ItemIdentity, b: ItemIdentity): boolean {
+  return (
+    a.id === b.id &&
+    ((a.createdAt?.getTime() ?? null) === (b.createdAt?.getTime() ?? null) ||
+      a.lastOpId === b.lastOpId)
+  );
 }
 
 /** 合算の取り消しで戻す値。 */

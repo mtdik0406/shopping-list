@@ -71,6 +71,8 @@ async function setUp(page: Page) {
   return {
     uid: adminUid,
     listId,
+    store,
+    paths: p,
     itemPath: async (name: string) => p.item(listId, await sha256Hex(name)),
     item: async (name: string) =>
       readAsAdmin(env, p.item(listId, await sha256Hex(name))),
@@ -365,4 +367,60 @@ test("表示中の担当に出ない行へ合算しても、後で表示を切�
   await page.getByRole("button", { name: "すべて" }).click();
   await expect(rowNames(page)).toHaveText(["豆腐"]);
   await expect(page.locator("main li .flash")).toHaveCount(0);
+});
+
+test("削除して同じ名前で追加し直された商品には、前に開いた編集・削除を適用しない", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+
+  // 相手が削除して同じ名前で追加し直す。
+  const readd = async (opId: string, at: number) =>
+    setAsAdmin(
+      env,
+      await s.itemPath("卵"),
+      itemDoc(
+        { name: "卵", nameKey: "卵", quantity: 1, assigneeUid: PARTNER_UID },
+        `${PARTNER_UID}:${opId}`,
+        Timestamp.fromMillis(at),
+      ),
+    );
+
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await sheet.getByRole("button", { name: "数量を増やす" }).click();
+  await readd("x1", Date.now() + 60_000);
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため保存できませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({ quantity: 1 });
+
+  await sheet.getByRole("button", { name: "商品を削除" }).click();
+  await readd("x2", Date.now() + 120_000);
+  await sheet.getByRole("button", { name: "削除する" }).click();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため削除できませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({
+    lastOpId: `${PARTNER_UID}:x2`,
+  });
+});
+
+test("取り消しは、追加を送ったリストに対して行う", async ({ page }) => {
+  const s = await setUp(page);
+  const other = randomAutoId();
+  await setAsAdmin(env, s.paths.list(other), listDoc("週末", s.store));
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+
+  // トーストが出ている間に別のリストを開いてから取り消す。
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
+  await page.getByRole("button", { name: /週末/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("週末");
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(page.getByText("取り消しました")).toBeVisible();
+  expect(await s.item("卵")).toBeUndefined();
 });

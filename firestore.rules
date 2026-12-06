@@ -455,8 +455,14 @@ service cloud.firestore {
           }
 
           // 名称変更で新しい ID の文書へ移すときは、元の商品が初めて載った時刻を引き継ぐ。
-          // 元の商品は、同じ書き込みで作る操作 ID の記録の movedFrom で示し、同じ書き込みで消す。
-          function movedItem(from, data) {
+          // 元の商品は、この書き込みで新しく作るこの商品の操作 ID の記録の movedFrom で示し、同じ書き込みで消す。
+          function movedItem(data) {
+            return !exists(opPath(listId, data.lastOpId))
+              && getAfter(opPath(listId, data.lastOpId)).data.itemId == itemId
+              && movedFrom(getAfter(opPath(listId, data.lastOpId)).data.movedFrom, data);
+          }
+
+          function movedFrom(from, data) {
             return from is string
               && from != itemId
               && exists(itemPath(listId, from))
@@ -472,7 +478,7 @@ service cloud.firestore {
             && validItem(request.resource.data)
             && request.resource.data.createdAt is timestamp
             && (request.resource.data.createdAt == request.time
-              || movedItem(getAfter(opPath(listId, request.resource.data.lastOpId)).data.movedFrom, request.resource.data))
+              || movedItem(request.resource.data))
             && itemId == sha256Hex(request.resource.data.nameKey)
             && request.resource.data.assigneeUid in groupAfter().memberUids;
 

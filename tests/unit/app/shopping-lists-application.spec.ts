@@ -34,6 +34,7 @@ const item = {
   assigneeUid: "b" as UserUid,
   purchased: false,
   createdAt: null,
+  lastOpId: "a:op",
 };
 
 function repository() {
@@ -213,12 +214,11 @@ describe("入力欄からの追加と取り消し（FR-018〜021、ui.md S-12）
       lists,
       target,
       active,
-      [item],
       { name: " 卵 ", quantity: 2, assigneeUid: "a" as UserUid },
       members,
       "x1",
     );
-    expect(result).toMatchObject({ ok: true, value: { opId: "a:x1" } });
+    expect(result).toMatchObject({ ok: true, value: { target, opId: "a:x1" } });
     expect(lists.addOrMerge).toHaveBeenCalledWith(
       target.groupId,
       target.listId,
@@ -227,28 +227,39 @@ describe("入力欄からの追加と取り消し（FR-018〜021、ui.md S-12）
     );
   });
 
-  it("終了済みのリストと、画面の商品で上限を超える合算は送らない", async () => {
+  it("終了済みのリストと、上限を超える入力は送らない。合算後の上限はサーバーの商品で決める", async () => {
     const lists = repository();
     const input = { name: "牛乳", quantity: 8, assigneeUid: "a" as UserUid };
-    expect(
-      await addToList(lists, target, closed, [item], input, members),
-    ).toEqual({ ok: false, error: { code: "list-not-active" } });
-    expect(
-      await addToList(lists, target, active, [item], input, members),
-    ).toEqual({
+    expect(await addToList(lists, target, closed, input, members)).toEqual({
       ok: false,
-      error: { code: "total-exceeds-max", total: 10, max: 9 },
+      error: { code: "list-not-active" },
     });
+    expect(
+      (
+        await addToList(
+          lists,
+          target,
+          active,
+          { ...input, quantity: 10 },
+          members,
+        )
+      ).ok,
+    ).toBe(false);
     expect(lists.addOrMerge).not.toHaveBeenCalled();
+    // 画面では 牛乳×2 が見えていても、合算するかはトランザクションで決める。
+    await addToList(lists, target, active, input, members);
+    expect(lists.addOrMerge).toHaveBeenCalledTimes(1);
   });
 
   it("合算の取り消しは、合算の前の値と追加の操作 ID を渡す", async () => {
     const lists = repository();
     const previous = { quantity: 2, purchased: true };
+    // 追加を送ったリストで取り消す（取り消す時に別のリストを開いていても）。
+    const sent = { ...target, listId: "l-sent" as ListId };
     await undoAddToList(
       lists,
-      target,
       {
+        target: sent,
         opId: "a:x1" as OpId,
         outcome: {
           type: "merged",
@@ -263,7 +274,7 @@ describe("入力欄からの追加と取り消し（FR-018〜021、ui.md S-12）
     );
     expect(lists.undoAddition).toHaveBeenCalledWith(
       target.groupId,
-      target.listId,
+      "l-sent",
       { itemId: "i1", addOpId: "a:x1", previous },
       "a:x2",
     );
@@ -278,24 +289,35 @@ describe("商品の編集と削除（FR-018）", () => {
   it("確かめた値を送る。重複する名前は送らない", async () => {
     const lists = repository();
     const egg = { ...item, id: itemId("i2"), name: "卵" };
+    const opened = { id: egg.id, createdAt: new Date(1), lastOpId: "a:op1" };
     await editListItem(
       lists,
       target,
       active,
       [item, egg],
       egg,
+      opened,
       { name: "生卵", quantity: 3, assigneeUid: "a" as UserUid },
       members,
       "x1",
     );
     // 何も変えなければ書かない。
     expect(
-      await editListItem(lists, target, active, [item, egg], egg, {}, members),
+      await editListItem(
+        lists,
+        target,
+        active,
+        [item, egg],
+        egg,
+        egg,
+        {},
+        members,
+      ),
     ).toEqual(ok(itemId("i2")));
     expect(lists.editItem).toHaveBeenCalledWith(
       target.groupId,
       target.listId,
-      "i2",
+      opened,
       { name: "生卵", quantity: 3, assigneeUid: "a" },
       "a:x1",
     );
@@ -305,6 +327,7 @@ describe("商品の編集と削除（FR-018）", () => {
         target,
         active,
         [item, egg],
+        egg,
         egg,
         { name: "牛乳", quantity: 1, assigneeUid: "a" as UserUid },
         members,
@@ -320,6 +343,10 @@ describe("商品の編集と削除（FR-018）", () => {
       error: { code: "list-not-active" },
     });
     await deleteListItem(lists, target, active, item);
-    expect(lists.deleteItem).toHaveBeenCalledTimes(1);
+    expect(lists.deleteItem).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      item,
+    );
   });
 });

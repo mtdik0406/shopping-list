@@ -3,6 +3,7 @@ import { itemId, uid } from "./ids";
 import {
   addItem,
   checkItemEdit,
+  isSameItem,
   type ListItem,
   mergeInto,
 } from "@/features/shopping-lists/domain/item";
@@ -16,6 +17,7 @@ const milk: ListItem = {
   assigneeUid: uid("a"),
   purchased: true,
   createdAt: null,
+  lastOpId: "a:op",
 };
 
 describe("T-INV-03 商品の追加と合算", () => {
@@ -59,6 +61,7 @@ describe("T-INV-03 商品の追加と合算", () => {
           assigneeUid: uid("a"),
           purchased: false,
           createdAt: null,
+          lastOpId: "a:op",
         },
         previous: { quantity: 2, purchased: true },
       },
@@ -131,6 +134,7 @@ describe("AC-12 商品の編集（FR-018・019・022）", () => {
     assigneeUid: uid("c"),
     purchased: false,
     createdAt: null,
+    lastOpId: "a:op",
   };
   const items = [milk, egg];
   const edit = (
@@ -188,5 +192,36 @@ describe("AC-12 商品の編集（FR-018・019・022）", () => {
       ok: false,
       error: { code: "assignee-not-member" },
     });
+  });
+});
+
+describe("削除して同じ名前で追加し直された商品の見分け", () => {
+  const opened = { id: itemId("i1"), createdAt: new Date(1), lastOpId: "a:1" };
+
+  it("追加の時刻か最後の操作が同じなら、同じ商品とする", () => {
+    expect(isSameItem(opened, { ...opened, lastOpId: "b:2" })).toBe(true);
+    // 自分の追加が確定する前に見た時刻は見積もり。
+    expect(isSameItem(opened, { ...opened, createdAt: new Date(5) })).toBe(
+      true,
+    );
+    const legacy = { ...opened, createdAt: null };
+    expect(isSameItem(legacy, { ...legacy, lastOpId: "b:2" })).toBe(true);
+  });
+
+  it("どちらも違うか、ID が違えば、別の商品とする", () => {
+    expect(
+      isSameItem(opened, {
+        ...opened,
+        createdAt: new Date(5),
+        lastOpId: "b:2",
+      }),
+    ).toBe(false);
+    expect(
+      isSameItem(
+        { ...opened, createdAt: null },
+        { ...opened, createdAt: new Date(5), lastOpId: "b:2" },
+      ),
+    ).toBe(false);
+    expect(isSameItem(opened, { ...opened, id: itemId("i2") })).toBe(false);
   });
 });

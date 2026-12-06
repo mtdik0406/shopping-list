@@ -32,6 +32,7 @@ function item(name: string, assignee: string, purchased = false): ListItem {
     assigneeUid: uid(assignee),
     purchased,
     createdAt: null,
+    lastOpId: "a:op",
   };
 }
 
@@ -93,6 +94,7 @@ describe("表示中の担当の商品（FR-023・ui.md S-12）", () => {
       ...item(name, "a"),
       id: itemId(id),
       createdAt: ms === null ? null : new Date(ms),
+      lastOpId: "a:op",
     });
     const summary = summarizeView(
       [
