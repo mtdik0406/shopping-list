@@ -156,3 +156,26 @@ test("AC-24 除外を検知すると「グループから外れました」を�
     currentGroupId: null,
   });
 });
+
+test("AC-24 所属の印が指すグループがなくなっていても、［はじめに戻る］で印を消してはじめに進む", async ({
+  page,
+}) => {
+  const account = newAccount();
+  await openApp(page);
+  await signIn(page, account);
+  await createGroup(page, account.displayName);
+  const { adminUid } = await findGroupByAdminNickname(account.displayName);
+
+  // グループの削除が終わった後と同じく、印だけが残る。
+  await mergeAsAdmin(env, `users/${adminUid}`, {
+    currentGroupId: randomAutoId(),
+  });
+  await page.reload();
+  await expect(page).toHaveURL(/\/removed$/);
+
+  await page.getByRole("button", { name: "はじめに戻る" }).click();
+  await expect(page).toHaveURL(/\/welcome$/);
+  expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
+    currentGroupId: null,
+  });
+});

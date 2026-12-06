@@ -14,14 +14,21 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, readAsAdmin } from "../../support/env";
+import {
+  createEnv,
+  device,
+  mergeAsAdmin,
+  readAsAdmin,
+} from "../../support/env";
 import { bumpList, itemDoc } from "../../support/firestore/documents";
 import { sha256Hex } from "../../support/firestore/hash";
+import { randomAutoId } from "../../support/firestore/paths";
 import {
   clearMembership,
   createGroup,
   createInvitation,
   joinByInvitation,
+  registerUser,
   removeMember,
 } from "../../support/poc-02/operations";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
@@ -198,5 +205,40 @@ describe("P02-07 脱退・除外", () => {
     expect((await readAsAdmin(env, `groups/${s.groupId}`))?.memberUids).toEqual(
       ["A", "B"],
     );
+  });
+});
+
+describe("所属の印が指すグループがない（Issue #116）", () => {
+  /** B の印が、存在しないグループを指す。グループの削除が終わった後と同じ。 */
+  async function lostMark() {
+    const db = (uid: string) => device(env, uid);
+    for (const uid of ["B", "D"]) await registerUser(db(uid), uid);
+    await mergeAsAdmin(env, "users/B", { currentGroupId: randomAutoId() });
+    return db;
+  }
+
+  it("対照：本人は印を消せ、新しいグループを作れる", async () => {
+    const db = await lostMark();
+    await assertSucceeds(clearMembership(db("B"), "B"));
+    expect((await readAsAdmin(env, "users/B"))?.currentGroupId).toBeNull();
+    await assertSucceeds(createGroup(db("B"), "B", "B"));
+  });
+
+  it("他人の印は消せない", async () => {
+    const db = await lostMark();
+    await assertFails(
+      updateDoc(doc(db("D"), "users/B"), { currentGroupId: null }),
+    );
+  });
+
+  it.each([
+    [
+      "ほかの項目も変える",
+      { currentGroupId: null, createdAt: serverTimestamp() },
+    ],
+    ["別のグループに付け替える", { currentGroupId: randomAutoId() }],
+  ])("拒否する：%s", async (_label, data) => {
+    const db = await lostMark();
+    await assertFails(updateDoc(doc(db("B"), "users/B"), data));
   });
 });

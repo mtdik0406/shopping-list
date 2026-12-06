@@ -75,12 +75,13 @@ service cloud.firestore {
             && uid in getAfter(groupPath(request.resource.data.currentGroupId)).data.memberUids)
         );
 
-      // 脱退・除外の後：本人が所属を消す。
+      // 脱退・除外の後と、印が指すグループがない（削除の後など）とき：本人が所属を消す。
       allow update: if signedIn() && request.auth.uid == uid
         && changedOnly(['currentGroupId'])
         && resource.data.currentGroupId is string
         && request.resource.data.currentGroupId == null
-        && !(uid in getAfter(groupPath(resource.data.currentGroupId)).data.memberUids);
+        && (!exists(groupPath(resource.data.currentGroupId))
+          || !(uid in getAfter(groupPath(resource.data.currentGroupId)).data.memberUids));
     }
 
     match /groups/{groupId} {
