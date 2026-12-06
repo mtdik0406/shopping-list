@@ -160,7 +160,7 @@ test("AC-02 呼び名は前後の空白を除いて20文字まで。超えると
   await expect(create).toBeEnabled();
 });
 
-test("除外された後に残った所属の印を消し、はじめにを開く（ADR 0010）", async ({
+test("AC-24 除外を検知すると「グループから外れました」を出し、［はじめに戻る］で所属の印を消す（ADR 0010）", async ({
   page,
 }) => {
   const account = newAccount();
@@ -180,6 +180,19 @@ test("除外された後に残った所属の印を消し、はじめにを開�
     currentGroupId: otherGroupId,
   });
   await page.reload();
+  await expect(page).toHaveURL(/\/removed$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "グループから外れました",
+  );
+
+  // ［はじめに戻る］を押すまでは印を残し、開き直しても同じ画面を出す。
+  await page.goto("/welcome");
+  await expect(page).toHaveURL(/\/removed$/);
+  expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
+    currentGroupId: otherGroupId,
+  });
+
+  await page.getByRole("button", { name: "はじめに戻る" }).click();
   await expect(page).toHaveURL(/\/welcome$/);
   expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
     currentGroupId: null,

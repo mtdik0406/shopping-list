@@ -4,7 +4,7 @@ import type {
   GroupRepository,
   Membership,
 } from "@/features/groups/application/group-repository";
-import { resolveMembership } from "@/features/groups/application/membership";
+import { clearLostMembership } from "@/features/groups/application/membership";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { ok } from "@/shared/utils/result";
@@ -20,21 +20,12 @@ function repository(membership: Membership) {
   } satisfies GroupRepository;
 }
 
-describe("起動時の所属", () => {
-  it("除外された後に残った所属の印を消し、未所属にする（ADR 0010）", async () => {
+describe("除外された後の所属の印", () => {
+  it("［はじめに戻る］で印を消し、未所属にする（ADR 0010）", async () => {
     const groups = repository({ type: "lost" });
-    expect(await resolveMembership(groups, uid)).toEqual({ type: "none" });
+    expect(await clearLostMembership(groups, uid)).toEqual({ type: "none" });
     expect(groups.clearMembership).toHaveBeenCalledWith(uid);
   });
-
-  it.each<Membership>([{ type: "none" }, { type: "member", groupId }])(
-    "所属が分かれば、印を変えない（%j）",
-    async (membership) => {
-      const groups = repository(membership);
-      expect(await resolveMembership(groups, uid)).toEqual(membership);
-      expect(groups.clearMembership).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("グループの作成（FR-002）", () => {

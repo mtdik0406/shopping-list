@@ -7,6 +7,7 @@ import {
 import { type Access, redirectFor, type SessionState } from "./access";
 import LoginPage from "../pages/LoginPage.vue";
 import PlaceholderPage from "../pages/PlaceholderPage.vue";
+import RemovedPage from "../pages/RemovedPage.vue";
 import UnavailablePage from "../pages/UnavailablePage.vue";
 import WelcomePage from "../pages/WelcomePage.vue";
 import { useSessionStore } from "../providers/session";
@@ -38,6 +39,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { access: "member" },
   },
   {
+    path: "/removed",
+    name: "removed",
+    component: RemovedPage,
+    meta: { access: "removed" },
+  },
+  {
     path: "/unavailable",
     name: "unavailable",
     component: UnavailablePage,
@@ -58,7 +65,7 @@ function installSessionGuard(router: Router) {
           ? {
               phase: "ready",
               signedIn: true,
-              member: session.membership.type === "member",
+              membership: session.membership.type,
             }
           : { phase: "ready", signedIn: false };
     const home = redirectFor(to.meta.access, state);
