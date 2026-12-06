@@ -1,7 +1,16 @@
-import type { ItemId, ListItem } from "../domain/item";
+import type {
+  ItemEdit,
+  ItemId,
+  ItemState,
+  ListItem,
+  TotalExceedsMax,
+  ValidNewItem,
+} from "../domain/item";
 import type { ActiveList, ClosedList, ListId, ListName } from "../domain/list";
 import type { OpId } from "../domain/op-id";
+import type { Quantity } from "../domain/quantity";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { Observer, Unsubscribe } from "@/shared/utils/observer";
 import type { Result } from "@/shared/utils/result";
@@ -22,6 +31,37 @@ export type CreateListError = { readonly code: "store-not-found" };
 
 export type ChangeListStoreError =
   { readonly code: "list-not-active" } | { readonly code: "store-not-found" };
+
+export type ListNotActive = { readonly code: "list-not-active" };
+
+/** サーバーで確定した追加・合算。already-applied は、同じ操作 ID の操作が確定済みだったこと（ADR 0014）。 */
+export type AddOutcome =
+  | { readonly type: "added"; readonly itemId: ItemId; readonly name: string }
+  | {
+      readonly type: "merged";
+      readonly itemId: ItemId;
+      readonly name: string;
+      readonly quantity: Quantity;
+      readonly assigneeUid: UserUid;
+      readonly previous: ItemState;
+    }
+  | { readonly type: "already-applied" };
+
+export type AddToListError = ListNotActive | TotalExceedsMax;
+
+/** 取り消す追加・合算。合算なら、合算の前の値に戻す。 */
+interface UndoTarget {
+  readonly itemId: ItemId;
+  readonly addOpId: OpId;
+  readonly previous: ItemState | null;
+}
+
+export type UndoError = ListNotActive | { readonly code: "changed-by-other" };
+
+export type EditItemError =
+  | ListNotActive
+  | { readonly code: "item-not-found" }
+  | { readonly code: "item-duplicate"; readonly name: string };
 
 export interface ShoppingListRepository {
   /** グループのリストを、新しく作った順で購読する。 */
@@ -55,6 +95,39 @@ export interface ShoppingListRepository {
     groupId: GroupId,
     list: { readonly name: ListName; readonly storeId: StoreId },
   ): Promise<Result<ListId, CreateListError>>;
+  /**
+   * 追加・合算（FR-018〜021）。サーバーの商品を読んで決め、同じ書き込みで操作 ID を記録する（ADR 0012・0014）。
+   * オンラインでだけ成立する。
+   */
+  addOrMerge(
+    groupId: GroupId,
+    listId: ListId,
+    item: ValidNewItem,
+    opId: OpId,
+  ): Promise<Result<AddOutcome, AddToListError>>;
+  /** 商品の最後の操作が取り消す追加・合算のときだけ取り消す（ADR 0014）。 */
+  undoAddition(
+    groupId: GroupId,
+    listId: ListId,
+    target: UndoTarget,
+    opId: OpId,
+  ): Promise<Result<void, UndoError>>;
+  /**
+   * 名前・数量・担当を変える。正規化後の名前が変わるときは、追加の時刻を引き継いで新しい ID の文書へ移し、
+   * 移す先があれば拒否する（FR-018、ADR 0012）。変えた後の商品の ID を返す。
+   */
+  editItem(
+    groupId: GroupId,
+    listId: ListId,
+    itemId: ItemId,
+    edit: ItemEdit,
+    opId: OpId,
+  ): Promise<Result<ItemId, EditItemError>>;
+  deleteItem(
+    groupId: GroupId,
+    listId: ListId,
+    itemId: ItemId,
+  ): Promise<Result<void, ListNotActive>>;
   /** 利用中のリストだけを変える。商品は変えない（FR-017）。 */
   changeStore(
     groupId: GroupId,

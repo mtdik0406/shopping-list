@@ -12,6 +12,9 @@ const members = [
   { uid: uid("b"), nickname: "花子" },
 ];
 
+// 行は追加順なので、作った順に追加の時刻を進める。
+let clock = 0;
+
 function item(
   name: string,
   assignee: string,
@@ -23,6 +26,7 @@ function item(
     quantity,
     assigneeUid: uid(assignee),
     purchased,
+    createdAt: new Date(++clock),
   };
 }
 

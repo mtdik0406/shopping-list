@@ -11,9 +11,11 @@ const props = defineProps<{
   assignee?: AssigneeLabel | undefined;
   /** 終了済みのリスト。チェックを変えられない。 */
   locked: boolean;
+  /** 追加・合算した行を光らせる。値が変わるたびに光らせ直す。 */
+  flash?: number | undefined;
 }>();
 
-const emit = defineEmits<{ toggle: [] }>();
+const emit = defineEmits<{ toggle: []; open: [] }>();
 
 // 読み上げは「牛乳、2つ、未購入。購入済みにする」。数量1は読まない（ui.md 第8章）。
 const checkLabel = computed(() =>
@@ -44,20 +46,33 @@ const checkLabel = computed(() =>
         />
       </span>
     </button>
-    <div class="body">
+    <component
+      :is="props.locked ? 'div' : 'button'"
+      :type="props.locked ? undefined : 'button'"
+      class="body"
+      @click="props.locked || emit('open')"
+    >
       <span class="name">{{ props.item.name }}</span>
       <span v-if="props.assignee" class="meta">
         <MemberAvatar :label="props.assignee" />
       </span>
-    </div>
+    </component>
     <span v-if="props.item.quantity >= 2" class="quantity" aria-hidden="true">
       ×{{ props.item.quantity }}
     </span>
+    <span
+      v-if="props.flash !== undefined"
+      :key="props.flash"
+      class="flash"
+      aria-hidden="true"
+    />
   </li>
 </template>
 
 <style scoped>
 .row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   min-height: var(--row-min-h);
@@ -123,8 +138,43 @@ const checkLabel = computed(() =>
   flex-direction: column;
   gap: var(--space-1);
   align-items: flex-start;
+  align-self: stretch;
+  justify-content: center;
   min-width: 0;
   padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.body {
+  cursor: pointer;
+}
+
+button.body:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.flash {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-done-soft);
+  opacity: 0;
+  pointer-events: none;
+  animation: row-flash var(--dur-row-flash) ease-out;
+}
+
+@keyframes row-flash {
+  0%,
+  30% {
+    opacity: 1;
+  }
 }
 
 .name {

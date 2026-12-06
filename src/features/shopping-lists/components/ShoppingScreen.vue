@@ -9,7 +9,7 @@ import {
 import { computed } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
-import type { ListItem } from "../domain/item";
+import type { ItemId, ListItem } from "../domain/item";
 import {
   acceptsChanges,
   type ActiveList,
@@ -46,12 +46,15 @@ const props = defineProps<{
   members: readonly Member[];
   viewerUid: UserUid;
   viewKey: ViewKey;
+  /** 追加・合算して光らせる行。seq が変わるたびに光らせ直す。 */
+  flash?: { readonly itemId: ItemId; readonly seq: number } | undefined;
 }>();
 
 const emit = defineEmits<{
   back: [];
   select: [key: ViewKey];
   toggle: [item: ListItem];
+  open: [item: ListItem];
   reload: [];
   more: [];
 }>();
@@ -105,6 +108,10 @@ const progress = computed(() => {
   const total = done + summary.value.unpurchased.length;
   return total === 0 ? undefined : { done, total };
 });
+
+function flashOf(item: ListItem) {
+  return props.flash?.itemId === item.id ? props.flash.seq : undefined;
+}
 
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
@@ -233,7 +240,9 @@ function assigneeOf(item: ListItem) {
             :item="item"
             :assignee="assigneeOf(item)"
             :locked="locked"
+            :flash="flashOf(item)"
             @toggle="emit('toggle', item)"
+            @open="emit('open', item)"
           />
         </ul>
         <div v-else-if="summary.completion === 'none' || locked" class="empty">
@@ -258,7 +267,9 @@ function assigneeOf(item: ListItem) {
               :item="item"
               :assignee="assigneeOf(item)"
               :locked="locked"
+              :flash="flashOf(item)"
               @toggle="emit('toggle', item)"
+              @open="emit('open', item)"
             />
           </ul>
         </template>

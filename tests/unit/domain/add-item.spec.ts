@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { itemId, uid } from "./ids";
-import { addItem, type ListItem } from "@/features/shopping-lists/domain/item";
+import {
+  addItem,
+  checkItemEdit,
+  type ListItem,
+  mergeInto,
+} from "@/features/shopping-lists/domain/item";
+import type { Quantity } from "@/features/shopping-lists/domain/quantity";
 
 const members = [uid("a"), uid("b")];
 const milk: ListItem = {
@@ -9,6 +15,7 @@ const milk: ListItem = {
   quantity: 2,
   assigneeUid: uid("a"),
   purchased: true,
+  createdAt: null,
 };
 
 describe("T-INV-03 商品の追加と合算", () => {
@@ -51,7 +58,9 @@ describe("T-INV-03 商品の追加と合算", () => {
           quantity: 3,
           assigneeUid: uid("a"),
           purchased: false,
+          createdAt: null,
         },
+        previous: { quantity: 2, purchased: true },
       },
     });
   });
@@ -95,6 +104,80 @@ describe("T-INV-03 商品の追加と合算", () => {
     expect(addItem([milk], { ...base, ...input }, members)).toEqual({
       ok: false,
       error: { code },
+    });
+  });
+});
+
+describe("T-INV-03 サーバーの商品への合算", () => {
+  it("数量を足して未購入にし、合計が上限を超えれば拒否する", () => {
+    expect(mergeInto({ quantity: 2, purchased: true }, 7 as Quantity)).toEqual({
+      ok: true,
+      value: { quantity: 9, purchased: false },
+    });
+    expect(mergeInto({ quantity: 2, purchased: false }, 8 as Quantity)).toEqual(
+      {
+        ok: false,
+        error: { code: "total-exceeds-max", total: 10, max: 9 },
+      },
+    );
+  });
+});
+
+describe("AC-12 商品の編集（FR-018・019・022）", () => {
+  const egg: ListItem = {
+    id: itemId("i2"),
+    name: "卵",
+    quantity: 1,
+    assigneeUid: uid("c"),
+    purchased: false,
+    createdAt: null,
+  };
+  const items = [milk, egg];
+  const edit = (
+    input: Partial<{ name: string; quantity: number; assigneeUid: string }>,
+  ) =>
+    checkItemEdit(
+      items,
+      egg,
+      {
+        name: input.name ?? "卵",
+        quantity: input.quantity ?? 1,
+        assigneeUid: uid(input.assigneeUid ?? "c"),
+      },
+      members,
+    );
+
+  it("名前・数量・担当を確かめて返す", () => {
+    expect(edit({ name: " 生卵 ", quantity: 3, assigneeUid: "a" })).toEqual({
+      ok: true,
+      value: { name: "生卵", quantity: 3, assigneeUid: uid("a") },
+    });
+  });
+
+  it("ほかの商品と重複する名前は合算せずに拒否する（移す先の文書があれば拒否する判定、ADR 0012）", () => {
+    expect(edit({ name: "ぎゅうにゅう", assigneeUid: "a" }).ok).toBe(true);
+    expect(edit({ name: " 牛乳 ", assigneeUid: "a" })).toEqual({
+      ok: false,
+      error: { code: "item-duplicate", name: "牛乳" },
+    });
+  });
+
+  it("数量は範囲の中だけ", () => {
+    expect(edit({ quantity: 10 })).toEqual({
+      ok: false,
+      error: { code: "quantity-invalid" },
+    });
+  });
+
+  it("以前のメンバーの担当は、変えずに正規化後の名前も変えないときだけ残せる", () => {
+    expect(edit({ quantity: 2 }).ok).toBe(true);
+    expect(edit({ name: "ＥＧＧ" })).toEqual({
+      ok: false,
+      error: { code: "assignee-not-member" },
+    });
+    expect(edit({ assigneeUid: "x" })).toEqual({
+      ok: false,
+      error: { code: "assignee-not-member" },
     });
   });
 });

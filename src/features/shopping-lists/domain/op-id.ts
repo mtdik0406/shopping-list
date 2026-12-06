@@ -7,3 +7,11 @@ export type OpId = Brand<string, "OpId">;
 export function newOpId(uid: UserUid, unique: string): OpId {
   return `${uid}:${unique}` as OpId;
 }
+
+/** 取り消せるのは、商品の最後の操作がその追加・合算のときだけ（ADR 0014）。 */
+export function isLastOperation(
+  lastOpId: string | undefined,
+  opId: OpId,
+): boolean {
+  return lastOpId === opId;
+}

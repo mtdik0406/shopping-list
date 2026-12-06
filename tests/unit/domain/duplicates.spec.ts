@@ -15,6 +15,7 @@ describe("T-INV-02 リスト商品の名称変更", () => {
       quantity: 2,
       assigneeUid: uid("a"),
       purchased: false,
+      createdAt: null,
     },
     {
       id: itemId("i2"),
@@ -22,6 +23,7 @@ describe("T-INV-02 リスト商品の名称変更", () => {
       quantity: 1,
       assigneeUid: uid("a"),
       purchased: true,
+      createdAt: null,
     },
   ];
 

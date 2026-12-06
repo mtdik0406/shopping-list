@@ -1,0 +1,290 @@
+<script setup lang="ts">
+import { Minus, Plus } from "@lucide/vue";
+import { computed, ref, watch } from "vue";
+import type { Member } from "../domain/assignee";
+import { checkItemEdit, type ItemValues, type ListItem } from "../domain/item";
+import { MAX_QUANTITY } from "../domain/quantity";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import AppButton from "@/shared/components/AppButton.vue";
+import AppTextField from "@/shared/components/AppTextField.vue";
+import BottomSheet from "@/shared/components/BottomSheet.vue";
+
+const open = defineModel<boolean>("open", { required: true });
+
+const props = defineProps<{
+  item: ListItem;
+  items: readonly ListItem[];
+  members: readonly Member[];
+  viewerUid: UserUid;
+}>();
+
+const emit = defineEmits<{ save: [values: ItemValues]; delete: [] }>();
+
+const name = ref("");
+const quantity = ref(1);
+const assigneeUid = ref<UserUid>(props.viewerUid);
+const confirming = ref(false);
+
+// 開くたびに商品の今の値に戻す。
+watch(
+  open,
+  (value) => {
+    if (!value) return;
+    name.value = props.item.name;
+    quantity.value = props.item.quantity;
+    assigneeUid.value = props.item.assigneeUid;
+    confirming.value = false;
+  },
+  { immediate: true },
+);
+
+// 自分を先頭にする（ui.md S-14）。
+const choices = computed(() =>
+  [...props.members].sort(
+    (a, b) =>
+      Number(b.uid === props.viewerUid) - Number(a.uid === props.viewerUid),
+  ),
+);
+
+const checked = computed(() =>
+  checkItemEdit(
+    props.items,
+    props.item,
+    {
+      name: name.value,
+      quantity: quantity.value,
+      assigneeUid: assigneeUid.value,
+    },
+    props.members.map((m) => m.uid),
+  ),
+);
+
+const nameError = computed(() => {
+  if (checked.value.ok) return undefined;
+  const { error } = checked.value;
+  if (error.code === "name-too-long")
+    return `${String(error.max)}文字以内（いま${String(error.length)}文字）`;
+  if (error.code === "item-duplicate")
+    return `『${error.name}』と重複しています`;
+  return undefined;
+});
+
+const unavailableReason = computed(() => {
+  if (checked.value.ok) return undefined;
+  switch (checked.value.error.code) {
+    case "name-empty":
+      return "商品名を入力";
+    case "assignee-not-member":
+      return "担当を選んでください";
+    default:
+      return nameError.value ?? "保存できません";
+  }
+});
+
+function save() {
+  if (!checked.value.ok) return;
+  emit("save", {
+    name: name.value,
+    quantity: quantity.value,
+    assigneeUid: assigneeUid.value,
+  });
+}
+</script>
+
+<template>
+  <BottomSheet v-model:open="open" title="商品を編集">
+    <form v-if="open" class="edit" @submit.prevent="save">
+      <AppTextField
+        v-model="name"
+        label="商品名"
+        :error="nameError"
+        autocomplete="off"
+      />
+      <div class="field" role="group" aria-label="数量">
+        <span class="label" aria-hidden="true">数量</span>
+        <div class="stepper">
+          <button
+            type="button"
+            class="step"
+            aria-label="数量を減らす"
+            :disabled="quantity <= 1"
+            @click="quantity--"
+          >
+            <Minus :size="22" aria-hidden="true" />
+          </button>
+          <span class="count" aria-live="polite">{{ quantity }}</span>
+          <button
+            type="button"
+            class="step"
+            aria-label="数量を増やす"
+            :disabled="quantity >= MAX_QUANTITY"
+            @click="quantity++"
+          >
+            <Plus :size="22" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <div class="field" role="group" aria-label="担当">
+        <span class="label" aria-hidden="true">担当</span>
+        <div class="chips">
+          <button
+            v-for="member in choices"
+            :key="member.uid"
+            type="button"
+            class="chip"
+            :aria-pressed="assigneeUid === member.uid ? 'true' : 'false'"
+            @click="assigneeUid = member.uid"
+          >
+            {{ member.uid === props.viewerUid ? "自分" : member.nickname }}
+          </button>
+        </div>
+      </div>
+      <div v-if="!confirming" class="actions">
+        <AppButton
+          variant="primary"
+          type="submit"
+          block
+          :unavailable-reason="unavailableReason"
+        >
+          保存
+        </AppButton>
+        <AppButton
+          variant="ghost"
+          block
+          class="danger"
+          @click="confirming = true"
+        >
+          商品を削除
+        </AppButton>
+      </div>
+      <div v-else class="confirm" role="group" aria-label="削除の確認">
+        <p class="confirm-text">
+          「{{ props.item.name }}」をリストから削除します。元に戻せません。
+        </p>
+        <div class="confirm-buttons">
+          <AppButton variant="secondary" @click="confirming = false">
+            やめる
+          </AppButton>
+          <AppButton variant="danger" @click="emit('delete')">
+            削除する
+          </AppButton>
+        </div>
+      </div>
+    </form>
+  </BottomSheet>
+</template>
+
+<style scoped>
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.label {
+  font: var(--text-label);
+}
+
+.stepper {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--button-h);
+  height: var(--button-h);
+  padding: 0;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.step:disabled {
+  border-color: var(--color-border-soft);
+  color: var(--color-on-disabled);
+  cursor: default;
+}
+
+.count {
+  min-width: 2ch;
+  font: var(--text-number);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip {
+  min-height: var(--tap-min);
+  padding: var(--space-2) var(--space-4);
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: var(--text-label);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: var(--color-on-action);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.danger {
+  color: var(--color-danger);
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.confirm-text {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-danger-soft);
+  color: var(--color-on-danger-soft);
+  font: var(--text-label);
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.confirm-buttons > * {
+  flex: 1 1 0;
+}
+
+.step:focus-visible,
+.chip:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+</style>

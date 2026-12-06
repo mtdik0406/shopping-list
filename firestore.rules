@@ -260,6 +260,10 @@ service cloud.firestore {
         return /databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/items/$(itemId);
       }
 
+      function opPath(listId, opId) {
+        return /databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/ops/$(opId);
+      }
+
       function sha256Hex(value) {
         return hashing.sha256(value).toHexString();
       }
@@ -440,13 +444,24 @@ service cloud.firestore {
         }
 
         match /items/{itemId} {
+          // createdAt を持たない以前の商品も読み書きできるよう、作成のときだけ必須にする。
           function validItem(data) {
-            return data.keys().hasOnly(['name', 'nameKey', 'quantity', 'assigneeUid', 'purchased', 'updatedAt', 'lastOpId'])
+            return data.keys().hasOnly(['name', 'nameKey', 'quantity', 'assigneeUid', 'purchased', 'createdAt', 'updatedAt', 'lastOpId'])
               && validProductName(data)
               && validQuantity(data.quantity)
               && data.purchased is bool
               && data.updatedAt == request.time
               && ownOpId(data.lastOpId);
+          }
+
+          // 名称変更で新しい ID の文書へ移すときは、元の商品が初めて載った時刻を引き継ぐ。
+          // 元の商品は、同じ書き込みで作る操作 ID の記録の movedFrom で示し、同じ書き込みで消す。
+          function movedItem(from, data) {
+            return from is string
+              && from != itemId
+              && exists(itemPath(listId, from))
+              && !existsAfter(itemPath(listId, from))
+              && get(itemPath(listId, from)).data.createdAt == data.createdAt;
           }
 
           allow read: if isMember();
@@ -455,6 +470,9 @@ service cloud.firestore {
           allow create: if isMember()
             && (writable() || creatingList())
             && validItem(request.resource.data)
+            && request.resource.data.createdAt is timestamp
+            && (request.resource.data.createdAt == request.time
+              || movedItem(getAfter(opPath(listId, request.resource.data.lastOpId)).data.movedFrom, request.resource.data))
             && itemId == sha256Hex(request.resource.data.nameKey)
             && request.resource.data.assigneeUid in groupAfter().memberUids;
 
@@ -462,6 +480,7 @@ service cloud.firestore {
           allow update: if isMember()
             && writable()
             && validItem(request.resource.data)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt'])
             && request.resource.data.nameKey == resource.data.nameKey
             && (request.resource.data.assigneeUid == resource.data.assigneeUid
               || request.resource.data.assigneeUid in groupAfter().memberUids);
@@ -474,10 +493,11 @@ service cloud.firestore {
           allow read: if isMember();
 
           // 操作 ID の記録は、同じ書き込みでその操作 ID を最後の操作にした商品と結び付ける。
+          // movedFrom は名称変更で移した元の商品の ID（商品の createdAt の引き継ぎ）。
           allow create: if isMember()
             && writable()
             && ownOpId(opId)
-            && request.resource.data.keys().hasOnly(['itemId', 'createdAt'])
+            && request.resource.data.keys().hasOnly(['itemId', 'createdAt', 'movedFrom'])
             && request.resource.data.createdAt == request.time
             && getAfter(itemPath(listId, request.resource.data.itemId)).data.lastOpId == opId;
 
