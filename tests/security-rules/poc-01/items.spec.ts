@@ -26,7 +26,7 @@ import {
   type AddResult,
   type ItemOpResult,
 } from './operations'
-import { race, REPEAT, sharedList, type ListScenario } from './scenario'
+import { race, repeatConcurrently, REPEAT, sharedList, type ListScenario } from './scenario'
 
 let env: RulesTestEnvironment
 
@@ -97,26 +97,37 @@ describe('P01-01 購入チェックの同時更新（FR-032）', () => {
   it(`A と B が同じ商品を購入済み・未購入へ同時に変えると、最後に確定した更新の値になる（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { aLast: 0, bLast: 0, retried: 0 }
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const added = await add(s, s.a, listId, '牛乳', 1, 'A')
-      if (added.type !== 'added') throw new Error(added.type)
-      const outcome = await race('P01-01 購入チェック', [
-        setPurchased(s.a, s.groupId, listId, added.itemId, true, newOpId('A')),
-        setPurchased(s.b, s.groupId, listId, added.itemId, false, newOpId('B')),
-      ])
-      if (outcome.retried) tally.retried++
-      const [a, b] = outcome.results.map((r) => value(r)) as [ItemOpResult, ItemOpResult]
-      if (a.type !== 'ok' || b.type !== 'ok') throw new Error('not ok')
-      // 確定した順は、それぞれの操作が進めたリストの版で決まる。
-      expect(new Set([a.revision, b.revision])).toEqual(new Set([2, 3]))
-      const last = a.revision > b.revision
-      if (last) tally.aLast++
-      else tally.bLast++
-      const [item] = await items(s, listId)
-      expect(item.purchased).toBe(last)
-      expect((await readAsAdmin(env, `groups/${s.groupId}/lists/${listId}`))?.revision).toBe(3)
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        const added = await add(s, s.a, listId, '牛乳', 1, 'A')
+        if (added.type !== 'added') throw new Error(added.type)
+        return { listId, itemId: added.itemId }
+      },
+      async (t, { listId, itemId }) => {
+        const outcome = await race(
+          'P01-01 購入チェック',
+          [
+            setPurchased(t.a, t.groupId, listId, itemId, true, newOpId('A')),
+            setPurchased(t.b, t.groupId, listId, itemId, false, newOpId('B')),
+          ],
+          [t.a, t.b],
+        )
+        if (outcome.retried) tally.retried++
+        const [a, b] = outcome.results.map((r) => value(r)) as [ItemOpResult, ItemOpResult]
+        if (a.type !== 'ok' || b.type !== 'ok') throw new Error('not ok')
+        // 確定した順は、それぞれの操作が進めたリストの版で決まる。
+        expect(new Set([a.revision, b.revision])).toEqual(new Set([2, 3]))
+        const last = a.revision > b.revision
+        if (last) tally.aLast++
+        else tally.bLast++
+        const [item] = await items(t, listId)
+        expect(item.purchased).toBe(last)
+        expect((await readAsAdmin(env, `groups/${t.groupId}/lists/${listId}`))?.revision).toBe(3)
+      },
+    )
     console.info('P01-01', JSON.stringify(tally))
   })
 })
@@ -136,56 +147,77 @@ describe('P01-02 同じ商品名の同時追加（FR-019〜021）', () => {
   it(`表記の違う同じ商品名を同時に追加すると、1商品に合算し、先の担当を残し、購入済みを未購入に戻す（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { aFirst: 0, bFirst: 0, retried: 0 }
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const outcome = await race('P01-02 同時追加（新規）', [
-        add(s, s.a, listId, 'Milk', 2, 'A'),
-        add(s, s.b, listId, ' ｍｉｌｋ ', 3, 'B'),
-      ])
-      if (outcome.retried) tally.retried++
-      const [a, b] = outcome.results.map((r) => value(r))
-      expect(new Set([a.type, b.type])).toEqual(new Set(['added', 'merged']))
-      const first = a.type === 'added' ? 'A' : 'B'
-      if (first === 'A') tally.aFirst++
-      else tally.bFirst++
-      const all = await items(s, listId)
-      expect(all).toHaveLength(1)
-      expect(all[0]).toMatchObject({ quantity: 5, assigneeUid: first, purchased: false })
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      (i) => createList(s.a, s.groupId, s.storeId, `L${i.toString()}`),
+      async (t, listId) => {
+        const outcome = await race(
+          'P01-02 同時追加（新規）',
+          [add(t, t.a, listId, 'Milk', 2, 'A'), add(t, t.b, listId, ' ｍｉｌｋ ', 3, 'B')],
+          [t.a, t.b],
+        )
+        if (outcome.retried) tally.retried++
+        const [a, b] = outcome.results.map((r) => value(r))
+        expect(new Set([a.type, b.type])).toEqual(new Set(['added', 'merged']))
+        const first = a.type === 'added' ? 'A' : 'B'
+        if (first === 'A') tally.aFirst++
+        else tally.bFirst++
+        const all = await items(t, listId)
+        expect(all).toHaveLength(1)
+        expect(all[0]).toMatchObject({ quantity: 5, assigneeUid: first, purchased: false })
+      },
+    )
     console.info('P01-02 新規', JSON.stringify(tally))
   })
 
   it(`購入済みの商品へ同時に追加すると、両方を合算して未購入に戻し、担当は変えない（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const first = await add(s, s.a, listId, '牛乳', 1, 'A')
-      if (first.type !== 'added') throw new Error(first.type)
-      await setPurchased(s.a, s.groupId, listId, first.itemId, true, newOpId('A'))
-      const outcome = await race('P01-02 同時追加（購入済み）', [
-        add(s, s.a, listId, '牛乳', 2, 'A'),
-        add(s, s.b, listId, '牛乳', 3, 'B'),
-      ])
-      expect(outcome.results.map((r) => value(r).type)).toEqual(['merged', 'merged'])
-      const all = await items(s, listId)
-      expect(all).toHaveLength(1)
-      expect(all[0]).toMatchObject({ quantity: 6, assigneeUid: 'A', purchased: false })
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        const first = await add(s, s.a, listId, '牛乳', 1, 'A')
+        if (first.type !== 'added') throw new Error(first.type)
+        await setPurchased(s.a, s.groupId, listId, first.itemId, true, newOpId('A'))
+        return listId
+      },
+      async (t, listId) => {
+        const outcome = await race(
+          'P01-02 同時追加（購入済み）',
+          [add(t, t.a, listId, '牛乳', 2, 'A'), add(t, t.b, listId, '牛乳', 3, 'B')],
+          [t.a, t.b],
+        )
+        expect(outcome.results.map((r) => value(r).type)).toEqual(['merged', 'merged'])
+        const all = await items(t, listId)
+        expect(all).toHaveLength(1)
+        expect(all[0]).toMatchObject({ quantity: 6, assigneeUid: 'A', purchased: false })
+      },
+    )
   })
 
   it(`合算で9を超える追加を同時に送ると、超える方を拒否し、数量は9以下（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      await add(s, s.a, listId, '牛乳', 5, 'A')
-      const outcome = await race('P01-02 同時追加（上限）', [
-        add(s, s.a, listId, '牛乳', 3, 'A'),
-        add(s, s.b, listId, '牛乳', 3, 'B'),
-      ])
-      const types = outcome.results.map((r) => value(r).type).sort()
-      expect(types).toEqual(['merged', 'total-exceeds-max'])
-      expect((await items(s, listId))[0]).toMatchObject({ quantity: 8 })
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        await add(s, s.a, listId, '牛乳', 5, 'A')
+        return listId
+      },
+      async (t, listId) => {
+        const outcome = await race(
+          'P01-02 同時追加（上限）',
+          [add(t, t.a, listId, '牛乳', 3, 'A'), add(t, t.b, listId, '牛乳', 3, 'B')],
+          [t.a, t.b],
+        )
+        const types = outcome.results.map((r) => value(r).type).sort()
+        expect(types).toEqual(['merged', 'total-exceeds-max'])
+        expect((await items(t, listId))[0]).toMatchObject({ quantity: 8 })
+      },
+    )
   })
 
   it('同じ正規化後の名前を、別の文書 ID で作ることはできない', async () => {
@@ -293,39 +325,50 @@ describe('P01-03 上限と名称変更の重複（FR-018・020）', () => {
   it(`名称変更と、同じ名前の追加を同時に行うと、同じ名前の商品は1件（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { renamed: 0, rejected: 0 }
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const egg = await add(s, s.a, listId, '卵', 1, 'A')
-      if (egg.type !== 'added') throw new Error(egg.type)
-      const outcome = await race<ItemOpResult | AddResult>('P01-03 名称変更と追加', [
-        renameItem(s.a, s.groupId, listId, egg.itemId, '牛乳', newOpId('A')),
-        add(s, s.b, listId, '牛乳', 2, 'B'),
-      ])
-      const rename = value(outcome.results[0]) as ItemOpResult
-      const addition = value(outcome.results[1]) as AddResult
-      const all = await items(s, listId)
-      const milkId = await itemIdOf('牛乳')
-      expect(all.filter((item) => item.id === milkId)).toHaveLength(1)
-      if (rename.type === 'ok') {
-        tally.renamed++
-        // 名称変更が先に確定したので、追加は名称変更した商品に合算される。
-        expect(addition.type).toBe('merged')
-        expect(all).toHaveLength(1)
-        expect(all[0]).toMatchObject({ id: milkId, quantity: 3, assigneeUid: 'A' })
-      } else {
-        tally.rejected++
-        expect(rename.type).toBe('item-duplicate')
-        expect(addition.type).toBe('added')
-        expect(all.find((item) => item.id === egg.itemId)).toMatchObject({
-          name: '卵',
-          quantity: 1,
-        })
-        expect(all.find((item) => item.id === milkId)).toMatchObject({
-          quantity: 2,
-          assigneeUid: 'B',
-        })
-      }
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        const egg = await add(s, s.a, listId, '卵', 1, 'A')
+        if (egg.type !== 'added') throw new Error(egg.type)
+        return { listId, eggId: egg.itemId }
+      },
+      async (t, { listId, eggId }) => {
+        const outcome = await race<ItemOpResult | AddResult>(
+          'P01-03 名称変更と追加',
+          [
+            renameItem(t.a, t.groupId, listId, eggId, '牛乳', newOpId('A')),
+            add(t, t.b, listId, '牛乳', 2, 'B'),
+          ],
+          [t.a, t.b],
+        )
+        const rename = value(outcome.results[0]) as ItemOpResult
+        const addition = value(outcome.results[1]) as AddResult
+        const all = await items(t, listId)
+        const milkId = await itemIdOf('牛乳')
+        expect(all.filter((item) => item.id === milkId)).toHaveLength(1)
+        if (rename.type === 'ok') {
+          tally.renamed++
+          // 名称変更が先に確定したので、追加は名称変更した商品に合算される。
+          expect(addition.type).toBe('merged')
+          expect(all).toHaveLength(1)
+          expect(all[0]).toMatchObject({ id: milkId, quantity: 3, assigneeUid: 'A' })
+        } else {
+          tally.rejected++
+          expect(rename.type).toBe('item-duplicate')
+          expect(addition.type).toBe('added')
+          expect(all.find((item) => item.id === eggId)).toMatchObject({
+            name: '卵',
+            quantity: 1,
+          })
+          expect(all.find((item) => item.id === milkId)).toMatchObject({
+            quantity: 2,
+            assigneeUid: 'B',
+          })
+        }
+      },
+    )
     console.info('P01-03 名称変更と追加', JSON.stringify(tally))
   })
 })
@@ -350,18 +393,26 @@ describe('P01-06 同じ操作 ID の再送', () => {
 
   it(`同じ操作 ID の2つの送信が同時に届いても、適用は1回（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      await add(s, s.a, listId, '牛乳', 1, 'A')
-      const opId = newOpId('A')
-      const outcome = await race('P01-06 同時の再送', [
-        add(s, s.a, listId, '牛乳', 2, 'A', opId),
-        add(s, s.a, listId, '牛乳', 2, 'A', opId),
-      ])
-      const types = outcome.results.map((r) => value(r).type).sort()
-      expect(types).toEqual(['already-applied', 'merged'])
-      expect((await items(s, listId))[0]).toMatchObject({ quantity: 3 })
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        await add(s, s.a, listId, '牛乳', 1, 'A')
+        return listId
+      },
+      async (t, listId) => {
+        const opId = newOpId('A')
+        const outcome = await race(
+          'P01-06 同時の再送',
+          [add(t, t.a, listId, '牛乳', 2, 'A', opId), add(t, t.a, listId, '牛乳', 2, 'A', opId)],
+          [t.a],
+        )
+        const types = outcome.results.map((r) => value(r).type).sort()
+        expect(types).toEqual(['already-applied', 'merged'])
+        expect((await items(t, listId))[0]).toMatchObject({ quantity: 3 })
+      },
+    )
   })
 
   it('同じ操作 ID の記録を書き換えて再送を通すことはできない', async () => {
@@ -469,41 +520,49 @@ describe('P01-10 取り消し（ui.md S-12）', () => {
   it(`取り消しと、相手の変更・購入チェックを同時に送ると、最終状態は確定した順で決まり、相手の確定した変更を失わない（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally: Record<string, number> = {}
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const merge = i % 2 === 1
-      if (merge) await add(s, s.a, listId, '牛乳', 1, 'A')
-      const addOp = newOpId('A')
-      const added = (await add(s, s.a, listId, '牛乳', 2, 'A', addOp)) as Added
-      const bChange =
-        i % 4 < 2
-          ? setPurchased(s.b, s.groupId, listId, added.itemId, true, newOpId('B'))
-          : updateItem(s.b, s.groupId, listId, added.itemId, { quantity: 7 }, newOpId('B'))
-      const outcome = await race<ItemOpResult>('P01-10 取り消しと相手の変更', [
-        undoAdd(s.a, s.groupId, listId, added, addOp, newOpId('A')),
-        bChange,
-      ])
-      const [undo, change] = outcome.results.map((r) => value(r)) as [ItemOpResult, ItemOpResult]
-      const key = `${merge ? '合算' : '追加'}:取り消し=${undo.type}:相手=${change.type}`
-      tally[key] = (tally[key] ?? 0) + 1
-      const [item] = await items(s, listId)
-      if (change.type === 'ok') {
-        // 相手の変更が確定したら、その値が残る。取り消しが先に確定した場合は、取り消した後の値に相手の変更が載る。
-        expect(item).toBeDefined()
-        if (i % 4 < 2) expect(item.purchased).toBe(true)
-        else expect(item.quantity).toBe(7)
-        if (undo.type === 'ok') expect(change.revision).toBeGreaterThan(undo.revision)
-      } else {
-        // 相手の変更が確定しなかったのは、取り消しで商品が消えた場合だけ。
-        expect(change.type).toBe('item-not-found')
-        expect(undo.type).toBe('ok')
-        expect(merge).toBe(false)
-        expect(item).toBeUndefined()
-      }
-      if (undo.type === 'changed-by-other') {
-        expect(change.type).toBe('ok')
-      }
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        const merge = i % 2 === 1
+        if (merge) await add(s, s.a, listId, '牛乳', 1, 'A')
+        const addOp = newOpId('A')
+        const added = (await add(s, s.a, listId, '牛乳', 2, 'A', addOp)) as Added
+        return { listId, merge, addOp, added }
+      },
+      async (t, { listId, merge, addOp, added }, i) => {
+        const bChange =
+          i % 4 < 2
+            ? setPurchased(t.b, t.groupId, listId, added.itemId, true, newOpId('B'))
+            : updateItem(t.b, t.groupId, listId, added.itemId, { quantity: 7 }, newOpId('B'))
+        const outcome = await race<ItemOpResult>(
+          'P01-10 取り消しと相手の変更',
+          [undoAdd(t.a, t.groupId, listId, added, addOp, newOpId('A')), bChange],
+          [t.a, t.b],
+        )
+        const [undo, change] = outcome.results.map((r) => value(r)) as [ItemOpResult, ItemOpResult]
+        const key = `${merge ? '合算' : '追加'}:取り消し=${undo.type}:相手=${change.type}`
+        tally[key] = (tally[key] ?? 0) + 1
+        const [item] = await items(t, listId)
+        if (change.type === 'ok') {
+          // 相手の変更が確定したら、その値が残る。取り消しが先に確定した場合は、取り消した後の値に相手の変更が載る。
+          expect(item).toBeDefined()
+          if (i % 4 < 2) expect(item.purchased).toBe(true)
+          else expect(item.quantity).toBe(7)
+          if (undo.type === 'ok') expect(change.revision).toBeGreaterThan(undo.revision)
+        } else {
+          // 相手の変更が確定しなかったのは、取り消しで商品が消えた場合だけ。
+          expect(change.type).toBe('item-not-found')
+          expect(undo.type).toBe('ok')
+          expect(merge).toBe(false)
+          expect(item).toBeUndefined()
+        }
+        if (undo.type === 'changed-by-other') {
+          expect(change.type).toBe('ok')
+        }
+      },
+    )
     console.info('P01-10', JSON.stringify(tally))
   })
 })
