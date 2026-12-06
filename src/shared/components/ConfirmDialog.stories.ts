@@ -1,5 +1,6 @@
-import { onMounted, ref } from "vue";
+import { onMounted } from "vue";
 import { withScreenToast } from "../../../.storybook/decorators";
+import { argRef } from "../../../.storybook/args";
 import preview from "../../../.storybook/preview";
 import AppButton from "./AppButton.vue";
 import ConfirmDialog from "./ConfirmDialog.vue";
@@ -18,12 +19,11 @@ const meta = preview.meta({
   render: (args) => ({
     components: { AppButton, ConfirmDialog },
     setup() {
-      const { open, ...rest } = args;
-      return { rest, open: ref(open) };
+      return { args, open: argRef(() => args.open) };
     },
     template: `
       <AppButton variant="secondary" @click="open = true">開く</AppButton>
-      <ConfirmDialog v-bind="rest" v-model:open="open" />
+      <ConfirmDialog v-bind="args" v-model:open="open" />
     `,
   }),
 });
@@ -47,9 +47,8 @@ export const ToastInDialog = meta.story({
       onMounted(() => {
         showToast("オフラインのため、今は終えられません");
       });
-      const { open, ...rest } = args;
-      return { rest, open: ref(open) };
+      return { args, open: argRef(() => args.open) };
     },
-    template: '<ConfirmDialog v-bind="rest" v-model:open="open" />',
+    template: '<ConfirmDialog v-bind="args" v-model:open="open" />',
   }),
 });

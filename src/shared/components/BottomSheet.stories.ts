@@ -1,5 +1,6 @@
 import { onMounted, ref } from "vue";
 import { withScreenToast } from "../../../.storybook/decorators";
+import { argRef } from "../../../.storybook/args";
 import preview from "../../../.storybook/preview";
 import AppButton from "./AppButton.vue";
 import AppTextField from "./AppTextField.vue";
@@ -14,12 +15,11 @@ const meta = preview.meta({
   render: (args) => ({
     components: { AppButton, AppTextField, BottomSheet },
     setup() {
-      const { open, ...rest } = args;
-      return { rest, open: ref(open), name: ref("") };
+      return { args, open: argRef(() => args.open), name: ref("") };
     },
     template: `
       <AppButton variant="secondary" @click="open = true">開く</AppButton>
-      <BottomSheet v-bind="rest" v-model:open="open">
+      <BottomSheet v-bind="args" v-model:open="open">
         <AppTextField v-model="name" label="名前" />
         <AppButton variant="primary" block style="margin-top: var(--space-5)">
           追加する
@@ -39,11 +39,10 @@ export const ToastInSheet = meta.story({
       onMounted(() => {
         showToast("名前を入れてください");
       });
-      const { open, ...rest } = args;
-      return { rest, open: ref(open), name: ref("") };
+      return { args, open: argRef(() => args.open), name: ref("") };
     },
     template: `
-      <BottomSheet v-bind="rest" v-model:open="open">
+      <BottomSheet v-bind="args" v-model:open="open">
         <AppTextField v-model="name" label="名前" error="名前を入れてください" />
         <AppButton
           variant="primary"

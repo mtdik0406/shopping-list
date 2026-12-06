@@ -29,10 +29,13 @@ setup((app) => {
   app.use(
     createRouter({
       history: createMemoryHistory(),
-      routes: ["/lists", "/staples", "/settings"].map((path) => ({
-        path,
-        component: { render: () => null },
-      })),
+      routes: [
+        { path: "/", redirect: "/lists" },
+        ...["/lists", "/staples", "/settings"].map((path) => ({
+          path,
+          component: { render: () => null },
+        })),
+      ],
     }),
   );
 });

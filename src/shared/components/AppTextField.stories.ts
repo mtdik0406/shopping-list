@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { argRef } from "../../../.storybook/args";
 import preview from "../../../.storybook/preview";
 import AppTextField from "./AppTextField.vue";
 
@@ -9,10 +9,9 @@ const meta = preview.meta({
   render: (args) => ({
     components: { AppTextField },
     setup() {
-      const { modelValue, ...rest } = args;
-      return { rest, value: ref(modelValue) };
+      return { args, value: argRef(() => args.modelValue) };
     },
-    template: '<AppTextField v-bind="rest" v-model="value" />',
+    template: '<AppTextField v-bind="args" v-model="value" />',
   }),
   decorators: [
     () => ({
