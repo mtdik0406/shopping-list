@@ -1,6 +1,6 @@
 # UI設計 — 家族共有型・買い物リストPWA
 
-- 版：v1.0.12
+- 版：v1.0.13
 - 上位の文書：`product.md`、`requirements.md`、`acceptance.md`
 - 本書と並ぶ正本：`tokens.css`（デザイントークン）
 - 参照用：Designキャンバスの操作できるプロトタイプほか5ボード（ソースは`ui-prototype/Main.dc.html`）
