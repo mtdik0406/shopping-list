@@ -60,23 +60,28 @@ describe("AppToast", () => {
     wrapper.unmount();
   });
 
-  it("ビルドで秒に縮めた表示時間も読む", async () => {
-    const root = document.documentElement.style;
-    root.setProperty("--dur-toast", "3.2s");
-    const wrapper = mount(AppToast, { props: { layer: 0 } });
+  it.each(["3.2s", "3.2S", "3.2e3ms", ".32e1s"])(
+    "ビルドで縮めた表示時間 %s も 3200ms として読む",
+    async (value) => {
+      const root = document.documentElement.style;
+      root.setProperty("--dur-toast", value);
+      const wrapper = mount(AppToast, { props: { layer: 0 } });
+      try {
+        showToast("保存しました");
+        await nextTick();
+        vi.advanceTimersByTime(3199);
+        await nextTick();
+        expect(wrapper.text()).toBe("保存しました");
 
-    showToast("保存しました");
-    await nextTick();
-    vi.advanceTimersByTime(3199);
-    await nextTick();
-    expect(wrapper.text()).toBe("保存しました");
-
-    vi.advanceTimersByTime(1);
-    await nextTick();
-    expect(wrapper.text()).toBe("");
-    wrapper.unmount();
-    root.removeProperty("--dur-toast");
-  });
+        vi.advanceTimersByTime(1);
+        await nextTick();
+        expect(wrapper.text()).toBe("");
+      } finally {
+        wrapper.unmount();
+        root.removeProperty("--dur-toast");
+      }
+    },
+  );
 
   it("次のトーストを出すと、表示時間を数え直す", async () => {
     const wrapper = mount(AppToast, { props: { layer: 0 } });

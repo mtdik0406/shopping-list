@@ -21,10 +21,12 @@ function durationMs(token: "--dur-toast" | "--dur-toast-undo"): number {
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue(token)
     .trim();
-  // ビルドで CSS を縮めると、3200ms は 3.2s になる。
-  const match = /^(\d+(?:\.\d+)?|\.\d+)(ms|s)$/.exec(value);
-  if (!match?.[1]) throw new Error(`${token} が tokens.css にない`);
-  return Math.round(Number(match[1]) * (match[2] === "s" ? 1000 : 1));
+  // ビルドで CSS を縮めると、3200ms は 3.2s などの別の書き方になる。
+  const match = /^((?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(ms|s)$/i.exec(value);
+  if (!match?.[1] || !match[2])
+    throw new Error(`${token} を読めない: "${value}"`);
+  const scale = match[2].toLowerCase() === "s" ? 1000 : 1;
+  return Math.round(Number(match[1]) * scale);
 }
 
 export function showToast(message: string, action?: ToastAction): void {
