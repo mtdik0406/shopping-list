@@ -1,6 +1,6 @@
 # shopping-list
 
-家族で共有する買い物リストのPWA（Vue 3 / TypeScript / Firebase）。アプリの機能はまだ実装していない（初期構成と技術検証の準備まで）。
+家族で共有する買い物リストのPWA（Vue 3 / TypeScript / Firebase）。実装と検証の状況は GitHub の Issue と `docs/validation.md` にある。
 
 ## 文書
 
