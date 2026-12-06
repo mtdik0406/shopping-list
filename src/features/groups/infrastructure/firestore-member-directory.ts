@@ -3,6 +3,7 @@ import {
   doc,
   type Firestore,
   onSnapshot,
+  updateDoc,
 } from "firebase/firestore";
 import type { MemberDirectory } from "../application/member-directory";
 import type { UserUid } from "../domain/user-uid";
@@ -39,6 +40,33 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
           observer.error(toObserveError(error));
         },
       );
+    },
+
+    observeGroup(groupId, observer) {
+      return onSnapshot(
+        doc(db, "groups", groupId),
+        (snapshot) => {
+          // オフラインでキャッシュにないだけのときは、除外と区別できないので知らせない。
+          if (!snapshot.exists()) return;
+          observer.next({
+            roster: {
+              adminUid: snapshot.get("adminUid") as UserUid,
+              memberUids: snapshot.get("memberUids") as UserUid[],
+            },
+            activeInvitationId: snapshot.get("activeInvitationId") as
+              string | null,
+          });
+        },
+        (error) => {
+          observer.error(toObserveError(error));
+        },
+      );
+    },
+
+    async updateNickname(groupId, uid, nickname) {
+      await updateDoc(doc(db, "groups", groupId, "members", uid), {
+        nickname,
+      });
     },
   };
 }

@@ -29,6 +29,7 @@ import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
+import { trackPendingCheck } from "../providers/pending-checks";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
@@ -158,7 +159,7 @@ function toggle(item: ListItem) {
     item,
   );
   if (!result.ok) return;
-  result.value.catch(() => {
+  trackPendingCheck(result.value).catch(() => {
     showToast("チェックを反映できませんでした");
   });
 }

@@ -8,6 +8,8 @@ import type { GroupRepository } from "@/features/groups/application/group-reposi
 import type { MemberDirectory } from "@/features/groups/application/member-directory";
 import { firestoreGroupRepository } from "@/features/groups/infrastructure/firestore-group-repository";
 import { firestoreMemberDirectory } from "@/features/groups/infrastructure/firestore-member-directory";
+import type { InvitationRepository } from "@/features/invitations/application/invitation-repository";
+import { firestoreInvitationRepository } from "@/features/invitations/infrastructure/firestore-invitation-repository";
 import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
 import type { StoreReader } from "@/features/stores/application/store-reader";
@@ -21,6 +23,7 @@ export interface Services {
   readonly members: MemberDirectory;
   readonly lists: ShoppingListRepository;
   readonly stores: StoreReader;
+  readonly invitations: InvitationRepository;
 }
 
 let services: Services | undefined;
@@ -30,12 +33,13 @@ export function appServices(): Services {
   if (!services) {
     const { auth, db } = firebaseServices();
     services = {
-      auth: firebaseAuthGateway(auth),
+      auth: firebaseAuthGateway(auth, db),
       users: firestoreUserRegistry(db),
       groups: firestoreGroupRepository(db),
       members: firestoreMemberDirectory(db),
       lists: firestoreShoppingListRepository(db),
       stores: firestoreStoreReader(db),
+      invitations: firestoreInvitationRepository(db),
     };
   }
   return services;

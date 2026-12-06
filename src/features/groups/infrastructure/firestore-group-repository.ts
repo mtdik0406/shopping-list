@@ -2,15 +2,25 @@ import { FirebaseError } from "firebase/app";
 import {
   collection,
   doc,
+  type DocumentReference,
   type Firestore,
   getDoc,
+  getDocs,
+  query,
   runTransaction,
   serverTimestamp,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import type { GroupRepository } from "../application/group-repository";
 import type { GroupId } from "../domain/group-id";
+import type { UserUid } from "../domain/user-uid";
 import { err, ok } from "@/shared/utils/result";
+
+// 操作 ID は書き込んだ本人の UID で始める（ADR 0014。firestore.rules の ownOpId）。
+function opIdOf(uid: UserUid): string {
+  return `${uid}:${crypto.randomUUID()}`;
+}
 
 export function firestoreGroupRepository(db: Firestore): GroupRepository {
   return {
@@ -60,6 +70,77 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
         });
         tx.update(userRef, { currentGroupId: groupRef.id });
         return ok(groupRef.id as GroupId);
+      });
+    },
+
+    async countActiveAssignments(groupId, uid) {
+      const lists = await getDocs(
+        query(
+          collection(db, "groups", groupId, "lists"),
+          where("status", "==", "active"),
+        ),
+      );
+      const counts = await Promise.all(
+        lists.docs.map(
+          async (list) =>
+            (
+              await getDocs(
+                query(
+                  collection(list.ref, "items"),
+                  where("assigneeUid", "==", uid),
+                ),
+              )
+            ).size,
+        ),
+      );
+      return counts.reduce((sum, n) => sum + n, 0);
+    },
+
+    removeMember(groupId, actorUid, targetUid) {
+      const groupRef = doc(db, "groups", groupId);
+      return runTransaction(db, async (tx) => {
+        const group = await tx.get(groupRef);
+        const adminUid = group.get("adminUid") as UserUid;
+        // トランザクションはクエリを読めないので、商品はクエリで集めてから1件ずつ読み直す（ADR 0010）。
+        const lists = await getDocs(
+          query(collection(groupRef, "lists"), where("status", "==", "active")),
+        );
+        const items: DocumentReference[] = [];
+        const touched: { ref: DocumentReference; revision: number }[] = [];
+        for (const list of lists.docs) {
+          // 同時に終了したリストの商品の担当を書き換えないよう、リストも読み直す。
+          const current = await tx.get(list.ref);
+          if (current.get("status") !== "active") continue;
+          const assigned = await getDocs(
+            query(
+              collection(list.ref, "items"),
+              where("assigneeUid", "==", targetUid),
+            ),
+          );
+          if (assigned.empty) continue;
+          items.push(...assigned.docs.map((d) => d.ref));
+          touched.push({
+            ref: list.ref,
+            revision: current.get("revision") as number,
+          });
+        }
+        for (const ref of items) await tx.get(ref);
+        for (const ref of items)
+          tx.update(ref, {
+            assigneeUid: adminUid,
+            updatedAt: serverTimestamp(),
+            lastOpId: opIdOf(actorUid),
+          });
+        // 商品の書き込みはリストの版を進める（ADR 0011）。
+        for (const { ref, revision } of touched)
+          tx.update(ref, {
+            revision: revision + 1,
+            updatedAt: serverTimestamp(),
+          });
+        tx.delete(doc(groupRef, "members", targetUid));
+        tx.update(groupRef, { memberUids: [adminUid] });
+        if (actorUid === targetUid)
+          tx.update(doc(db, "users", targetUid), { currentGroupId: null });
       });
     },
   };

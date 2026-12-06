@@ -3,11 +3,17 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   signInWithRedirect,
+  signOut,
 } from "firebase/auth";
+import {
+  clearIndexedDbPersistence,
+  type Firestore,
+  terminate,
+} from "firebase/firestore";
 import type { AuthGateway, AuthState } from "../application/auth-gateway";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 
-export function firebaseAuthGateway(auth: Auth): AuthGateway {
+export function firebaseAuthGateway(auth: Auth, db: Firestore): AuthGateway {
   return {
     async currentState(): Promise<AuthState> {
       const signInFailed = await getRedirectResult(auth).then(
@@ -19,10 +25,20 @@ export function firebaseAuthGateway(auth: Auth): AuthGateway {
       return user
         ? {
             type: "signed-in",
-            user: { uid: user.uid as UserUid, displayName: user.displayName },
+            user: {
+              uid: user.uid as UserUid,
+              displayName: user.displayName,
+              email: user.email,
+            },
           }
         : { type: "signed-out", signInFailed };
     },
     signInWithGoogle: () => signInWithRedirect(auth, new GoogleAuthProvider()),
+    async signOut() {
+      await signOut(auth);
+      // 送信待ちの書き込みも消える。terminate の後は Firestore を使えないので、呼び出し側が読み込み直す。
+      await terminate(db);
+      await clearIndexedDbPersistence(db);
+    },
   };
 }

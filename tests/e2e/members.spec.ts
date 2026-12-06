@@ -1,0 +1,346 @@
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { type Browser, expect, type Page, test } from "@playwright/test";
+import { Timestamp } from "firebase/firestore";
+import {
+  createEnv,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../support/env";
+import {
+  invitationDoc,
+  itemDoc,
+  listDoc,
+  storeDoc,
+} from "../support/firestore/documents";
+import { sha256Hex } from "../support/firestore/hash";
+import { paths, randomAutoId } from "../support/firestore/paths";
+import { findGroupByAdminNickname } from "./support/groups";
+import {
+  type Account,
+  createGroup,
+  newAccount,
+  openApp,
+  signIn,
+} from "./support/session";
+
+let env: RulesTestEnvironment;
+
+test.beforeAll(async () => {
+  env = await createEnv();
+});
+
+test.afterAll(async () => {
+  await env.cleanup();
+});
+
+async function inNewDevice(
+  browser: Browser,
+  body: (page: Page) => Promise<void>,
+) {
+  const context = await browser.newContext();
+  try {
+    await body(await context.newPage());
+  } finally {
+    await context.close();
+  }
+}
+
+async function signUp(page: Page) {
+  const account = newAccount();
+  await openApp(page);
+  await signIn(page, account);
+  await createGroup(page, account.displayName);
+  const { group, adminUid } = await findGroupByAdminNickname(
+    env,
+    account.displayName,
+  );
+  return { account, uid: adminUid, groupId: group.id as string };
+}
+
+async function openMembers(page: Page) {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: /^メンバー/ }).click();
+  await expect(page).toHaveURL(/\/settings\/members$/);
+}
+
+/** メールアプリは開かず、招待の作成までを確かめる。 */
+async function invite(page: Page, email: string) {
+  await page
+    .getByLabel("宛先のメールアドレス")
+    .fill(` ${email.toUpperCase()} `);
+  await page.getByRole("button", { name: "招待する" }).click();
+  const dialog = page.getByRole("dialog", { name: "この宛先に招待しますか" });
+  await expect(dialog).toContainText(email);
+  await dialog.getByRole("button", { name: "招待する" }).click();
+  await expect(page.getByText(email).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("まで有効")).toBeVisible();
+}
+
+async function activeInvitationId(groupId: string): Promise<string> {
+  const group = await readAsAdmin(env, paths(groupId).group);
+  const id = group?.activeInvitationId;
+  if (typeof id !== "string") throw new Error("有効な招待がない");
+  return id;
+}
+
+/** 招待のリンクを開き、ログインして戻る。 */
+async function openInvitation(
+  page: Page,
+  account: Account,
+  groupId: string,
+  invitationId: string,
+) {
+  await page.route(
+    /^https:\/\/(unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//,
+    (route) => route.abort(),
+  );
+  await page.goto(`/join/${groupId}/${invitationId}`);
+  await signIn(page, account);
+  await expect(page).toHaveURL(new RegExp(`/join/${groupId}/${invitationId}$`));
+}
+
+test.beforeEach(async ({ context }) => {
+  // メールアプリを開く遷移で、試験のページを離れない。
+  await context.route(/^mailto:/, (route) => route.abort());
+});
+
+test("AC-03 宛先を指定して招待し、宛先の本人だけがリンクから参加できる", async ({
+  page,
+  browser,
+}) => {
+  const a = await signUp(page);
+  const b = newAccount();
+  await openMembers(page);
+  await expect(page.getByText("1/2人")).toBeVisible();
+
+  // 管理者自身のアドレスは宛先にできない。
+  await page.getByLabel("宛先のメールアドレス").fill(a.account.email);
+  await expect(page.getByText("自分のアドレスは指定できません")).toBeVisible();
+
+  await invite(page, b.email);
+  const invitationId = await activeInvitationId(a.groupId);
+  const invitationPath = paths(a.groupId).invitation(invitationId);
+  expect(await readAsAdmin(env, invitationPath)).toMatchObject({
+    inviteeEmail: b.email,
+    status: "active",
+  });
+
+  // 宛先でない人は参加できず、宛先とグループの内容は出ない。
+  await inNewDevice(browser, async (other) => {
+    await openInvitation(other, newAccount(), a.groupId, invitationId);
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+      "この招待では参加できません",
+    );
+    await expect(other.getByText(b.email)).toHaveCount(0);
+  });
+
+  await inNewDevice(browser, async (other) => {
+    await openInvitation(other, b, a.groupId, invitationId);
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+      "グループに参加",
+    );
+    await expect(other.getByLabel("呼び名")).toHaveValue(b.displayName);
+    await other.getByLabel("呼び名").fill("花子");
+    await other.getByRole("button", { name: "参加する" }).click();
+    await expect(other).toHaveURL(/\/lists$/);
+
+    // 参加した後にリンクを開き直すと、グループを開く。
+    await other.goto(`/join/${a.groupId}/${invitationId}`);
+    await expect(other).toHaveURL(/\/lists$/);
+  });
+
+  const group = await readAsAdmin(env, paths(a.groupId).group);
+  expect(group).toMatchObject({ activeInvitationId: null });
+  expect(group?.memberUids).toHaveLength(2);
+  const invitation = await readAsAdmin(env, invitationPath);
+  expect(invitation).toMatchObject({ status: "consumed" });
+  expect(invitation).not.toHaveProperty("inviteeEmail");
+
+  // 相手の画面に呼び名が出て、2人の間は招待できない。
+  await expect(page.getByText("2/2人")).toBeVisible();
+  await expect(page.getByText("花子")).toBeVisible();
+  await expect(page.getByLabel("宛先のメールアドレス")).toHaveCount(0);
+});
+
+test("AC-03 有効な招待は取り消せる。期限が切れた招待は出さず、宛先を消す（FR-004・006）", async ({
+  page,
+}) => {
+  const a = await signUp(page);
+  await openMembers(page);
+  const email = newAccount().email;
+  await invite(page, email);
+  const revokedId = await activeInvitationId(a.groupId);
+
+  await page.getByRole("button", { name: "取消" }).click();
+  await page
+    .getByRole("dialog", { name: "招待を取り消しますか" })
+    .getByRole("button", { name: "取り消す" })
+    .click();
+  await expect(page.getByLabel("宛先のメールアドレス")).toBeVisible();
+  const revoked = await readAsAdmin(
+    env,
+    paths(a.groupId).invitation(revokedId),
+  );
+  expect(revoked).toMatchObject({ status: "revoked" });
+  expect(revoked).not.toHaveProperty("inviteeEmail");
+
+  // 24時間より前に作成した招待。メンバーの画面を開くと宛先を消す。
+  const expiredId = randomAutoId();
+  const expiredPath = paths(a.groupId).invitation(expiredId);
+  await setAsAdmin(
+    env,
+    expiredPath,
+    invitationDoc(email, Timestamp.fromMillis(Date.now() - 25 * 3600_000)),
+  );
+  await mergeAsAdmin(env, paths(a.groupId).group, {
+    activeInvitationId: expiredId,
+  });
+  await page.reload();
+  await expect(page.getByLabel("宛先のメールアドレス")).toBeVisible();
+  await expect(page.getByText(email)).toHaveCount(0);
+  await expect
+    .poll(async () => readAsAdmin(env, expiredPath))
+    .not.toHaveProperty("inviteeEmail");
+
+  // 期限切れの招待の宛先が消えた後は、新しく作成できる。
+  await invite(page, email);
+});
+
+/** A と B のグループ。利用中のリストに B の担当の商品が2件、終了済みのリストに1件ある。 */
+async function twoMembersWithLists(page: Page, browser: Browser) {
+  const a = await signUp(page);
+  const b = newAccount();
+  await openMembers(page);
+  await invite(page, b.email);
+  const invitationId = await activeInvitationId(a.groupId);
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await openInvitation(other, b, a.groupId, invitationId);
+  await other.getByLabel("呼び名").fill("花子");
+  await other.getByRole("button", { name: "参加する" }).click();
+  await expect(other).toHaveURL(/\/lists$/);
+  const group = await readAsAdmin(env, paths(a.groupId).group);
+  const bUid = (group?.memberUids as string[])[1] ?? "";
+
+  const p = paths(a.groupId);
+  const storeId = randomAutoId();
+  const active = randomAutoId();
+  const closed = randomAutoId();
+  const now = Timestamp.now();
+  await setAsAdmin(env, p.store(storeId), storeDoc("スーパー"));
+  await setAsAdmin(env, p.list(active), listDoc("利用中", storeId, now));
+  await setAsAdmin(env, p.list(closed), {
+    ...listDoc("履歴", storeId, now),
+    status: "closed",
+    storeNameAtClose: "スーパー",
+    closedAt: now,
+  });
+  const seed = async (listId: string, name: string, assigneeUid: string) => {
+    const path = p.item(listId, await sha256Hex(name));
+    await setAsAdmin(
+      env,
+      path,
+      itemDoc({ name, nameKey: name, quantity: 1, assigneeUid }, "seed", now),
+    );
+    return path;
+  };
+  const items = {
+    b1: await seed(active, "牛乳", bUid),
+    b2: await seed(active, "卵", bUid),
+    a: await seed(active, "パン", a.uid),
+    history: await seed(closed, "納豆", bUid),
+  };
+  return { a, bUid, other, context, items };
+}
+
+test("AC-04 管理者は確認してから相手を外し、相手の担当は管理者に移り、相手は外れた画面になる", async ({
+  page,
+  browser,
+}) => {
+  const { a, bUid, other, context, items } = await twoMembersWithLists(
+    page,
+    browser,
+  );
+  try {
+    await page.reload();
+    await page.getByRole("button", { name: "外す" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "花子をグループから外しますか",
+    });
+    await expect(dialog).toContainText("担当 2件");
+    await dialog.getByRole("button", { name: "外す" }).click();
+    await expect(page.getByText("1/2人")).toBeVisible();
+
+    expect(await readAsAdmin(env, items.b1)).toMatchObject({
+      assigneeUid: a.uid,
+    });
+    expect(await readAsAdmin(env, items.b2)).toMatchObject({
+      assigneeUid: a.uid,
+    });
+    expect(await readAsAdmin(env, items.history)).toMatchObject({
+      assigneeUid: bUid,
+    });
+    await expect(other).toHaveURL(/\/removed$/);
+  } finally {
+    await context.close();
+  }
+});
+
+test("AC-04 一般メンバーは確認してからグループを抜け、担当は管理者に移る。外す・招待は出さない", async ({
+  page,
+  browser,
+}) => {
+  const { a, bUid, other, context, items } = await twoMembersWithLists(
+    page,
+    browser,
+  );
+  try {
+    await openMembers(other);
+    await expect(other.getByRole("button", { name: "外す" })).toHaveCount(0);
+    await expect(other.getByLabel("宛先のメールアドレス")).toHaveCount(0);
+    await other.getByRole("button", { name: "グループから抜ける" }).click();
+    await other
+      .getByRole("dialog", { name: "グループから抜けますか" })
+      .getByRole("button", { name: "抜ける" })
+      .click();
+    await expect(other).toHaveURL(/\/welcome$/);
+
+    expect(await readAsAdmin(env, `users/${bUid}`)).toMatchObject({
+      currentGroupId: null,
+    });
+    expect(await readAsAdmin(env, items.b1)).toMatchObject({
+      assigneeUid: a.uid,
+    });
+    expect(await readAsAdmin(env, items.history)).toMatchObject({
+      assigneeUid: bUid,
+    });
+    await expect(page.getByText("1/2人")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("呼び名を変え、ログアウトするとログインの画面に戻る", async ({ page }) => {
+  const a = await signUp(page);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: /^呼び名/ }).click();
+  const sheet = page.getByRole("dialog", { name: "呼び名" });
+  await sheet.getByLabel("呼び名").fill(" 太郎 ");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByRole("button", { name: /^呼び名/ })).toContainText(
+    "太郎",
+  );
+  await expect
+    .poll(async () => readAsAdmin(env, paths(a.groupId).member(a.uid)))
+    .toMatchObject({ nickname: "太郎" });
+
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page
+    .getByRole("dialog", { name: "ログアウトしますか" })
+    .getByRole("button", { name: "ログアウト" })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.reload();
+  await expect(page).toHaveURL(/\/login$/);
+});
