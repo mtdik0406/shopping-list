@@ -11,6 +11,7 @@ const props = defineProps<{
 
 const active = computed(() => props.layer === toastLayer.value);
 
+// 押したときに入力欄からフォーカスを移さない。移すと買い物画面の候補が閉じて、押す前にトーストの位置がずれる。
 function runAction(): void {
   const toast = currentToast.value;
   if (!toast?.action) return;
@@ -35,6 +36,7 @@ function runAction(): void {
         v-if="currentToast.action"
         type="button"
         class="toast-action"
+        @mousedown.prevent
         @click="runAction"
       >
         {{ currentToast.action.label }}

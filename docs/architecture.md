@@ -80,7 +80,7 @@ groups/{groupId}
 
 `lists`: name、storeId、status(active/closed/deleting)、storeNameAtClose、closedAt、createdAt、updatedAt、revision。複数のリストがactiveになれる。商品の書き込みは、同じ書き込みでリストの`revision`を1つ進める。終了・削除もリストの文書を書くので、終了・削除と商品の書き込みの順序が決まり、終了・削除の後の商品の書き込みはRulesで拒否する（ADR 0011）。終了はオンラインでだけできる。終了時に参照する購入先の名前を固定し、終了後の変更をすべての経路で拒否する。履歴は手動で削除するまで保持し、再開できない。利用中リストも手動削除できる（FR-037）。削除は、statusをdeletingにしてから商品を消し、最後にリストを消す。削除後に届いた書き込みはRulesで拒否し、クライアントは未反映として通知する（RISK-09）。リストの削除でRulesが確かめられない点と、それにより残るリスクはADR 0011。購入予定日はリスト名の初期値を作るためだけに使い、保存しない。
 
-`items`: name、nameKey、quantity（範囲は`requirements.md`第5章）、assigneeUid、purchased(bool)、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012。Rulesで確かめられない点と、それにより残るリスクも同じADR）。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で数量の上限を超える追加は拒否する。追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt）で二重に適用しない。取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。履歴の商品は、担当者が脱退した後も変更しない。
+`items`: name、nameKey、quantity（範囲は`requirements.md`第5章）、assigneeUid、purchased(bool)、createdAt（このリストに初めて載った時刻。行は追加順にこの昇順で並べる。合算・購入状態の変更では変えず、名称変更で文書IDが変わるときは引き継ぐ）、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012。Rulesで確かめられない点と、それにより残るリスクも同じADR）。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で数量の上限を超える追加は拒否する。追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt。名称変更で移すときは元の商品のID movedFrom も持ち、Rulesが引き継いだcreatedAtを確かめる）で二重に適用しない。取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。履歴の商品は、担当者が脱退した後も変更しない。
 
 `SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。端末に記録し、送信はFirestore SDKの送信待ちだけが行う。**操作キューを2系統で並行して送信しない**。結果の決め方と、拒否を通知するまで保持する方法はADR 0016。記録の置き場所と、認証状態の変化の処理は、同期状態の表示を作るときに決め、ADRに書く。
 

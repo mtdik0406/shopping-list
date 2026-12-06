@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 import { itemId, storeId, uid } from "./ids";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import { acceptsChanges } from "@/features/shopping-lists/domain/list";
-import { newOpId } from "@/features/shopping-lists/domain/op-id";
+import {
+  isLastOperation,
+  newOpId,
+  sameOperator,
+} from "@/features/shopping-lists/domain/op-id";
+import {
+  quickAddCandidates,
+  usualQuantityOf,
+} from "@/features/shopping-lists/domain/quick-add";
 import {
   availableViews,
   countUnpurchased,
@@ -23,6 +31,8 @@ function item(name: string, assignee: string, purchased = false): ListItem {
     quantity: 1,
     assigneeUid: uid(assignee),
     purchased,
+    createdAt: null,
+    lastOpId: "a:op",
   };
 }
 
@@ -79,15 +89,28 @@ describe("表示中の担当の商品（FR-023・ui.md S-12）", () => {
     expect(summary.unpurchased.map((i) => i.assigneeUid)).toContain(former);
   });
 
-  it("行は名前の順にする（追加の時刻を持つまで）", () => {
-    const names = ["ねぎ", "あじ", "かぶ"];
-    const before = summarizeView(
-      names.map((n) => item(n, "a")),
+  it("行は追加順（ui.md S-12）。時刻のない以前の商品は先頭、同じ時刻は名前の順", () => {
+    const at = (name: string, id: string, ms: number | null): ListItem => ({
+      ...item(name, "a"),
+      id: itemId(id),
+      createdAt: ms === null ? null : new Date(ms),
+      lastOpId: "a:op",
+    });
+    const summary = summarizeView(
+      [
+        at("ねぎ", "1", 2),
+        at("かぶ", "2", 1),
+        at("あじ", "3", 2),
+        at("昔", "4", null),
+        at("いか", "5", null),
+      ],
       { type: "all" },
     );
-    expect(before.unpurchased.map((i) => i.name)).toEqual([
-      "あじ",
+    expect(summary.unpurchased.map((i) => i.name)).toEqual([
+      "いか",
+      "昔",
       "かぶ",
+      "あじ",
       "ねぎ",
     ]);
   });
@@ -127,5 +150,45 @@ describe("購入チェックの前提", () => {
 
   it("操作 ID は本人の UID で始める（ADR 0014）", () => {
     expect(newOpId(a, "x1")).toBe("a:x1");
+  });
+
+  it("取り消せるのは、商品の最後の操作がその追加・合算のときだけ（ADR 0014）", () => {
+    expect(isLastOperation("a:x1", newOpId(a, "x1"))).toBe(true);
+    expect(isLastOperation("b:y1", newOpId(a, "x1"))).toBe(false);
+    expect(isLastOperation(undefined, newOpId(a, "x1"))).toBe(false);
+  });
+
+  it("取り消せない原因が自分の操作かを、操作 ID の UID の部分で見分ける", () => {
+    expect(sameOperator("a:y1", newOpId(a, "x1"))).toBe(true);
+    expect(sameOperator("b:y1", newOpId(a, "x1"))).toBe(false);
+  });
+});
+
+describe("AC-08 入力欄の定番の候補（FR-015）", () => {
+  const s1 = storeId("s1");
+  const staples = [
+    { storeId: s1, name: "牛乳", usualQty: 2 },
+    { storeId: s1, name: "ヨーグルト", usualQty: 1 },
+    { storeId: s1, name: "Tofu", usualQty: 1 },
+    { storeId: storeId("s2"), name: "シャンプー", usualQty: 1 },
+  ];
+
+  it("リストの購入先の定番のうち、リストにないものだけ", () => {
+    const listed = [item("ＴＯＦＵ", "b")];
+    expect(
+      quickAddCandidates(staples, s1, listed, "").map((s) => s.name),
+    ).toEqual(["牛乳", "ヨーグルト"]);
+  });
+
+  it("入力した文字を正規化後の名前に含むものに絞る", () => {
+    expect(
+      quickAddCandidates(staples, s1, [], " tof ").map((s) => s.name),
+    ).toEqual(["Tofu"]);
+    expect(quickAddCandidates(staples, s1, [], "パン")).toEqual([]);
+  });
+
+  it("入力した名前が定番なら、いつもの数量で追加する", () => {
+    expect(usualQuantityOf(staples, s1, " 牛乳 ")).toBe(2);
+    expect(usualQuantityOf(staples, s1, "シャンプー")).toBeNull();
   });
 });
