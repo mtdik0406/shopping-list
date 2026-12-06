@@ -76,7 +76,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 ブランチでの編集とPRの作成も、着手に含む。案はIssueか会話で示す。承認は、その件への利用者の明示の返答に限る。
 
 - 課金：Blaze移行、Cloud Billingのリンク、Cloud Functionsの導入
-- Firebase・本番：Firebaseプロジェクトの作成・設定、本番へのデプロイ（毎回）、本番環境の操作
+- Firebase・本番：Firebaseプロジェクトの作成・設定、本番へのデプロイ（毎回）、CI以外からのデプロイ、本番環境の操作
 - 削除：元に戻せない削除
 - 要件：要件・受け入れ条件・UI設計の変更・緩和・延期、30日以内消去目標の扱いの変更、PoCがFAILしたときの代替設計
 - 権限・データ：Security Rulesで、`architecture.md`「7. 認証・認可・セキュリティ」に書かれていない許可を加えること、同じ章の検証条件を外す・緩めること、個人データ保持の拡大
@@ -139,7 +139,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 ## デプロイ・運用
 
-- Firebaseプロジェクトは開発用と本番用に分ける。開発用へは、mainへのmergeのときにCIがHostingとRulesを自動でデプロイする（`.github/workflows/deploy-dev.yml`）。開発用のWeb設定の値はGitHubのEnvironment `dev`のsecretsに置き、手元では`pnpm run dev:emulator`を使う。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
+- Firebaseプロジェクトは開発用と本番用に分ける。開発用へは、mainへのmergeのときにCIが自動でデプロイする（`.github/workflows/deploy-dev.yml`）。開発用のWeb設定の値はGitHubのsecretsに置き、手元では`pnpm run dev:emulator`を使う。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
 - サービスアカウントキー・Refresh Token・招待URLは、ログにもリポジトリにも保存しない。
 - 公開リポジトリのため、PR本文・コミット・ADR・試験記録に利用者の実名・続柄・メールアドレス・秘密情報を書かない（「家族」「利用者B」などで表す）。
 - Sparkの利用量を定期的に確認する。
