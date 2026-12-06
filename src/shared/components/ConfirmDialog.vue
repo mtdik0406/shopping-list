@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId, useTemplateRef } from "vue";
 import AppButton from "./AppButton.vue";
+import AppToast from "./AppToast.vue";
 import { useModalDialog } from "./modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -18,7 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ confirm: [] }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
-const { onClose } = useModalDialog(dialog, open);
+const { layer, onClose } = useModalDialog(dialog, open);
 
 const titleId = useId();
 const messageId = useId();
@@ -54,6 +55,7 @@ function confirm(): void {
         {{ props.cancelLabel ?? "キャンセル" }}
       </AppButton>
     </div>
+    <AppToast v-if="layer > 0" :layer="layer" />
   </dialog>
 </template>
 

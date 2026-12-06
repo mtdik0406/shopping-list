@@ -14,7 +14,7 @@ const colorFunctions = [
 // 余白のプロパティでは、単位付きの数値を直接書かない（0・auto・var(--space-*)・calc()・max()・env() などは書ける）。
 const spacingProperties =
   "/^(margin|padding)(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^(row-|column-)?gap$/";
-const literalLength = String.raw`/(^|[\s(,])[-+]?(\d*\.)?\d+(px|rem|em|%|ch|ex|lh|rlh|vw|vh|vmin|vmax|[dls]v[hw]|cm|mm|q|in|pt|pc)\b/i`;
+const literalLength = String.raw`/(^|[\s(,*/])[-+]?(\d*\.)?\d+(px|rem|em|%|ch|ex|lh|rlh|vw|vh|vmin|vmax|[dls]v[hw]|cm|mm|q|in|pt|pc)\b/i`;
 
 /** @type {import('stylelint').Config} */
 export default {

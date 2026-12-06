@@ -1,7 +1,10 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import AppButton from "@/shared/components/AppButton.vue";
 import { currentToast, dismissToast } from "@/shared/components/toast";
+import { loadTokens } from "./load-tokens";
+
+beforeAll(loadTokens);
 
 afterEach(() => {
   if (currentToast.value) dismissToast(currentToast.value.id);

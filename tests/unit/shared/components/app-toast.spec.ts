@@ -1,24 +1,35 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { nextTick } from "vue";
 import AppToast from "@/shared/components/AppToast.vue";
-import { showToast } from "@/shared/components/toast";
+import {
+  enterToastLayer,
+  leaveToastLayer,
+  showToast,
+} from "@/shared/components/toast";
+import { loadTokens } from "./load-tokens";
+
+beforeAll(loadTokens);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  const root = document.documentElement.style;
-  root.setProperty("--dur-toast", "3200ms");
-  root.setProperty("--dur-toast-undo", "6000ms");
 });
 
 afterEach(() => {
   vi.useRealTimers();
-  document.documentElement.removeAttribute("style");
 });
 
 describe("AppToast", () => {
   it("--dur-toast の間だけ出す", async () => {
-    const wrapper = mount(AppToast);
+    const wrapper = mount(AppToast, { props: { layer: 0 } });
 
     showToast("保存しました");
     await nextTick();
@@ -35,7 +46,7 @@ describe("AppToast", () => {
   });
 
   it("取り消し付きは --dur-toast-undo の間出し、押すと取り消して消す", async () => {
-    const wrapper = mount(AppToast);
+    const wrapper = mount(AppToast, { props: { layer: 0 } });
     const undo = vi.fn();
 
     showToast("納豆 を追加", { label: "取り消す", run: undo });
@@ -50,7 +61,7 @@ describe("AppToast", () => {
   });
 
   it("次のトーストを出すと、表示時間を数え直す", async () => {
-    const wrapper = mount(AppToast);
+    const wrapper = mount(AppToast, { props: { layer: 0 } });
 
     showToast("1つ目");
     await nextTick();
@@ -62,5 +73,28 @@ describe("AppToast", () => {
 
     expect(wrapper.text()).toBe("2つ目");
     wrapper.unmount();
+  });
+
+  it("モーダルが開いている間は、最前面のモーダルの中にだけ出す", async () => {
+    const page = mount(AppToast, { props: { layer: 0 } });
+    const layer = enterToastLayer();
+    const modal = mount(AppToast, { props: { layer } });
+
+    showToast("オフラインのため使えません");
+    await nextTick();
+
+    expect(page.find('[role="status"]').exists()).toBe(false);
+    expect(modal.get('[role="status"]').text()).toBe(
+      "オフラインのため使えません",
+    );
+
+    leaveToastLayer();
+    await nextTick();
+
+    expect(page.get('[role="status"]').text()).toBe(
+      "オフラインのため使えません",
+    );
+    page.unmount();
+    modal.unmount();
   });
 });

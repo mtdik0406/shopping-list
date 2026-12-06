@@ -11,7 +11,7 @@ const route = useRoute();
   <div class="app-shell">
     <RouterView />
     <div class="app-footer" :class="{ 'app-footer-bare': !route.meta.tabBar }">
-      <AppToast />
+      <AppToast :layer="0" />
       <AppTabBar v-if="route.meta.tabBar" />
     </div>
   </div>

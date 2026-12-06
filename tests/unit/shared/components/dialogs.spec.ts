@@ -91,6 +91,19 @@ describe("ConfirmDialog", () => {
 
     expect(wrapper.props("open")).toBe(false);
   });
+
+  it("開いている間は、トーストをダイアログの中に出す", async () => {
+    const { wrapper } = mountConfirm();
+    await wrapper.setProps({ open: true });
+
+    const dialog = wrapper.get("dialog");
+    expect(dialog.find('[role="status"]').exists()).toBe(true);
+
+    await wrapper.findAll("button")[1]?.trigger("click");
+    await nextTick();
+
+    expect(dialog.find('[role="status"]').exists()).toBe(false);
+  });
 });
 
 describe("BottomSheet", () => {

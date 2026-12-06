@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
 import { useId, useTemplateRef } from "vue";
+import AppToast from "./AppToast.vue";
 import { useModalDialog } from "./modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -8,7 +9,7 @@ const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ title: string }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
-const { onClose } = useModalDialog(dialog, open);
+const { layer, onClose } = useModalDialog(dialog, open);
 
 const titleId = useId();
 </script>
@@ -33,6 +34,7 @@ const titleId = useId();
       </button>
     </div>
     <slot />
+    <AppToast v-if="layer > 0" :layer="layer" />
   </dialog>
 </template>
 

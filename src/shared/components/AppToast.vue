@@ -1,36 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from "vue";
-import { currentToast, dismissToast } from "./toast";
+import { computed } from "vue";
+import { currentToast, dismissToast, toastLayer } from "./toast";
 
-let timer: ReturnType<typeof setTimeout> | undefined;
+const props = defineProps<{
+  /** 0 は画面の下部。モーダルの中に置くときは、そのモーダルの層の番号。 */
+  layer: number;
+}>();
 
-function durationMs(token: "--dur-toast" | "--dur-toast-undo"): number {
-  const value = getComputedStyle(document.documentElement)
-    .getPropertyValue(token)
-    .trim();
-  const match = /^(\d+)ms$/.exec(value);
-  if (!match?.[1]) throw new Error(`${token} が tokens.css にない`);
-  return Number(match[1]);
-}
-
-watch(
-  currentToast,
-  (toast) => {
-    clearTimeout(timer);
-    if (!toast) return;
-    const duration = durationMs(
-      toast.action ? "--dur-toast-undo" : "--dur-toast",
-    );
-    timer = setTimeout(() => {
-      dismissToast(toast.id);
-    }, duration);
-  },
-  { immediate: true },
-);
-
-onBeforeUnmount(() => {
-  clearTimeout(timer);
-});
+const active = computed(() => props.layer === toastLayer.value);
 
 function runAction(): void {
   const toast = currentToast.value;
@@ -41,7 +18,12 @@ function runAction(): void {
 </script>
 
 <template>
-  <div class="toast-region" role="status">
+  <div
+    v-if="active"
+    class="toast-region"
+    :class="{ 'toast-region-modal': props.layer > 0 }"
+    role="status"
+  >
     <div v-if="currentToast" :key="currentToast.id" class="toast">
       <span class="toast-message">{{ currentToast.message }}</span>
       <button
@@ -62,6 +44,12 @@ function runAction(): void {
   inset: auto var(--space-4) 100%;
   padding-bottom: var(--space-2);
   pointer-events: none;
+}
+
+.toast-region-modal {
+  position: fixed;
+  inset: auto var(--space-4) max(var(--space-4), env(safe-area-inset-bottom));
+  padding-bottom: 0;
 }
 
 .toast {

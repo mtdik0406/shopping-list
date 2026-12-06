@@ -58,6 +58,7 @@ describe("stylelint の余白の直接指定の禁止", () => {
       ".a {\n  padding-bottom: env(safe-area-inset-bottom, 8px);\n}\n",
     ],
     ["負の数値", ".a {\n  margin-inline-start: -4px;\n}\n"],
+    ["calc() の掛け算", ".a {\n  margin: calc(2*8px);\n}\n"],
   ])("%s を拒否する", async (_label, code) => {
     expect(await ruleIds(code)).toContain(
       "declaration-property-value-disallowed-list",
