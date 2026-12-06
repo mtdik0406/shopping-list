@@ -32,7 +32,7 @@ import {
   sha256Hex,
   updateItem,
 } from './operations'
-import { race, REPEAT, sharedList, type ListScenario } from './scenario'
+import { race, repeatConcurrently, REPEAT, sharedList, type ListScenario } from './scenario'
 
 let env: RulesTestEnvironment
 
@@ -199,34 +199,44 @@ describe('P01-05 終了（FR-025・026・033・034）', () => {
   it(`終了と、読まずに書く購入チェック・トランザクションの変更を同時に送ると、終了の後に確定した商品の書き込みは0件（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { beforeClose: 0, rejected: 0, retried: 0 }
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const itemId = await withItem(s, listId)
-      const outcome = await race<unknown>('P01-05 終了と変更', [
-        closeList(s.a, s.groupId, listId),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId('B')),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, false, newOpId('B')),
-        updateItem(s.b, s.groupId, listId, itemId, { quantity: 2 }, newOpId('B')),
-      ])
-      if (outcome.retried) tally.retried++
-      const [close, ...edits] = outcome.results
-      expect(close).toMatchObject({ status: 'fulfilled', value: { type: 'ok' } })
-      const confirmed = edits.filter(
-        (r) =>
-          r.status === 'fulfilled' &&
-          (r.value === undefined || (r.value as { type: string }).type === 'ok'),
-      ).length
-      tally.beforeClose += confirmed
-      tally.rejected += edits.length - confirmed
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        return { listId, itemId: await withItem(s, listId) }
+      },
+      async (t, { listId, itemId }) => {
+        const outcome = await race<unknown>(
+          'P01-05 終了と変更',
+          [
+            closeList(t.a, t.groupId, listId),
+            setPurchasedBlind(t.b, t.groupId, listId, itemId, true, newOpId('B')),
+            setPurchasedBlind(t.b, t.groupId, listId, itemId, false, newOpId('B')),
+            updateItem(t.b, t.groupId, listId, itemId, { quantity: 2 }, newOpId('B')),
+          ],
+          [t.a, t.b],
+        )
+        if (outcome.retried) tally.retried++
+        const [close, ...edits] = outcome.results
+        expect(close).toMatchObject({ status: 'fulfilled', value: { type: 'ok' } })
+        const confirmed = edits.filter(
+          (r) =>
+            r.status === 'fulfilled' &&
+            (r.value === undefined || (r.value as { type: string }).type === 'ok'),
+        ).length
+        tally.beforeClose += confirmed
+        tally.rejected += edits.length - confirmed
 
-      const list = await listDoc(s, listId)
-      const closedAt = (list?.closedAt as Timestamp).toMillis()
-      expect(list?.status).toBe('closed')
-      // 作成0 → 追加1 → 確定した変更 → 終了。
-      expect(list?.revision).toBe(1 + confirmed + 1)
-      const item = await readAsAdmin(env, `groups/${s.groupId}/lists/${listId}/items/${itemId}`)
-      expect((item?.updatedAt as Timestamp).toMillis()).toBeLessThanOrEqual(closedAt)
-    }
+        const list = await listDoc(t, listId)
+        const closedAt = (list?.closedAt as Timestamp).toMillis()
+        expect(list?.status).toBe('closed')
+        // 作成0 → 追加1 → 確定した変更 → 終了。
+        expect(list?.revision).toBe(1 + confirmed + 1)
+        const item = await readAsAdmin(env, `groups/${t.groupId}/lists/${listId}/items/${itemId}`)
+        expect((item?.updatedAt as Timestamp).toMillis()).toBeLessThanOrEqual(closedAt)
+      },
+    )
     console.info('P01-05', JSON.stringify(tally))
   })
 })
@@ -282,21 +292,31 @@ describe('P01-08 の前提：削除（FR-026・037）', () => {
   it(`削除と、読まずに書く購入チェックを同時に送ると、商品は残らない（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { beforeDelete: 0, rejected: 0 }
-    for (let i = 0; i < REPEAT; i++) {
-      const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
-      const itemId = await withItem(s, listId)
-      const outcome = await race('削除と購入チェック', [
-        deleteList(s.a, s.groupId, listId),
-        setPurchasedBlind(s.b, s.groupId, listId, itemId, true, newOpId('B')),
-      ])
-      if (outcome.results[1]?.status === 'fulfilled') tally.beforeDelete++
-      else tally.rejected++
-      expect(outcome.results[0]?.status).toBe('fulfilled')
-      expect(await listDoc(s, listId)).toBeUndefined()
-      expect(
-        await readAsAdmin(env, `groups/${s.groupId}/lists/${listId}/items/${itemId}`),
-      ).toBeUndefined()
-    }
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const listId = await createList(s.a, s.groupId, s.storeId, `L${i.toString()}`)
+        return { listId, itemId: await withItem(s, listId) }
+      },
+      async (t, { listId, itemId }) => {
+        const outcome = await race(
+          '削除と購入チェック',
+          [
+            deleteList(t.a, t.groupId, listId),
+            setPurchasedBlind(t.b, t.groupId, listId, itemId, true, newOpId('B')),
+          ],
+          [t.a, t.b],
+        )
+        if (outcome.results[1]?.status === 'fulfilled') tally.beforeDelete++
+        else tally.rejected++
+        expect(outcome.results[0]?.status).toBe('fulfilled')
+        expect(await listDoc(t, listId)).toBeUndefined()
+        expect(
+          await readAsAdmin(env, `groups/${t.groupId}/lists/${listId}/items/${itemId}`),
+        ).toBeUndefined()
+      },
+    )
     console.info('削除と購入チェック', JSON.stringify(tally))
   })
 })

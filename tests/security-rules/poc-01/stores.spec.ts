@@ -31,7 +31,7 @@ import {
   type StapleResult,
   type StoreResult,
 } from './operations'
-import { race, REPEAT, sharedList, type ListScenario } from './scenario'
+import { race, repeatConcurrently, REPEAT, sharedList, type ListScenario } from './scenario'
 
 let env: RulesTestEnvironment
 
@@ -146,27 +146,38 @@ describe('P01-12 購入先の名前の重複（FR-011）', () => {
   it(`前後の空白が違う同じ名前を同時に登録・変更すると、同じ名前の購入先は1件（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally = { create: [0, 0], rename: [0, 0] }
-    for (let i = 0; i < REPEAT; i++) {
-      const name = `店${i.toString()}`
-      const created = await race<StoreResult>('P01-12 同時登録', [
-        createStore(s.a, s.groupId, ` ${name}`),
-        createStore(s.b, s.groupId, `${name}\u3000`),
-      ])
-      const types = created.results.map((r) => value(r).type)
-      expect(types.sort()).toEqual(['ok', 'store-duplicate'])
-      if (value(created.results[0]).type === 'ok') tally.create[0]++
-      else tally.create[1]++
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => ({
+        x: await store(s, `x${i.toString()}`),
+        y: await store(s, `y${i.toString()}`),
+      }),
+      async (t, { x, y }, i) => {
+        const name = `店${i.toString()}`
+        const created = await race<StoreResult>(
+          'P01-12 同時登録',
+          [createStore(t.a, t.groupId, ` ${name}`), createStore(t.b, t.groupId, `${name}\u3000`)],
+          [t.a, t.b],
+        )
+        const types = created.results.map((r) => value(r).type)
+        expect(types.sort()).toEqual(['ok', 'store-duplicate'])
+        if (value(created.results[0]).type === 'ok') tally.create[0]++
+        else tally.create[1]++
 
-      const x = await store(s, `x${i.toString()}`)
-      const y = await store(s, `y${i.toString()}`)
-      const renamed = await race<StoreResult>('P01-12 同時変更', [
-        renameStore(s.a, s.groupId, x, `z${i.toString()}`),
-        renameStore(s.b, s.groupId, y, ` z${i.toString()} `),
-      ])
-      expect(renamed.results.map((r) => value(r).type).sort()).toEqual(['ok', 'store-duplicate'])
-      if (value(renamed.results[0]).type === 'ok') tally.rename[0]++
-      else tally.rename[1]++
-    }
+        const renamed = await race<StoreResult>(
+          'P01-12 同時変更',
+          [
+            renameStore(t.a, t.groupId, x, `z${i.toString()}`),
+            renameStore(t.b, t.groupId, y, ` z${i.toString()} `),
+          ],
+          [t.a, t.b],
+        )
+        expect(renamed.results.map((r) => value(r).type).sort()).toEqual(['ok', 'store-duplicate'])
+        if (value(renamed.results[0]).type === 'ok') tally.rename[0]++
+        else tally.rename[1]++
+      },
+    )
     const names = (await all(s, 'stores')).map((x) => x.name as string)
     expect(new Set(names).size).toBe(names.length)
     const index = await all(s, 'storeNames')
@@ -236,43 +247,46 @@ describe('P01-09 定番の重複（FR-013・036）', () => {
       const s = await sharedList(env)
       const drug = await store(s, '薬局')
       const tally = [0, 0]
-      for (let i = 0; i < REPEAT; i++) {
-        const n = i.toString()
-        let operations: Promise<StapleResult>[]
-        if (kind === '登録') {
-          operations = [
-            createStaple(s.a, s.groupId, { storeId: s.storeId, name: `ﾖｰｸﾞﾙﾄ${n}`, usualQty: 1 }),
-            createStaple(s.b, s.groupId, {
-              storeId: s.storeId,
-              name: `ヨーグルト${n}`,
-              usualQty: 2,
-            }),
-          ]
-        } else if (kind === '名称変更') {
-          const x = await staple(s, s.storeId, `x${n}`)
-          const y = await staple(s, s.storeId, `y${n}`)
-          operations = [
-            updateStaple(s.a, s.groupId, x, { storeId: s.storeId, name: `Milk${n}`, usualQty: 1 }),
-            updateStaple(s.b, s.groupId, y, {
-              storeId: s.storeId,
-              name: `ｍｉｌｋ${n}`,
-              usualQty: 1,
-            }),
-          ]
-        } else {
+      // 定番の登録・変更は購入先の版を進めるので、回ごとに別の購入先で競合させ、回どうしは競合させない。
+      await repeatConcurrently(
+        env,
+        s,
+        async (i) => {
+          const n = i.toString()
+          if (kind === '登録') return { storeId: await store(s, `店${n}`) }
+          if (kind === '名称変更') {
+            const storeId = await store(s, `店${n}`)
+            const x = await staple(s, storeId, `x${n}`)
+            const y = await staple(s, storeId, `y${n}`)
+            return { storeId, x, y }
+          }
           const p = await staple(s, s.storeId, `egg${n}`)
           const q = await staple(s, drug, `EGG${n}`)
-          const other = await store(s, `八百屋${n}`)
-          operations = [
-            updateStaple(s.a, s.groupId, p, { storeId: other, name: `egg${n}`, usualQty: 1 }),
-            updateStaple(s.b, s.groupId, q, { storeId: other, name: `EGG${n}`, usualQty: 1 }),
-          ]
-        }
-        const { results } = await race<StapleResult>(`P01-09 同時${kind}`, operations)
-        const types = results.map((r) => value(r).type)
-        expect([...types].sort()).toEqual(['ok', 'staple-duplicate'])
-        tally[types[0] === 'ok' ? 0 : 1]++
-      }
+          return { storeId: await store(s, `八百屋${n}`), x: p, y: q }
+        },
+        async (t, { storeId, x, y }, i) => {
+          const n = i.toString()
+          let operations: Promise<StapleResult>[]
+          if (kind === '登録') {
+            operations = [
+              createStaple(t.a, t.groupId, { storeId, name: `ﾖｰｸﾞﾙﾄ${n}`, usualQty: 1 }),
+              createStaple(t.b, t.groupId, { storeId, name: `ヨーグルト${n}`, usualQty: 2 }),
+            ]
+          } else {
+            const [a, b] =
+              kind === '名称変更' ? [`Milk${n}`, `ｍｉｌｋ${n}`] : [`egg${n}`, `EGG${n}`]
+            if (!x || !y) throw new Error('staple not prepared')
+            operations = [
+              updateStaple(t.a, t.groupId, x, { storeId, name: a, usualQty: 1 }),
+              updateStaple(t.b, t.groupId, y, { storeId, name: b, usualQty: 1 }),
+            ]
+          }
+          const { results } = await race<StapleResult>(`P01-09 同時${kind}`, operations, [t.a, t.b])
+          const types = results.map((r) => value(r).type)
+          expect([...types].sort()).toEqual(['ok', 'staple-duplicate'])
+          tally[types[0] === 'ok' ? 0 : 1]++
+        },
+      )
       const staples = await all(s, 'staples')
       const keys = staples.map((x) => `${x.storeId as string}/${x.nameKey as string}`)
       expect(new Set(keys).size).toBe(keys.length)
@@ -280,6 +294,13 @@ describe('P01-09 定番の重複（FR-013・036）', () => {
     })
   }
 })
+
+/** 削除が先に確定すると、リストの作成・購入先の変更はトランザクションの中で購入先がないと分かって止まる。 */
+function storeNotFound(error: unknown): { type: 'store-not-found' } {
+  if (error instanceof Error && error.message === 'store-not-found')
+    return { type: 'store-not-found' }
+  throw error
+}
 
 describe('P01-11 参照中の購入先の削除（FR-012）', () => {
   it('利用中・終了済みのリストと定番から参照される購入先は削除できず、参照がなければ削除できる', async () => {
@@ -400,36 +421,62 @@ describe('P01-11 参照中の購入先の削除（FR-012）', () => {
     await assertSucceeds(batch.commit())
   })
 
+  it('削除済みの購入先で、リストの作成・購入先の変更をしようとすると、購入先がないと分かって止まる', async () => {
+    const s = await sharedList(env)
+    const gone = await store(s, '閉店')
+    expect(await deleteStore(s.a, s.groupId, gone)).toEqual({ type: 'deleted' })
+    const missing = { type: 'store-not-found' }
+    expect(await createList(s.b, s.groupId, gone, 'L').catch(storeNotFound)).toEqual(missing)
+    expect(await changeListStore(s.b, s.groupId, s.listId, gone).catch(storeNotFound)).toEqual(
+      missing,
+    )
+  })
+
   it(`購入先の削除と、参照の追加（リストの作成・購入先の変更・定番の登録）を同時に行うと、参照される購入先が消えることは0件（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env)
     const tally: Record<string, number> = {}
-    for (let i = 0; i < REPEAT; i++) {
-      const n = i.toString()
-      const target = await store(s, `対象${n}`)
-      const kind = (['list', 'change', 'staple'] as const)[i % 3] ?? 'list'
-      const reference =
-        kind === 'list'
-          ? createList(s.b, s.groupId, target, `L${n}`)
-          : kind === 'change'
-            ? changeListStore(s.b, s.groupId, s.listId, target)
-            : createStaple(s.b, s.groupId, { storeId: target, name: `卵${n}`, usualQty: 1 })
-      const outcome = await race<unknown>('P01-11 削除と参照の追加', [
-        deleteStore(s.a, s.groupId, target),
-        reference,
-      ])
-      const deleted = value(outcome.results[0] as PromiseSettledResult<{ type: string }>).type
-      const referenced = outcome.results[1]?.status === 'fulfilled'
-      const key = `${kind}:削除=${deleted}:参照=${referenced ? '成立' : '拒否'}`
-      tally[key] = (tally[key] ?? 0) + 1
-      const exists = (await readAsAdmin(env, `groups/${s.groupId}/stores/${target}`)) !== undefined
-      const lists = (await all(s, 'lists')).filter((l) => l.storeId === target)
-      const staples = (await all(s, 'staples')).filter((x) => x.storeId === target)
-      if (!exists) expect(lists.length + staples.length).toBe(0)
-      expect(deleted === 'deleted').toBe(!exists)
-      if (kind === 'change' && referenced) {
-        await changeListStore(s.a, s.groupId, s.listId, s.storeId)
-      }
-    }
+    // 購入先の変更は、回ごとに別のリストで行い、回どうしは競合させない。
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const n = i.toString()
+        const kind = (['list', 'change', 'staple'] as const)[i % 3] ?? 'list'
+        const listId =
+          kind === 'change' ? await createList(s.a, s.groupId, s.storeId, `M${n}`) : s.listId
+        return { kind, listId, target: await store(s, `対象${n}`) }
+      },
+      async (t, { kind, listId, target }, i) => {
+        const n = i.toString()
+        const reference = (
+          kind === 'list'
+            ? createList(t.b, t.groupId, target, `L${n}`)
+            : kind === 'change'
+              ? changeListStore(t.b, t.groupId, listId, target)
+              : createStaple(t.b, t.groupId, { storeId: target, name: `卵${n}`, usualQty: 1 })
+        ).catch(storeNotFound)
+        const outcome = await race<unknown>(
+          'P01-11 削除と参照の追加',
+          [deleteStore(t.a, t.groupId, target), reference],
+          [t.a, t.b],
+        )
+        const deleted = value(outcome.results[0] as PromiseSettledResult<{ type: string }>).type
+        const second = outcome.results[1]
+        const missing =
+          second.status === 'fulfilled' &&
+          (second.value as { type?: string }).type === 'store-not-found'
+        const referenced = second.status === 'fulfilled' && !missing
+        const key = `${kind}:削除=${deleted}:参照=${referenced ? '成立' : missing ? '購入先なし' : '拒否'}`
+        tally[key] = (tally[key] ?? 0) + 1
+        const exists =
+          (await readAsAdmin(env, `groups/${t.groupId}/stores/${target}`)) !== undefined
+        const lists = (await all(t, 'lists')).filter((l) => l.storeId === target)
+        const staples = (await all(t, 'staples')).filter((x) => x.storeId === target)
+        if (!exists) expect(lists.length + staples.length).toBe(0)
+        if (missing) expect(deleted).toBe('deleted')
+        expect(deleted === 'deleted').toBe(!exists)
+      },
+    )
     console.info('P01-11', JSON.stringify(tally))
   })
 })

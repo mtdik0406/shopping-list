@@ -17,12 +17,37 @@ import { parseName } from '@/shared/domain/name-policy'
 import { parseProductName, toNameKey } from '@/shared/domain/product-name'
 
 let retries = 0
+let deniedRetries = 0
+// 繰り返しを並行に行うときは、回ごとに別の端末を使い、端末ごとに数える。
+const retriesOf = new WeakMap<Firestore, { retries: number; denied: number }>()
+
+function recordRetry(db: Firestore, denied: boolean) {
+  retries++
+  if (denied) deniedRetries++
+  const c = retriesOf.get(db) ?? { retries: 0, denied: 0 }
+  c.retries++
+  if (denied) c.denied++
+  retriesOf.set(db, c)
+}
 
 /** 前回の呼び出しからのトランザクションの再試行の回数。同時の操作が実際に重なった証拠として記録する。 */
 export function takeRetries(): number {
   const count = retries
   retries = 0
   return count
+}
+
+/** 指定した端末の、前回の呼び出しからの再試行の回数と、そのうち Rules の拒否を受けて試し直した回数。 */
+export function takeRetriesOf(dbs: Firestore[]): { retries: number; denied: number } {
+  const total = { retries: 0, denied: 0 }
+  for (const db of new Set(dbs)) {
+    const c = retriesOf.get(db)
+    if (!c) continue
+    total.retries += c.retries
+    total.denied += c.denied
+    retriesOf.delete(db)
+  }
+  return total
 }
 
 /**
@@ -35,19 +60,16 @@ async function transact<T>(db: Firestore, body: (tx: Transaction) => Promise<T>)
     let tries = 0
     try {
       return await runTransaction(db, (tx) => {
-        if (tries++ > 0) retries++
+        if (tries++ > 0) recordRetry(db, false)
         return body(tx)
       })
     } catch (error) {
       if ((error as { code?: unknown }).code !== 'permission-denied' || attempt >= 5) throw error
-      retries++
-      deniedRetries++
+      recordRetry(db, true)
       await new Promise((resolve) => setTimeout(resolve, 50 * attempt))
     }
   }
 }
-
-let deniedRetries = 0
 
 /** Rules の拒否を受けて試し直した回数。 */
 export function takeDeniedRetries(): number {
