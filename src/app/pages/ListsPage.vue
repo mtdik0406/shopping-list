@@ -12,7 +12,10 @@ import CreateListSheet from "@/features/shopping-lists/components/CreateListShee
 import ListOverview, {
   type ListCardView,
 } from "@/features/shopping-lists/components/ListOverview.vue";
-import type { ListId } from "@/features/shopping-lists/domain/list";
+import {
+  isActiveList,
+  type ListId,
+} from "@/features/shopping-lists/domain/list";
 import { showToast } from "@/shared/components/toast";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 
@@ -26,18 +29,16 @@ let busy = false;
 const cards = computed<readonly ListCardView[] | undefined>(() => {
   if (!lists.value || !stores.value) return undefined;
   const byId = new Map(stores.value.map((s) => [s.id, s]));
-  return lists.value
-    .filter((list) => list.status === "active")
-    .map((list) => {
-      const store = byId.get(list.storeId);
-      return {
-        id: list.id,
-        name: list.name,
-        storeName: store?.name ?? "",
-        iconKey: store?.iconKey ?? null,
-        progress: progress.value.get(list.id),
-      };
-    });
+  return lists.value.filter(isActiveList).map((list) => {
+    const store = byId.get(list.storeId);
+    return {
+      id: list.id,
+      name: list.name,
+      storeName: store?.name ?? "",
+      iconKey: store?.iconKey ?? null,
+      progress: progress.value.get(list.id),
+    };
+  });
 });
 
 function open(id: ListId) {

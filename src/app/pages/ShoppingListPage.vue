@@ -52,7 +52,6 @@ const opened = ref<OpenedList | undefined>();
 const items = ref<readonly ListItem[] | undefined>();
 // 呼び名が届く前に表示すると、担当がすべて以前のメンバーになるので、届くまで読み込み中にする。
 const members = ref<readonly Member[] | undefined>();
-const store = ref<StoreOption | null>(null);
 const stores = ref<readonly StoreOption[]>([]);
 const actionsOpen = ref(false);
 const changingStore = ref(false);
@@ -130,23 +129,12 @@ watch(
   { immediate: true },
 );
 
-const storeId = computed(() =>
-  opened.value?.type === "found" ? opened.value.list.storeId : undefined,
-);
-watch(
-  storeId,
-  (id, _, onCleanup) => {
-    store.value = null;
-    if (id === undefined) return;
-    onCleanup(
-      services.stores.observeStore(groupId, id, {
-        next: (value) => (store.value = value),
-        error: (error) => void fail(error),
-      }),
-    );
-  },
-  { immediate: true },
-);
+// 購入先がなければ null（FR-036 の異常データ）。
+const store = computed(() => {
+  if (opened.value?.type !== "found") return null;
+  const { storeId } = opened.value.list;
+  return stores.value.find((s) => s.id === storeId) ?? null;
+});
 
 const state = computed((): ScreenState => {
   if (failed.value) return { type: "failed" };

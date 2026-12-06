@@ -1,6 +1,5 @@
 import {
   collection,
-  doc,
   type DocumentSnapshot,
   type Firestore,
   onSnapshot,
@@ -28,18 +27,6 @@ export function firestoreStoreReader(db: Firestore): StoreReader {
               .map(toStore)
               .sort((a, b) => a.name.localeCompare(b.name, "ja")),
           );
-        },
-        (error) => {
-          observer.error(toObserveError(error));
-        },
-      );
-    },
-
-    observeStore(groupId, storeId, observer) {
-      return onSnapshot(
-        doc(db, "groups", groupId, "stores", storeId),
-        (snapshot) => {
-          observer.next(snapshot.exists() ? toStore(snapshot) : null);
         },
         (error) => {
           observer.error(toObserveError(error));

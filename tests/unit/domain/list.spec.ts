@@ -9,6 +9,7 @@ import {
   type ActiveList,
   closeList,
   displayedStoreName,
+  isActiveList,
   listProgress,
   resolveListName,
 } from "@/features/shopping-lists/domain/list";
@@ -126,5 +127,18 @@ describe("一覧のカードの進捗（ui.md S-10）", () => {
       ]),
     ).toEqual({ total: 3, purchased: 1, remaining: 2 });
     expect(listProgress([])).toEqual({ total: 0, purchased: 0, remaining: 0 });
+  });
+});
+
+describe("利用中のリスト（FR-016）", () => {
+  it("終了済みのリストは利用中に含めない", () => {
+    const active: ActiveList = {
+      name: "11月24日（火）",
+      storeId: storeId("s1"),
+      status: "active",
+    };
+    expect(
+      [active, closeList(active, "スーパー")].filter(isActiveList),
+    ).toEqual([active]);
   });
 });

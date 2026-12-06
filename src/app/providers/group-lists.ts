@@ -3,6 +3,7 @@ import { appServices } from "./services";
 import { useSessionStore } from "./session";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
 import {
+  isActiveList,
   type ListId,
   type ListProgress,
   listProgress,
@@ -35,9 +36,7 @@ export function useGroupLists(options: { withProgress: boolean }) {
     const services = appServices();
 
     const followProgress = (entries: readonly ListEntry[]) => {
-      const active = new Set(
-        entries.filter((l) => l.status === "active").map((l) => l.id),
-      );
+      const active = new Set(entries.filter(isActiveList).map((l) => l.id));
       for (const [id, unsubscribe] of progressSubscriptions) {
         if (active.has(id)) continue;
         unsubscribe();

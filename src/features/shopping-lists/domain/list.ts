@@ -82,3 +82,10 @@ export function acceptsChanges(
 ): list is ActiveList {
   return list.status === "active";
 }
+
+/** S-10 の「利用中」に出すリスト（FR-016）。 */
+export function isActiveList<T extends ActiveList | ClosedList>(
+  list: T,
+): list is T & ActiveList {
+  return list.status === "active";
+}
