@@ -13,6 +13,10 @@ export function userPath(uid: string): string {
   return `users/${uid}`;
 }
 
+export function allowedCreatorPath(uid: string): string {
+  return `allowedCreators/${uid}`;
+}
+
 export function paths(groupId: string) {
   const group = `groups/${groupId}`;
   const list = (listId: string) => `${group}/lists/${listId}`;

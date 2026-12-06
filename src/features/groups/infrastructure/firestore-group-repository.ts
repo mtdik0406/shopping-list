@@ -46,31 +46,41 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
       await updateDoc(doc(db, "users", uid), { currentGroupId: null });
     },
 
-    create(uid, nickname) {
+    async create(uid, nickname) {
       const userRef = doc(db, "users", uid);
       const groupRef = doc(collection(db, "groups"));
-      return runTransaction(db, async (tx) => {
-        const user = await tx.get(userRef);
-        if (!user.exists()) throw new Error("利用者を登録する前に作成した");
-        if (user.get("currentGroupId") !== null)
-          return err({ code: "already-in-group" } as const);
-        tx.set(groupRef, {
-          adminUid: uid,
-          memberUids: [uid],
-          activeInvitationId: null,
-          status: "active",
-          createdAt: serverTimestamp(),
+      try {
+        return await runTransaction(db, async (tx) => {
+          const user = await tx.get(userRef);
+          if (!user.exists()) throw new Error("利用者を登録する前に作成した");
+          if (user.get("currentGroupId") !== null)
+            return err({ code: "already-in-group" } as const);
+          tx.set(groupRef, {
+            adminUid: uid,
+            memberUids: [uid],
+            activeInvitationId: null,
+            status: "active",
+            createdAt: serverTimestamp(),
+          });
+          tx.set(doc(groupRef, "members", uid), {
+            uid,
+            role: "admin",
+            nickname,
+            joinedAt: serverTimestamp(),
+            invitationId: null,
+          });
+          tx.update(userRef, { currentGroupId: groupRef.id });
+          return ok(groupRef.id as GroupId);
         });
-        tx.set(doc(groupRef, "members", uid), {
-          uid,
-          role: "admin",
-          nickname,
-          joinedAt: serverTimestamp(),
-          invitationId: null,
-        });
-        tx.update(userRef, { currentGroupId: groupRef.id });
-        return ok(groupRef.id as GroupId);
-      });
+      } catch (error) {
+        if (
+          !(error instanceof FirebaseError) ||
+          error.code !== "permission-denied"
+        )
+          throw error;
+        // 所属済みは読んだ印で先に返し、印が変われば SDK が読み直すので、拒否は許可リストにいないとき。
+        return err({ code: "not-allowed" } as const);
+      }
     },
 
     async countActiveAssignments(groupId, uid) {

@@ -12,7 +12,10 @@ export type Membership =
   | { readonly type: "member"; readonly groupId: GroupId }
   | { readonly type: "lost" };
 
-export type CreateGroupError = { readonly code: "already-in-group" };
+/** not-allowed は、許可リスト（allowedCreators）に載っていない利用者が作ろうとしたとき。 */
+export type CreateGroupError = {
+  readonly code: "already-in-group" | "not-allowed";
+};
 
 export interface GroupRepository {
   findMembership(uid: UserUid): Promise<Membership>;
