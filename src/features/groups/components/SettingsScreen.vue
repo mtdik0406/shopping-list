@@ -5,10 +5,17 @@ import { MAX_GROUP_MEMBERS } from "../domain/group-roster";
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
   memberCount: number | undefined;
+  /** 読み込むまでは undefined。 */
+  storeCount: number | undefined;
   nickname: string | undefined;
 }>();
 
-const emit = defineEmits<{ members: []; nickname: []; logout: [] }>();
+const emit = defineEmits<{
+  members: [];
+  stores: [];
+  nickname: [];
+  logout: [];
+}>();
 </script>
 
 <template>
@@ -21,6 +28,15 @@ const emit = defineEmits<{ members: []; nickname: []; logout: [] }>();
           <span class="settings-row-label">メンバー</span>
           <span v-if="props.memberCount !== undefined" class="settings-value">
             {{ props.memberCount }}/{{ MAX_GROUP_MEMBERS }}人
+          </span>
+          <ChevronRight :size="20" aria-hidden="true" />
+        </button>
+      </li>
+      <li>
+        <button type="button" class="settings-row" @click="emit('stores')">
+          <span class="settings-row-label">購入先</span>
+          <span v-if="props.storeCount !== undefined" class="settings-value">
+            {{ props.storeCount }}件
           </span>
           <ChevronRight :size="20" aria-hidden="true" />
         </button>

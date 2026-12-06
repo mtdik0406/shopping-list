@@ -22,6 +22,7 @@ const router = useRouter();
 
 const overview = ref<GroupOverview>();
 const members = ref<readonly Member[]>();
+const storeCount = ref<number>();
 const editingNickname = ref(false);
 const confirmingLogout = ref(false);
 let busy = false;
@@ -48,6 +49,10 @@ if (viewer) {
     }),
     services.members.observeMembers(viewer.groupId, {
       next: (value) => (members.value = value),
+      error: (error) => void fail(error),
+    }),
+    services.stores.observeAll(viewer.groupId, {
+      next: (value) => (storeCount.value = value.length),
       error: (error) => void fail(error),
     }),
   ];
@@ -101,8 +106,10 @@ function logout() {
 <template>
   <SettingsScreen
     :member-count="overview?.roster.memberUids.length"
+    :store-count="storeCount"
     :nickname="nickname"
     @members="router.push({ name: 'members' })"
+    @stores="router.push({ name: 'stores' })"
     @nickname="editingNickname = true"
     @logout="confirmingLogout = true"
   />
