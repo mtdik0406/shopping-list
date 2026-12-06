@@ -1,6 +1,7 @@
 import type { StoreId } from "@/features/stores/domain/store";
 import {
   type CalendarDate,
+  calendarDateOf,
   compareCalendarDates,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
@@ -118,4 +119,48 @@ export function initialStoreChoice(
   stores: readonly { readonly id: StoreId }[],
 ): StoreId | null {
   return stores.some((s) => s.id === currentStoreId) ? currentStoreId : null;
+}
+
+/** S-10 の切替（URL の tab）。 */
+export type ListTab = "active" | "closed";
+
+export function resolveListTab(input: unknown): ListTab {
+  return input === "closed" ? "closed" : "active";
+}
+
+/**
+ * 「買い物を終える」の出し方（ui.md S-12）。「…」の中には常にあるので、ここでは扱わない。
+ * hidden：何もチェックしていない。after-list：リストの最後に枠線で出す。bottom：全部そろったので下に墨で出す。
+ */
+export type FinishPlacement = "hidden" | "after-list" | "bottom";
+
+export function finishPlacement(
+  items: readonly { readonly purchased: boolean }[],
+): FinishPlacement {
+  const { total, purchased } = listProgress(items);
+  if (purchased === 0) return "hidden";
+  return purchased === total ? "bottom" : "after-list";
+}
+
+export interface HistoryMonth<T> {
+  readonly year: number;
+  readonly month: number;
+  readonly lists: readonly T[];
+}
+
+/** 履歴を終えた月ごとにまとめ、新しい順に並べる（ui.md S-10）。 */
+export function groupHistoryByMonth<T extends { readonly closedAt: Date }>(
+  lists: readonly T[],
+): HistoryMonth<T>[] {
+  const sorted = [...lists].sort(
+    (a, b) => b.closedAt.getTime() - a.closedAt.getTime(),
+  );
+  const months: { year: number; month: number; lists: T[] }[] = [];
+  for (const list of sorted) {
+    const { year, month } = calendarDateOf(list.closedAt);
+    const last = months.at(-1);
+    if (last?.year === year && last.month === month) last.lists.push(list);
+    else months.push({ year, month, lists: [list] });
+  }
+  return months;
 }

@@ -5,17 +5,22 @@ import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
+import { closeList } from "@/features/shopping-lists/application/close-list";
+import { deleteList } from "@/features/shopping-lists/application/delete-list";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
+import FinishSummary from "@/features/shopping-lists/components/FinishSummary.vue";
 import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
+import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.vue";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import {
   acceptsChanges,
   type ListId,
+  listProgress,
 } from "@/features/shopping-lists/domain/list";
 import {
   partnerOf,
@@ -23,15 +28,18 @@ import {
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
+import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
 import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
+import { useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
+import { recordUnreflected, useUnreflected } from "../providers/unreflected";
 
 const route = useRoute();
 const router = useRouter();
@@ -54,7 +62,22 @@ const members = ref<readonly Member[] | undefined>();
 const stores = ref<readonly StoreOption[]>([]);
 const actionsOpen = ref(false);
 const changingStore = ref(false);
+const confirmingFinish = ref(false);
+const confirmingDelete = ref(false);
+// 終えた直後の表示（ui.md S-12）。閉じると一覧へ戻る（F6）。
+const finished = ref<{ purchased: number } | undefined>();
 let changing = false;
+let busy = false;
+// 自分の終了・削除を、相手の操作として知らせないため。
+let ownClose = false;
+let ownDelete = false;
+
+const offline = useOffline();
+const OFFLINE_REASON = "オフラインのため使えません";
+const unavailableReason = computed(() =>
+  offline.value ? OFFLINE_REASON : undefined,
+);
+const unreflected = useUnreflected(viewerUid);
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
@@ -64,6 +87,8 @@ watch(
   [listId, attempt],
   ([id], _, onCleanup) => {
     failed.value = false;
+    ownClose = false;
+    ownDelete = false;
     opened.value = undefined;
     items.value = undefined;
     members.value = undefined;
@@ -124,15 +149,68 @@ const state = computed((): ScreenState => {
   };
 });
 
+const readyList = computed(() =>
+  state.value.type === "ready" ? state.value.list : undefined,
+);
 const activeList = computed(() =>
-  state.value.type === "ready" && acceptsChanges(state.value.list)
-    ? state.value.list
+  readyList.value && acceptsChanges(readyList.value)
+    ? readyList.value
     : undefined,
 );
 watch(activeList, (list) => {
   if (list) return;
-  actionsOpen.value = false;
   changingStore.value = false;
+  confirmingFinish.value = false;
+});
+watch(readyList, (list) => {
+  if (list) return;
+  actionsOpen.value = false;
+  confirmingDelete.value = false;
+});
+
+// オンライン中に相手が終了・削除したら、閲覧のみにする・一覧へ戻す（ui.md 6.1）。
+watch(opened, (next, previous) => {
+  if (previous?.type !== "found" || next === undefined) return;
+  if (next.type === "missing") {
+    if (ownDelete) return;
+    showToast("このリストは削除されました");
+    void router.push({ name: "lists" });
+    return;
+  }
+  if (
+    previous.list.status === "active" &&
+    next.list.status === "closed" &&
+    !ownClose
+  )
+    showToast("このリストは終了しました");
+});
+
+const partnerName = computed(() => {
+  const uid = partnerOf(
+    (members.value ?? []).map((m) => m.uid),
+    viewerUid,
+  );
+  return members.value?.find((m) => m.uid === uid)?.nickname;
+});
+
+const finishMessage = computed(() => {
+  const listName: string = readyList.value?.name ?? "";
+  const partner =
+    partnerName.value === undefined
+      ? ""
+      : `${partnerName.value}の未送信のチェックも反映されません。`;
+  return `『${listName}』は履歴に移り、変更できなくなります。${partner}`;
+});
+
+const deleteMessage = computed(() => {
+  const count = items.value?.length ?? 0;
+  return [
+    count > 0 ? `商品${String(count)}品も消えます。` : "",
+    partnerName.value === undefined
+      ? ""
+      : `${partnerName.value}の画面からも消えます。`,
+    "元に戻せません。",
+  ].join("");
 });
 
 const viewKey = computed(() =>
@@ -158,9 +236,94 @@ function toggle(item: ListItem) {
     item,
   );
   if (!result.ok) return;
-  result.value.catch(() => {
-    showToast("チェックを反映できませんでした");
-  });
+  const listName = state.value.list.name;
+  result.value.then(
+    (outcome) => {
+      // 所属がないための拒否は、帯ではなく S-35 で伝える（ui.md 6.1）。
+      if (outcome.type === "unreflected")
+        recordUnreflected(viewerUid, {
+          listName,
+          itemName: item.name,
+          reason: outcome.reason,
+        });
+    },
+    () => {
+      showToast("チェックを反映できませんでした");
+    },
+  );
+}
+
+function askFinish() {
+  actionsOpen.value = false;
+  if (offline.value) {
+    showToast(OFFLINE_REASON);
+    return;
+  }
+  confirmingFinish.value = true;
+}
+
+async function finish() {
+  const list = readyList.value;
+  if (busy || !list) return;
+  busy = true;
+  ownClose = true;
+  try {
+    const result = await closeList(services.lists, groupId, listId.value, list);
+    if (result.ok) {
+      finished.value = {
+        purchased: listProgress(items.value ?? []).purchased,
+      };
+      return;
+    }
+    ownClose = false;
+    if (result.error.code === "offline") {
+      showToast(OFFLINE_REASON);
+      return;
+    }
+  } catch {
+    ownClose = false;
+  } finally {
+    busy = false;
+  }
+  showToast("買い物を終えられませんでした");
+}
+
+function closeSummary(open: boolean) {
+  if (open) return;
+  finished.value = undefined;
+  void router.push({ name: "lists" });
+}
+
+function askDelete() {
+  actionsOpen.value = false;
+  if (offline.value) {
+    showToast(OFFLINE_REASON);
+    return;
+  }
+  confirmingDelete.value = true;
+}
+
+async function remove() {
+  if (busy) return;
+  busy = true;
+  ownDelete = true;
+  try {
+    const result = await deleteList(services.lists, groupId, listId.value);
+    if (result.ok) {
+      showToast("リストを削除しました");
+      void router.push({ name: "lists" });
+      return;
+    }
+    // 削除中にした後に通じなくなったら、次に一覧を開いた端末が消し終える（ADR 0011）。
+    if (opened.value?.type !== "missing") ownDelete = false;
+    showToast(OFFLINE_REASON);
+    return;
+  } catch {
+    if (opened.value?.type !== "missing") ownDelete = false;
+  } finally {
+    busy = false;
+  }
+  showToast("リストを削除できませんでした");
 }
 
 function openChangeStore() {
@@ -199,20 +362,51 @@ async function changeStore(storeId: StoreId) {
     :members="members ?? []"
     :viewer-uid="viewerUid"
     :view-key="viewKey"
+    :unavailable-reason="unavailableReason"
     @back="router.push({ name: 'lists' })"
     @select="select"
     @toggle="toggle"
     @reload="attempt++"
     @more="actionsOpen = true"
+    @finish="askFinish"
   >
     <template #store-icon>
       <StoreIcon :icon-key="store?.iconKey ?? null" />
     </template>
+    <template #status>
+      <UnreflectedBar
+        :checks="unreflected.checks.value"
+        @acknowledge="unreflected.acknowledge"
+      />
+    </template>
   </ShoppingScreen>
-  <template v-if="activeList">
+  <template v-if="readyList">
     <ListActionsSheet
       v-model:open="actionsOpen"
+      :status="readyList.status"
+      :unavailable-reason="unavailableReason"
       @change-store="openChangeStore"
+      @finish="askFinish"
+      @delete="askDelete"
+    />
+    <ConfirmDialog
+      v-model:open="confirmingDelete"
+      :title="`『${readyList.name}』を削除しますか`"
+      :message="deleteMessage"
+      :confirm-label="
+        readyList.status === 'active' ? 'リストを削除' : '履歴を削除'
+      "
+      danger
+      @confirm="remove"
+    />
+  </template>
+  <template v-if="activeList">
+    <ConfirmDialog
+      v-model:open="confirmingFinish"
+      title="買い物を終えますか"
+      :message="finishMessage"
+      confirm-label="買い物を終える"
+      @confirm="finish"
     />
     <ChangeStoreSheet
       v-model:open="changingStore"
@@ -221,4 +415,10 @@ async function changeStore(storeId: StoreId) {
       @change="changeStore"
     />
   </template>
+  <FinishSummary
+    v-if="finished"
+    :open="true"
+    :purchased="finished.purchased"
+    @update:open="closeSummary"
+  />
 </template>

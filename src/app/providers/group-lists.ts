@@ -1,8 +1,9 @@
-import { ref, shallowRef, watch } from "vue";
+import { type Ref, ref, shallowRef, watch } from "vue";
 import { useRemovalCheck } from "./removal";
 import { appServices } from "./services";
 import { useSessionStore } from "./session";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { finishPendingDeletions } from "@/features/shopping-lists/application/delete-list";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
 import {
   isActiveList,
@@ -13,8 +14,11 @@ import {
 import type { StoreOption } from "@/features/stores/domain/store";
 import type { Unsubscribe } from "@/shared/utils/observer";
 
-/** グループのリストと購入先と、利用中のリストごとの商品を、画面を開いている間だけ購読する。 */
-export function useGroupLists() {
+/**
+ * グループのリストと購入先と、利用中のリストごとの商品を、画面を開いている間だけ購読する。
+ * 履歴の商品は、履歴を表示している間だけ購読する。履歴は増え続けるので、読む量を抑えるため。
+ */
+export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
   const session = useSessionStore();
   const stores = shallowRef<readonly StoreOption[]>();
   const lists = shallowRef<readonly ListEntry[]>();
@@ -60,9 +64,13 @@ export function useGroupLists() {
   }
 
   function followProgress(entries: readonly ListEntry[]) {
-    const active = new Set(entries.filter(isActiveList).map((l) => l.id));
-    stopProgress(active);
-    for (const id of active) {
+    const followed = new Set(
+      entries
+        .filter((l) => showHistory.value || isActiveList(l))
+        .map((l) => l.id),
+    );
+    stopProgress(followed);
+    for (const id of followed) {
       if (progressSubscriptions.has(id)) continue;
       progressSubscriptions.set(
         id,
@@ -106,6 +114,8 @@ export function useGroupLists() {
           error: (error) => void fail(error),
         }),
       ];
+      // 途中で止まった削除を続ける（ADR 0011）。オフラインなどで失敗したら、次に開いたときに続ける。
+      finishPendingDeletions(services.lists, groupId).catch(() => undefined);
       onCleanup(() => {
         unsubscribes.forEach((unsubscribe) => {
           unsubscribe();
@@ -115,6 +125,10 @@ export function useGroupLists() {
     },
     { immediate: true },
   );
+
+  watch(showHistory, () => {
+    if (lists.value) followProgress(lists.value);
+  });
 
   return result;
 }

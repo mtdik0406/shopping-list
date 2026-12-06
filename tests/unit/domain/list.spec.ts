@@ -10,12 +10,16 @@ import {
   checkStoreChange,
   closeList,
   displayedStoreName,
+  finishPlacement,
+  groupHistoryByMonth,
   initialStoreChoice,
   isActiveList,
   isSelectablePurchaseDate,
   listProgress,
   resolveListName,
+  resolveListTab,
 } from "@/features/shopping-lists/domain/list";
+import { unreflectedReason } from "@/features/shopping-lists/domain/unreflected";
 
 describe("リスト名の初期値（FR-016）", () => {
   const date = { year: 2026, month: 11, day: 24 };
@@ -181,5 +185,64 @@ describe("購入先の変更の初期の選択（FR-036）", () => {
   it("今の購入先があれば選び、消えていれば未選択にする", () => {
     expect(initialStoreChoice(storeId("s2"), stores)).toBe("s2");
     expect(initialStoreChoice(storeId("gone"), stores)).toBeNull();
+  });
+});
+
+describe("「買い物を終える」の出し方（ui.md S-12）", () => {
+  const items = (...purchased: boolean[]) =>
+    purchased.map((p) => ({ purchased: p }));
+
+  it("何もチェックしていない間と、商品がないときは出さない", () => {
+    expect(finishPlacement(items(false, false))).toBe("hidden");
+    expect(finishPlacement([])).toBe("hidden");
+  });
+
+  it("1つ以上チェックしたらリストの最後に出す", () => {
+    expect(finishPlacement(items(true, false))).toBe("after-list");
+  });
+
+  it("全部そろったら下に出す", () => {
+    expect(finishPlacement(items(true, true))).toBe("bottom");
+  });
+});
+
+describe("S-10 の切替", () => {
+  it.each([
+    ["closed", "closed"],
+    ["active", "active"],
+    [undefined, "active"],
+    [["closed"], "active"],
+    ["other", "active"],
+  ])("%j は %s", (input, tab) => {
+    expect(resolveListTab(input)).toBe(tab);
+  });
+});
+
+describe("履歴の月の見出し（ui.md S-10）", () => {
+  it("終えた月ごとに、新しい順に並べる", () => {
+    const at = (iso: string, id: string) => ({ id, closedAt: new Date(iso) });
+    const months = groupHistoryByMonth([
+      at("2026-11-02T10:00:00", "a"),
+      at("2026-12-01T09:00:00", "b"),
+      at("2026-11-30T20:00:00", "c"),
+      at("2025-12-31T23:00:00", "d"),
+    ]);
+    expect(
+      months.map((m) => [m.year, m.month, m.lists.map((l) => l.id)]),
+    ).toEqual([
+      [2026, 12, ["b"]],
+      [2026, 11, ["c", "a"]],
+      [2025, 12, ["d"]],
+    ]);
+  });
+});
+
+describe("反映されなかったチェックの理由（ADR 0016）", () => {
+  it.each([
+    ["closed", "closed"],
+    ["gone", "deleted"],
+    ["active", "unknown"],
+  ] as const)("拒否の後のリストが %s なら %s", (state, reason) => {
+    expect(unreflectedReason(state)).toBe(reason);
   });
 });
