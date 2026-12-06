@@ -665,3 +665,22 @@ test("入力欄から追加した商品のあるリストを削除すると、�
     await expect.poll(() => seeded.ops()).toEqual([]);
   });
 });
+
+test("追加の直後に終えると、取り消しのトーストを閉じる", async ({ page }) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid, purchased: true },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await addByInput(page, "納豆");
+  await finishButton(page).click();
+  await page
+    .getByRole("dialog", { name: "買い物を終えますか" })
+    .getByRole("button", { name: "買い物を終える" })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "おつかれさまでした" }),
+  ).toBeVisible();
+  await expect(page.getByText("納豆 を追加")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "取り消す" })).toHaveCount(0);
+});

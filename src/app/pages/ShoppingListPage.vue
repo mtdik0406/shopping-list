@@ -57,7 +57,11 @@ import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
-import { showToast } from "@/shared/components/toast";
+import {
+  currentToast,
+  dismissToast,
+  showToast,
+} from "@/shared/components/toast";
 import {
   calendarDateOf,
   formatCalendarDate,
@@ -344,6 +348,8 @@ async function finish() {
     const result = await closeList(services.lists, groupId, listId.value, list);
     if (mine !== epoch) return;
     if (result.ok) {
+      // 終えたリストへの追加は取り消せないので、取り消しのトーストを残さない。
+      if (currentToast.value) dismissToast(currentToast.value.id);
       finished.value = {
         purchased: listProgress(items.value ?? []).purchased,
       };
