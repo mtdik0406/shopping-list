@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import { itemId, storeId, uid } from "../domain/ids";
 import ShoppingScreen, {
   type ScreenState,
@@ -192,6 +193,31 @@ describe("S-12 買い物画面", () => {
       expect(buttons).toHaveLength(1);
       expect(buttons[0]?.classes()).toContain("app-button-primary");
       expect(wrapper.find(".finish-bottom").exists()).toBe(true);
+    });
+
+    it("全部そろったときのボタンは、footer の上に置いて移す", async () => {
+      const target = document.createElement("div");
+      target.id = "footer-target";
+      document.body.append(target);
+      const wrapper = mount(ShoppingScreen, {
+        props: {
+          state: ready([item("牛乳", "a", { purchased: true })]),
+          storeName: "スーパー",
+          members,
+          viewerUid: uid("a"),
+          viewKey: "self",
+          footerTarget: "#footer-target",
+        },
+        slots: { footer: '<p class="footer-bar">入力欄</p>' },
+        attachTo: document.body,
+      });
+      await nextTick();
+      expect([...target.children].map((child) => child.className)).toEqual([
+        "finish-bottom",
+        "footer-bar",
+      ]);
+      wrapper.unmount();
+      target.remove();
     });
 
     it("オフラインでは灰色にし、押しても終えない", async () => {

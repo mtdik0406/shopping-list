@@ -619,6 +619,7 @@ async function changeStore(storeId: StoreId) {
     :view-key="viewKey"
     :unavailable-reason="unavailableReason"
     :flash="flash"
+    footer-target="#app-footer-bar"
     @back="router.push(listsRoute(readyList))"
     @select="select"
     @toggle="toggle"
@@ -637,10 +638,9 @@ async function changeStore(storeId: StoreId) {
         @acknowledge="unreflected.acknowledge"
       />
     </template>
-  </ShoppingScreen>
-  <template v-if="activeList && state.type === 'ready'">
-    <Teleport defer to="#app-footer-bar">
+    <template #footer>
       <QuickAddBar
+        v-if="activeList && state.type === 'ready'"
         v-model:text="quickText"
         :store-id="activeList.storeId"
         :store-name="store?.name ?? ''"
@@ -650,7 +650,9 @@ async function changeStore(storeId: StoreId) {
         @add="add"
         @update:text="addError = undefined"
       />
-    </Teleport>
+    </template>
+  </ShoppingScreen>
+  <template v-if="activeList && state.type === 'ready'">
     <ItemEditSheet
       v-if="editingItem"
       v-model:open="editOpen"

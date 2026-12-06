@@ -49,6 +49,8 @@ const props = defineProps<{
   viewKey: ViewKey;
   /** オンラインが要る操作を押せない理由（ui.md 第4章「オフライン」）。 */
   unavailableReason?: string | undefined;
+  /** 画面の下に固定する部分（footer の slot と、全部そろったときの「買い物を終える」）を移す先。 */
+  footerTarget?: string | undefined;
   /** 追加・合算して光らせる行。seq が変わるたびに光らせ直す。 */
   flash?: { readonly itemId: ItemId; readonly seq: number } | undefined;
 }>();
@@ -298,17 +300,24 @@ function assigneeOf(item: ListItem) {
         </div>
       </template>
     </template>
-    <!-- 入力欄（#102）ができたら、その上に置く。 -->
-    <div v-if="finish === 'bottom'" class="finish-bottom">
-      <AppButton
-        variant="primary"
-        block
-        :unavailable-reason="props.unavailableReason"
-        @click="emit('finish')"
-      >
-        買い物を終える
-      </AppButton>
-    </div>
+    <!-- 全部そろったときの「買い物を終える」は、入力欄（footer）の上に置く。 -->
+    <Teleport
+      defer
+      :to="props.footerTarget ?? 'body'"
+      :disabled="props.footerTarget === undefined"
+    >
+      <div v-if="finish === 'bottom'" class="finish-bottom">
+        <AppButton
+          variant="primary"
+          block
+          :unavailable-reason="props.unavailableReason"
+          @click="emit('finish')"
+        >
+          買い物を終える
+        </AppButton>
+      </div>
+      <slot name="footer" />
+    </Teleport>
   </main>
 </template>
 
@@ -532,9 +541,6 @@ function assigneeOf(item: ListItem) {
 }
 
 .finish-bottom {
-  position: sticky;
-  bottom: 0;
-  margin: var(--space-5) calc(-1 * var(--space-4)) 0;
   padding: var(--space-3) var(--space-4);
   background: var(--color-bg);
 }

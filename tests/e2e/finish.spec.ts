@@ -50,7 +50,7 @@ async function signUp(page: Page) {
   };
 }
 
-/** 商品の作成は #102 の画面で行うので、ここでは Rules を外してリストと商品を置く。 */
+/** 入力欄からの追加を通さずに、Rules を外してリストと商品を置く。 */
 async function seedList(
   groupId: string,
   items: { name: string; assigneeUid: string; purchased?: boolean }[],
@@ -90,6 +90,7 @@ async function seedList(
     list: () => readAsAdmin(env, p.list(listId)),
     item: async (name: string) => readAsAdmin(env, await itemPath(name)),
     items: () => listAsAdmin(env, `${p.list(listId)}/items`),
+    ops: () => listAsAdmin(env, p.ops(listId)),
     /** 相手の端末が終了した後と同じ状態にする。 */
     closeAsPartner: () =>
       mergeAsAdmin(env, p.list(listId), {
@@ -140,6 +141,17 @@ async function goOnline(context: BrowserContext) {
 
 const check = (page: Page, name: string) =>
   page.getByRole("button", { name: new RegExp(`^${name}、`) });
+
+const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
+
+async function addByInput(page: Page, name: string) {
+  await input(page).fill(name);
+  await input(page).press("Enter");
+  await expect(page.getByText(`${name} を追加`)).toBeVisible();
+}
+
+const editRow = (page: Page, name: string) =>
+  page.getByRole("button", { name: new RegExp(`^${name}( |$)`) });
 
 const finishButton = (page: Page) =>
   page.getByRole("button", { name: "買い物を終える", exact: true });
@@ -555,4 +567,101 @@ test("P01-08 オフラインのチェックが相手の削除の後に届くと�
   const sheet = page.getByRole("dialog", { name: "反映されていません" });
   await expect(sheet).toContainText("牛乳");
   await expect(sheet).toContainText(`『${LIST_NAME}』は削除済み`);
+});
+
+test("全部そろったときの「買い物を終える」は、スクロールしても入力欄の上に出る（ui.md S-12）", async ({
+  page,
+}) => {
+  const a = await signUp(page);
+  const seeded = await seedList(
+    a.groupId,
+    Array.from({ length: 20 }, (_, i) => ({
+      name: `商品${String(i + 1)}`,
+      assigneeUid: a.uid,
+      purchased: true,
+    })),
+  );
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(page.getByText("全部そろいました")).toBeVisible();
+
+  for (const top of [0, 10_000]) {
+    await page.evaluate((y) => {
+      window.scrollTo(0, y);
+    }, top);
+    await expect(finishButton(page)).toBeInViewport();
+    await expect(input(page)).toBeInViewport();
+    const button = await finishButton(page).boundingBox();
+    const bar = await input(page).boundingBox();
+    if (!button || !bar) throw new Error("ボタンか入力欄が表示されていない");
+    expect(button.y + button.height).toBeLessThanOrEqual(bar.y);
+  }
+  // 入力欄などに隠れていなければ押せる。
+  await finishButton(page).click();
+  await expect(
+    page.getByRole("dialog", { name: "買い物を終えますか" }),
+  ).toBeVisible();
+});
+
+test("相手が終えたら、入力欄・編集シート・取り消しを出さない（ui.md 6.1）", async ({
+  page,
+}) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await addByInput(page, "納豆");
+  await editRow(page, "牛乳").click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  await expect(sheet.getByRole("button", { name: "取り消す" })).toBeVisible();
+
+  await seeded.closeAsPartner();
+  await expect(page.getByText("このリストは終了しました")).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expect(input(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "取り消す" })).toHaveCount(0);
+  await expect(check(page, "牛乳")).toBeDisabled();
+  // 閲覧のみの行は、押しても編集シートを開かない。
+  await page.getByText("牛乳", { exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(await seeded.item("納豆")).toMatchObject({ quantity: 1 });
+});
+
+test("入力欄から追加した商品のあるリストを削除すると、相手の編集シートを閉じて一覧へ戻し、操作 ID も消す", async ({
+  page,
+  browser,
+}) => {
+  const a = await signUp(page);
+  await inNewDevice(browser, async (other) => {
+    const b = await signUp(other);
+    await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
+    const seeded = await seedList(a.groupId, []);
+    await page.goto(`/lists/${seeded.listId}`);
+    await addByInput(page, "納豆");
+    expect(await seeded.ops()).toHaveLength(1);
+
+    await other.goto(`/lists/${seeded.listId}`);
+    await other.getByRole("button", { name: /^すべて/ }).click();
+    await editRow(other, "納豆").click();
+    const sheet = other.getByRole("dialog", { name: "商品を編集" });
+    await expect(sheet).toBeVisible();
+
+    await (
+      await openMore(page)
+    )
+      .getByRole("button", { name: "リストを削除" })
+      .click();
+    await page
+      .getByRole("dialog", { name: `『${LIST_NAME}』を削除しますか` })
+      .getByRole("button", { name: "リストを削除" })
+      .click();
+    await expect(page).toHaveURL(/\/lists$/);
+
+    await expect(other).toHaveURL(/\/lists$/);
+    await expect(other.getByText("このリストは削除されました")).toBeVisible();
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => seeded.list()).toBeUndefined();
+    await expect.poll(() => seeded.items()).toEqual([]);
+    await expect.poll(() => seeded.ops()).toEqual([]);
+  });
 });
