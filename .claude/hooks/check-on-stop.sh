@@ -33,7 +33,7 @@ run() {
 run check
 
 # Rules の試験の結果を左右するファイル。分岐点が分からないときは、見逃さないよう試験を実行する。
-rules_paths='^(firestore\.rules|firebase\.json|vitest\.rules\.config\.ts|scripts/with-emulator\.mjs|tests/security-rules/.*|src/shared/domain/.*)$'
+rules_paths='^(firestore\.rules|firebase\.json|vitest\.rules\.config\.ts|scripts/with-emulator\.mjs|tests/security-rules/.*|tests/support/.*|src/shared/domain/.*)$'
 if base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null); then
   changed=$(
     git -c core.quotePath=false diff --no-renames --name-only "$base"
