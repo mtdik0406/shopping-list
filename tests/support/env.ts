@@ -85,16 +85,17 @@ export function readAsAdmin(
   return asAdmin(env, async (db) => (await getDoc(doc(db, path))).data());
 }
 
-/** コレクションの文書を、文書 ID を `id` に入れて返す（同じ名前の項目より文書 ID を優先する）。 */
+/** コレクションの文書を、文書 ID を `id` に入れて返す。`id` という項目を持つ文書があれば、試験を失敗にする。 */
 export function listAsAdmin(
   env: RulesTestEnvironment,
   collectionPath: string,
 ): Promise<Record<string, unknown>[]> {
   return asAdmin(env, async (db) =>
-    (await getDocs(collection(db, collectionPath))).docs.map((d) => ({
-      ...d.data(),
-      id: d.id,
-    })),
+    (await getDocs(collection(db, collectionPath))).docs.map((d) => {
+      const data = d.data();
+      if ("id" in data) throw new Error(`id の項目がある: ${d.ref.path}`);
+      return { ...data, id: d.id };
+    }),
   );
 }
 
