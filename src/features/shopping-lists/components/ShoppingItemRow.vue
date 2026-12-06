@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { Check } from "@lucide/vue";
+import { computed } from "vue";
+import MemberAvatar from "./MemberAvatar.vue";
+import type { AssigneeLabel } from "../domain/assignee";
+import type { ListItem } from "../domain/item";
+
+const props = defineProps<{
+  item: ListItem;
+  /** 「すべて」のときだけ渡す（ui.md S-12）。 */
+  assignee?: AssigneeLabel | undefined;
+  /** 終了済みのリスト。チェックを変えられない。 */
+  locked: boolean;
+}>();
+
+const emit = defineEmits<{ toggle: [] }>();
+
+// 読み上げは「牛乳、2つ、未購入。購入済みにする」。数量1は読まない（ui.md 第8章）。
+const checkLabel = computed(() =>
+  [
+    props.item.name,
+    ...(props.item.quantity >= 2 ? [`${String(props.item.quantity)}つ`] : []),
+    props.item.purchased ? "購入済み。未購入に戻す" : "未購入。購入済みにする",
+  ].join("、"),
+);
+</script>
+
+<template>
+  <li class="row" :class="{ 'row-done': props.item.purchased }">
+    <button
+      type="button"
+      class="check"
+      :aria-pressed="props.item.purchased"
+      :aria-label="checkLabel"
+      :disabled="props.locked"
+      @click="emit('toggle')"
+    >
+      <span class="check-box">
+        <Check
+          v-if="props.item.purchased"
+          :size="20"
+          :stroke-width="3"
+          aria-hidden="true"
+        />
+      </span>
+    </button>
+    <div class="body">
+      <span class="name">{{ props.item.name }}</span>
+      <span v-if="props.assignee" class="meta">
+        <MemberAvatar :label="props.assignee" />
+      </span>
+    </div>
+    <span v-if="props.item.quantity >= 2" class="quantity" aria-hidden="true">
+      ×{{ props.item.quantity }}
+    </span>
+  </li>
+</template>
+
+<style scoped>
+.row {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-min-h);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.row-done {
+  background: var(--color-done-row);
+}
+
+.check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--check-hit);
+  height: 60px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+.check:disabled {
+  cursor: default;
+}
+
+.check:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.check-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-full);
+  background: var(--color-surface);
+  color: var(--color-on-action);
+}
+
+.row-done .check-box {
+  border-color: var(--color-done);
+  background: var(--color-done);
+  animation: check-pop var(--dur-check-pop) ease-out;
+}
+
+@keyframes check-pop {
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+}
+
+.name {
+  font: var(--text-item);
+  overflow-wrap: anywhere;
+}
+
+.row-done .name {
+  color: var(--color-text-secondary);
+}
+
+.meta {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.quantity {
+  flex: none;
+  margin-right: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-done-soft);
+  color: var(--color-on-done-soft);
+  font: var(--text-list-name);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-done .quantity {
+  background: var(--color-disabled);
+  color: var(--color-offline);
+}
+</style>

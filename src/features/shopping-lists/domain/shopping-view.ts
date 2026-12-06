@@ -1,0 +1,82 @@
+import type { AssigneeView } from "./assignee";
+import type { ListItem } from "./item";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+
+/** 担当の切替（ui.md S-12。URL の who）。 */
+export type ViewKey = "self" | "partner" | "all";
+
+/** 相手がいないときは「相手」を選べないので、「自分」にする（FR-023）。 */
+export function resolveViewKey(
+  input: unknown,
+  partnerUid: UserUid | undefined,
+): ViewKey {
+  if (input === "all") return "all";
+  if (input === "partner" && partnerUid !== undefined) return "partner";
+  return "self";
+}
+
+export function toAssigneeView(
+  key: ViewKey,
+  viewerUid: UserUid,
+  partnerUid: UserUid | undefined,
+): AssigneeView {
+  if (key === "all") return { type: "all" };
+  if (key === "partner" && partnerUid !== undefined)
+    return { type: "member", uid: partnerUid };
+  return { type: "member", uid: viewerUid };
+}
+
+/** グループは2人までなので、自分ではないメンバーが相手（FR-003）。 */
+export function partnerOf(
+  memberUids: readonly UserUid[],
+  viewerUid: UserUid,
+): UserUid | undefined {
+  return memberUids.find((uid) => uid !== viewerUid);
+}
+
+/** 以前のメンバーの担当の商品は「すべて」にだけ出る。 */
+function inView(item: ListItem, view: AssigneeView): boolean {
+  return view.type === "all" || item.assigneeUid === view.uid;
+}
+
+/** 切替に出す件数は未購入の数（ui.md S-12）。 */
+export function countUnpurchased(
+  items: readonly ListItem[],
+  view: AssigneeView,
+): number {
+  return items.filter((item) => !item.purchased && inView(item, view)).length;
+}
+
+/**
+ * none：表示中の担当に未購入がある、または商品がない。view：表示中の担当がそろった。
+ * list：リストの商品がすべてそろった（ui.md S-12「そろったとき」）。
+ */
+type Completion = "none" | "view" | "list";
+
+export interface ViewSummary {
+  readonly unpurchased: readonly ListItem[];
+  readonly purchased: readonly ListItem[];
+  readonly completion: Completion;
+}
+
+// ui.md S-12 の並び順は追加順だが、商品は追加の時刻を持たない（architecture.md 第4章）。
+// 追加の時刻を持つまでは、名前の順にして、更新のたびに行が動かないようにする。
+const collator = new Intl.Collator("ja");
+
+export function summarizeView(
+  items: readonly ListItem[],
+  view: AssigneeView,
+): ViewSummary {
+  const scoped = items
+    .filter((item) => inView(item, view))
+    .sort((a, b) => collator.compare(a.name, b.name));
+  const unpurchased = scoped.filter((item) => !item.purchased);
+  const purchased = scoped.filter((item) => item.purchased);
+  const completion: Completion =
+    scoped.length === 0 || unpurchased.length > 0
+      ? "none"
+      : items.every((item) => item.purchased)
+        ? "list"
+        : "view";
+  return { unpurchased, purchased, completion };
+}

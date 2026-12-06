@@ -9,7 +9,7 @@ export type AssigneeLabel =
   | { readonly type: "partner"; readonly nickname: string }
   | { readonly type: "former" };
 
-interface Member {
+export interface Member {
   readonly uid: UserUid;
   readonly nickname: string;
 }

@@ -1,0 +1,468 @@
+<script setup lang="ts">
+import { ChevronLeft, CircleCheck, Lock, ShoppingBasket } from "@lucide/vue";
+import { computed } from "vue";
+import ShoppingItemRow from "./ShoppingItemRow.vue";
+import { labelAssignee, type Member } from "../domain/assignee";
+import type { ListItem } from "../domain/item";
+import {
+  acceptsChanges,
+  type ActiveList,
+  type ClosedList,
+  displayedStoreName,
+} from "../domain/list";
+import {
+  countUnpurchased,
+  partnerOf,
+  summarizeView,
+  toAssigneeView,
+  type ViewKey,
+} from "../domain/shopping-view";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import AppButton from "@/shared/components/AppButton.vue";
+
+export type ScreenState =
+  | { readonly type: "loading" }
+  | { readonly type: "missing" }
+  | { readonly type: "failed" }
+  | {
+      readonly type: "ready";
+      readonly list: ActiveList | ClosedList;
+      /** 終了した日（「11月23日（月）」の形）。利用中は null。 */
+      readonly closedOn: string | null;
+      readonly items: readonly ListItem[];
+    };
+
+const props = defineProps<{
+  state: ScreenState;
+  /** 購入先の今の名前。購入先がなければ null。 */
+  storeName: string | null;
+  members: readonly Member[];
+  viewerUid: UserUid;
+  viewKey: ViewKey;
+}>();
+
+const emit = defineEmits<{
+  back: [];
+  select: [key: ViewKey];
+  toggle: [item: ListItem];
+  reload: [];
+}>();
+
+const ready = computed(() =>
+  props.state.type === "ready" ? props.state : undefined,
+);
+const partner = computed(() => {
+  const uid = partnerOf(
+    props.members.map((m) => m.uid),
+    props.viewerUid,
+  );
+  return props.members.find((m) => m.uid === uid);
+});
+const view = computed(() =>
+  toAssigneeView(props.viewKey, props.viewerUid, partner.value?.uid),
+);
+const summary = computed(() =>
+  ready.value ? summarizeView(ready.value.items, view.value) : undefined,
+);
+const locked = computed(() =>
+  ready.value ? !acceptsChanges(ready.value.list) : true,
+);
+
+const tabs = computed(() => {
+  const keys: ViewKey[] = partner.value
+    ? ["self", "partner", "all"]
+    : ["self", "all"];
+  return keys.map((key) => ({
+    key,
+    label:
+      key === "self"
+        ? "自分"
+        : key === "partner"
+          ? (partner.value?.nickname ?? "")
+          : "すべて",
+    count: ready.value
+      ? countUnpurchased(
+          ready.value.items,
+          toAssigneeView(key, props.viewerUid, partner.value?.uid),
+        )
+      : undefined,
+  }));
+});
+
+const storeLine = computed(() => {
+  if (!ready.value) return "";
+  return displayedStoreName(ready.value.list, props.storeName ?? "");
+});
+
+const progress = computed(() => {
+  if (!summary.value) return undefined;
+  const done = summary.value.purchased.length;
+  const total = done + summary.value.unpurchased.length;
+  return total === 0 ? undefined : { done, total };
+});
+
+function assigneeOf(item: ListItem) {
+  return props.viewKey === "all"
+    ? labelAssignee(item.assigneeUid, props.viewerUid, props.members)
+    : undefined;
+}
+</script>
+
+<template>
+  <main class="shopping" :aria-busy="props.state.type === 'loading'">
+    <header class="top">
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="リスト一覧へ戻る"
+        @click="emit('back')"
+      >
+        <ChevronLeft :size="24" aria-hidden="true" />
+      </button>
+      <slot v-if="ready" name="store-icon" />
+      <div class="title">
+        <h1 class="list-name">{{ ready?.list.name ?? "" }}</h1>
+        <span v-if="storeLine !== ''" class="store-name">{{ storeLine }}</span>
+      </div>
+    </header>
+
+    <div
+      v-if="props.state.type === 'missing' || props.state.type === 'failed'"
+      class="unavailable"
+    >
+      <p class="unavailable-text">
+        {{
+          props.state.type === "missing"
+            ? "リストがありません"
+            : "読み込めませんでした"
+        }}
+      </p>
+      <AppButton
+        v-if="props.state.type === 'failed'"
+        variant="secondary"
+        @click="emit('reload')"
+      >
+        再読み込み
+      </AppButton>
+    </div>
+
+    <template v-else>
+      <div class="sticky">
+        <div v-if="ready?.closedOn" class="status-bar">
+          <Lock :size="20" aria-hidden="true" />
+          <span>{{ ready.closedOn }} 終了</span>
+        </div>
+        <div class="tabs" role="group" aria-label="担当で絞り込み">
+          <button
+            v-for="tab in tabs"
+            :key="tab.key"
+            type="button"
+            class="tab"
+            :class="{ 'tab-on': tab.key === props.viewKey }"
+            :aria-pressed="tab.key === props.viewKey"
+            @click="emit('select', tab.key)"
+          >
+            {{
+              tab.count === undefined
+                ? tab.label
+                : `${tab.label} ${String(tab.count)}`
+            }}
+          </button>
+        </div>
+        <div v-if="progress" class="progress">
+          <div
+            class="progress-bar"
+            role="img"
+            :aria-label="`${String(progress.total)}品中${String(progress.done)}品をカゴに入れた`"
+          >
+            <span
+              class="progress-fill"
+              :style="{
+                width: `${String((progress.done / progress.total) * 100)}%`,
+              }"
+            />
+          </div>
+          <span class="progress-text" aria-hidden="true">
+            <b class="progress-done">{{ progress.done }}</b> /
+            {{ progress.total }}
+          </span>
+        </div>
+      </div>
+
+      <ul v-if="!summary" class="rows" aria-hidden="true">
+        <li v-for="n in 3" :key="n" class="skeleton" />
+      </ul>
+
+      <template v-else>
+        <div
+          v-if="summary.completion !== 'none' && !locked"
+          class="done-card"
+          role="status"
+        >
+          <CircleCheck :size="40" aria-hidden="true" />
+          <b class="done-title">
+            {{
+              summary.completion === "list"
+                ? "全部そろいました"
+                : "そろいました"
+            }}
+          </b>
+        </div>
+
+        <ul v-if="summary.unpurchased.length > 0" class="rows">
+          <ShoppingItemRow
+            v-for="item in summary.unpurchased"
+            :key="item.id"
+            :item="item"
+            :assignee="assigneeOf(item)"
+            :locked="locked"
+            @toggle="emit('toggle', item)"
+          />
+        </ul>
+        <div v-else-if="summary.completion === 'none' || locked" class="empty">
+          <ShoppingBasket
+            v-if="ready?.items.length === 0"
+            class="empty-art"
+            :size="64"
+            :stroke-width="1.4"
+            aria-hidden="true"
+          />
+          <b class="empty-title">
+            {{ ready?.items.length === 0 ? "商品なし" : "未購入なし" }}
+          </b>
+        </div>
+
+        <template v-if="summary.purchased.length > 0">
+          <h2 class="section-head">購入済み {{ summary.purchased.length }}</h2>
+          <ul class="rows">
+            <ShoppingItemRow
+              v-for="item in summary.purchased"
+              :key="item.id"
+              :item="item"
+              :assignee="assigneeOf(item)"
+              :locked="locked"
+              @toggle="emit('toggle', item)"
+            />
+          </ul>
+        </template>
+      </template>
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.shopping {
+  padding: 0 var(--space-4) var(--space-6);
+}
+
+.top {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: 56px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-5) 0 var(--space-1);
+}
+
+.icon-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.icon-button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.title {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.list-name {
+  margin: 0;
+  font: var(--text-list-name);
+  overflow-wrap: anywhere;
+}
+
+.store-name {
+  font: var(--text-caption);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-1) var(--space-4) var(--space-1);
+  background: var(--color-bg);
+}
+
+.status-bar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: var(--tap-min);
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+  color: var(--color-offline);
+  font: var(--text-button);
+}
+
+.tabs {
+  display: flex;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-3);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--color-muted);
+}
+
+.tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: var(--text-button);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}
+
+.tab-on {
+  box-shadow: inset 0 0 0 2px var(--color-action);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.progress {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin: 0 0 var(--space-3);
+}
+
+.progress-bar {
+  flex: 1 1 auto;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-disabled);
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-done);
+  transition: width var(--dur-progress) ease;
+}
+
+.progress-text {
+  font: var(--text-label);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-done {
+  font: var(--text-list-name);
+  color: var(--color-text);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.skeleton {
+  height: var(--row-min-h);
+  border-radius: var(--radius-lg);
+  background: var(--color-muted);
+}
+
+.done-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  margin-bottom: var(--space-2);
+  padding: var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-done-soft);
+  color: var(--color-on-done-soft);
+}
+
+.done-title {
+  font: var(--text-list-name);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.empty-art {
+  color: var(--color-border-strong);
+}
+
+.empty-title {
+  font: var(--text-body);
+  font-weight: 700;
+}
+
+.section-head {
+  margin: var(--space-5) var(--space-1) var(--space-2);
+  font: var(--text-label);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: center;
+  padding: var(--space-8) var(--space-4);
+}
+
+.unavailable-text {
+  margin: 0;
+  font: var(--text-body);
+}
+</style>

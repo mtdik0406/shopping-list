@@ -11,6 +11,8 @@ import {
 import type { Brand } from "@/shared/utils/brand";
 import { ok, type Result } from "@/shared/utils/result";
 
+export type ListId = Brand<string, "ListId">;
+
 export type ListName = Brand<string, "ListName">;
 
 const MAX_LIST_NAME_LENGTH = 50;
@@ -54,4 +56,11 @@ export function displayedStoreName(
   currentStoreName: string,
 ): string {
   return list.status === "closed" ? list.storeNameAtClose : currentStoreName;
+}
+
+/** 終了済みのリストは閲覧だけで、購入チェックも変えられない（FR-025）。 */
+export function acceptsChanges(
+  list: ActiveList | ClosedList,
+): list is ActiveList {
+  return list.status === "active";
 }

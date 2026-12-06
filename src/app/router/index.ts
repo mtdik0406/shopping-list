@@ -37,6 +37,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { access: "member", tabBar: true },
   },
   {
+    path: "/lists/:listId",
+    name: "list",
+    component: () => import("../pages/ShoppingListPage.vue"),
+    meta: { access: "member" },
+  },
+  {
     path: "/staples",
     name: "staples",
     component: () => import("../pages/PlaceholderPage.vue"),

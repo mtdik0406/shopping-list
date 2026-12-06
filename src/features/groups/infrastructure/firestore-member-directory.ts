@@ -1,0 +1,24 @@
+import { collection, type Firestore, onSnapshot } from "firebase/firestore";
+import type { MemberDirectory } from "../application/member-directory";
+import type { UserUid } from "../domain/user-uid";
+
+export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
+  return {
+    observeMembers(groupId, observer) {
+      return onSnapshot(
+        collection(db, "groups", groupId, "members"),
+        (snapshot) => {
+          observer.next(
+            snapshot.docs.map((member) => ({
+              uid: member.id as UserUid,
+              nickname: member.get("nickname") as string,
+            })),
+          );
+        },
+        (error) => {
+          observer.error(error);
+        },
+      );
+    },
+  };
+}
