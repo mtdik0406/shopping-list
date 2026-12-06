@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareCalendarDates,
+  daysInMonth,
   formatCalendarDate,
+  formatDayOfMonth,
   nextDay,
   parseCalendarDate,
 } from "@/shared/utils/calendar-date";
@@ -42,5 +45,30 @@ describe("暦日", () => {
         error: { code: "date-invalid" },
       });
     }
+  });
+});
+
+describe("カレンダーに使う計算", () => {
+  it.each([
+    [2026, 11, 30],
+    [2026, 12, 31],
+    [2027, 2, 28],
+    [2028, 2, 29],
+  ])("%i年%i月は%i日まで", (year, month, days) => {
+    expect(daysInMonth(year, month)).toBe(days);
+  });
+
+  it("月を省いた形で表記する", () => {
+    expect(formatDayOfMonth({ year: 2026, month: 11, day: 24 })).toBe(
+      "24日（火）",
+    );
+  });
+
+  it("年・月をまたいで前後を比べる", () => {
+    const a = { year: 2026, month: 12, day: 31 };
+    const b = { year: 2027, month: 1, day: 1 };
+    expect(compareCalendarDates(a, b)).toBeLessThan(0);
+    expect(compareCalendarDates(b, a)).toBeGreaterThan(0);
+    expect(compareCalendarDates(a, { ...a })).toBe(0);
   });
 });

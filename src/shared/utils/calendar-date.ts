@@ -34,6 +34,24 @@ export function parseCalendarDate(
     : err({ code: "date-invalid" });
 }
 
+export function compareCalendarDates(a: CalendarDate, b: CalendarDate): number {
+  return toUtc(a).getTime() - toUtc(b).getTime();
+}
+
+export function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** 0＝日曜。 */
+export function weekdayOf(date: CalendarDate): number {
+  return toUtc(date).getUTCDay();
+}
+
+/** 月を省いた「23日（月）」の形。 */
+export function formatDayOfMonth(date: CalendarDate): string {
+  return `${String(date.day)}日（${WEEKDAYS.charAt(weekdayOf(date))}）`;
+}
+
 export function nextDay({ year, month, day }: CalendarDate): CalendarDate {
   return fromUtc(toUtc({ year, month, day: day + 1 }));
 }
@@ -42,4 +60,13 @@ export function nextDay({ year, month, day }: CalendarDate): CalendarDate {
 export function formatCalendarDate(date: CalendarDate): string {
   const weekday = WEEKDAYS.charAt(toUtc(date).getUTCDay());
   return `${String(date.month)}月${String(date.day)}日（${weekday}）`;
+}
+
+/** 端末のタイムゾーンでの、その時刻の暦日。 */
+export function calendarDateOf(time: Date): CalendarDate {
+  return {
+    year: time.getFullYear(),
+    month: time.getMonth() + 1,
+    day: time.getDate(),
+  };
 }

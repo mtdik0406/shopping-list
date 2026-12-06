@@ -9,6 +9,7 @@ import {
   type ActiveList,
   closeList,
   displayedStoreName,
+  listProgress,
   resolveListName,
 } from "@/features/shopping-lists/domain/list";
 
@@ -112,5 +113,18 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     ).toEqual([
       { name: "豆腐", quantity: 2, assigneeUid: uid("b"), purchased: false },
     ]);
+  });
+});
+
+describe("一覧のカードの進捗（ui.md S-10）", () => {
+  it("購入済みの数・全体の数・残りの数を数える", () => {
+    expect(
+      listProgress([
+        { purchased: true },
+        { purchased: false },
+        { purchased: false },
+      ]),
+    ).toEqual({ total: 3, purchased: 1, remaining: 2 });
+    expect(listProgress([])).toEqual({ total: 0, purchased: 0, remaining: 0 });
   });
 });

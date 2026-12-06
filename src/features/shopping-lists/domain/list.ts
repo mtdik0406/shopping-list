@@ -11,6 +11,8 @@ import {
 import type { Brand } from "@/shared/utils/brand";
 import { ok, type Result } from "@/shared/utils/result";
 
+export type ListId = Brand<string, "ListId">;
+
 export type ListName = Brand<string, "ListName">;
 
 const MAX_LIST_NAME_LENGTH = 50;
@@ -38,6 +40,24 @@ export function resolveListName(
     return ok(formatCalendarDate(purchaseDate) as ListName);
   const name = parseName(input, MAX_LIST_NAME_LENGTH);
   return name.ok ? ok(name.value as ListName) : name;
+}
+
+export interface ListProgress {
+  readonly total: number;
+  readonly purchased: number;
+  readonly remaining: number;
+}
+
+/** 一覧のカードの「3/7 品」と残りの数（ui.md S-10）。 */
+export function listProgress(
+  items: readonly { readonly purchased: boolean }[],
+): ListProgress {
+  const purchased = items.filter((item) => item.purchased).length;
+  return {
+    total: items.length,
+    purchased,
+    remaining: items.length - purchased,
+  };
 }
 
 /** 終了時の購入先名を固定する（FR-026）。 */

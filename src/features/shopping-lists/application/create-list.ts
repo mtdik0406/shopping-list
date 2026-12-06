@@ -1,0 +1,25 @@
+import type { CreateListError, ListRepository } from "./list-repository";
+import { type ListId, resolveListName } from "../domain/list";
+import type { GroupId } from "@/features/groups/domain/group-id";
+import type { StoreId } from "@/features/stores/domain/store";
+import type { NameError } from "@/shared/domain/name-policy";
+import type { CalendarDate } from "@/shared/utils/calendar-date";
+import type { Result } from "@/shared/utils/result";
+
+export interface NewListInput {
+  readonly storeId: StoreId;
+  /** 空なら購入予定日を名前にする（ui.md S-11）。 */
+  readonly name: string;
+  readonly purchaseDate: CalendarDate;
+}
+
+/** リスト名と購入先1つを持つリストを作成する（FR-016）。 */
+export async function createList(
+  lists: ListRepository,
+  groupId: GroupId,
+  input: NewListInput,
+): Promise<Result<ListId, NameError | CreateListError>> {
+  const name = resolveListName(input.name, input.purchaseDate);
+  if (!name.ok) return name;
+  return lists.create(groupId, { name: name.value, storeId: input.storeId });
+}
