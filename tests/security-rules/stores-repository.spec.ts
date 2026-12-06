@@ -172,6 +172,45 @@ describe("購入先の追加・名称変更・アイコンの変更（FR-011）"
     expect(new Set(names).size).toBe(names.length);
     expect(await all(s, "storeNames")).toHaveLength(names.length);
   });
+
+  it(`別々の購入先を、前後の空白が違う同じ名前へ同時に変えると、1件だけ変わる（${REPEAT.toString()}回）`, async () => {
+    const s = await sharedList(env);
+    await repeatConcurrently(
+      env,
+      s,
+      async (i) => {
+        const { groupId, a } = setup(s);
+        return {
+          x: await add(a, groupId, `x${i.toString()}`),
+          y: await add(a, groupId, `y${i.toString()}`),
+        };
+      },
+      async (t, { x, y }, i) => {
+        const { groupId, a, b } = setup(t);
+        const name = `z${i.toString()}`;
+        const outcome = await race(
+          "購入先の同時名称変更",
+          [
+            editStore(a, groupId, [], x, { name: ` ${name}`, iconKey: "cart" }),
+            editStore(b, groupId, [], y, { name: `${name} `, iconKey: "fish" }),
+          ],
+          [t.a, t.b],
+        );
+        expect(
+          outcome.results.map((r) => (value(r).ok ? "ok" : "dup")).sort(),
+        ).toEqual(["dup", "ok"]);
+      },
+    );
+    const stores = await all(s, "stores");
+    const names = stores.map((x) => x.name as string);
+    expect(new Set(names).size).toBe(names.length);
+    const index = await all(s, "storeNames");
+    expect(index).toHaveLength(names.length);
+    for (const store of stores)
+      expect(index.find((x) => x.storeId === store.id)?.id).toBe(
+        await sha256Hex(store.name as string),
+      );
+  });
 });
 
 describe("購入先の削除（FR-012）", () => {
