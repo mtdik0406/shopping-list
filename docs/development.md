@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.10
+- 版: v0.9.11
 
 ## リポジトリ推奨構成
 
@@ -11,7 +11,7 @@ src/
     [feature]/{components,application,domain,infrastructure}/
   shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
   main.ts
-tests/{unit,integration,security-rules,e2e}/
+tests/{unit,integration,security-rules,e2e,support}/   # support は試験どうしで共有するコード
 docs/   # 文書の一覧は docs/README.md
 firestore.rules
 firestore.indexes.json
