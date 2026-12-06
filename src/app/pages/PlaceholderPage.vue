@@ -1,7 +1,7 @@
 <template>
   <main class="placeholder">
-    <h1 class="placeholder__title">買い物リスト</h1>
-    <p class="placeholder__text">準備中</p>
+    <h1 class="placeholder-title">買い物リスト</h1>
+    <p class="placeholder-text">準備中</p>
   </main>
 </template>
 
@@ -10,13 +10,13 @@
   padding: var(--space-6) var(--space-4);
 }
 
-.placeholder__title {
+.placeholder-title {
   margin: 0 0 var(--space-2);
   font: var(--text-display);
   color: var(--color-text);
 }
 
-.placeholder__text {
+.placeholder-text {
   margin: 0;
   font: var(--text-body);
   color: var(--color-text-secondary);
