@@ -60,6 +60,24 @@ describe("AppToast", () => {
     wrapper.unmount();
   });
 
+  it("ビルドで秒に縮めた表示時間も読む", async () => {
+    const root = document.documentElement.style;
+    root.setProperty("--dur-toast", "3.2s");
+    const wrapper = mount(AppToast, { props: { layer: 0 } });
+
+    showToast("保存しました");
+    await nextTick();
+    vi.advanceTimersByTime(3199);
+    await nextTick();
+    expect(wrapper.text()).toBe("保存しました");
+
+    vi.advanceTimersByTime(1);
+    await nextTick();
+    expect(wrapper.text()).toBe("");
+    wrapper.unmount();
+    root.removeProperty("--dur-toast");
+  });
+
   it("次のトーストを出すと、表示時間を数え直す", async () => {
     const wrapper = mount(AppToast, { props: { layer: 0 } });
 
