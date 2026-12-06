@@ -97,12 +97,11 @@ test("許可リストにいない利用者はグループを作成できず、�
   await signIn(page, account);
   await expect(page).toHaveURL(/\/welcome$/);
   await page.getByRole("button", { name: "グループを作成" }).click();
-  await expect(
-    page.getByText(
-      "このアカウントではグループを作成できません。招待を受けて参加してください",
-    ),
-  ).toBeVisible();
+  const banner = page.getByText("このアカウントではグループを作成できません");
+  await expect(banner).toBeVisible();
+  await expect(page.getByText("招待を受けて参加してください")).toBeVisible();
   await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 
   // 登録の後は、同じ画面から作成でき、拒否された作成は何も残していない。
   await createGroup(page, account);
