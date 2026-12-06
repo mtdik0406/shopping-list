@@ -9,7 +9,7 @@ import {
 import { computed } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
-import type { ListItem } from "../domain/item";
+import type { ItemId, ListItem } from "../domain/item";
 import {
   acceptsChanges,
   type ActiveList,
@@ -49,12 +49,17 @@ const props = defineProps<{
   viewKey: ViewKey;
   /** オンラインが要る操作を押せない理由（ui.md 第4章「オフライン」）。 */
   unavailableReason?: string | undefined;
+  /** 追加・合算して光らせる行。seq が変わるたびに光らせ直す。 */
+  flash?: { readonly itemId: ItemId; readonly seq: number } | undefined;
 }>();
 
 const emit = defineEmits<{
   back: [];
   select: [key: ViewKey];
   toggle: [item: ListItem];
+  open: [item: ListItem];
+  /** 行を光らせ終えた。行を作り直しても光らせ直さないよう、呼び出し側で flash を消す。 */
+  flashed: [];
   reload: [];
   more: [];
   finish: [];
@@ -114,6 +119,10 @@ const progress = computed(() => {
 const finish = computed(() =>
   ready.value && !locked.value ? finishPlacement(ready.value.items) : "hidden",
 );
+
+function flashOf(item: ListItem) {
+  return props.flash?.itemId === item.id ? props.flash.seq : undefined;
+}
 
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
@@ -242,7 +251,10 @@ function assigneeOf(item: ListItem) {
             :item="item"
             :assignee="assigneeOf(item)"
             :locked="locked"
+            :flash="flashOf(item)"
             @toggle="emit('toggle', item)"
+            @open="emit('open', item)"
+            @flashed="emit('flashed')"
           />
         </ul>
         <div v-else-if="summary.completion === 'none' || locked" class="empty">
@@ -267,7 +279,10 @@ function assigneeOf(item: ListItem) {
               :item="item"
               :assignee="assigneeOf(item)"
               :locked="locked"
+              :flash="flashOf(item)"
               @toggle="emit('toggle', item)"
+              @open="emit('open', item)"
+              @flashed="emit('flashed')"
             />
           </ul>
         </template>

@@ -7,19 +7,29 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   increment,
+  serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { toNameKey } from "@/shared/domain/product-name";
-import { createEnv, mergeAsAdmin } from "../../support/env";
 import {
+  createEnv,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../../support/env";
+import {
+  bumpList,
   itemDoc,
   listDoc,
+  opDoc,
   stapleDoc,
   storeDoc,
   storeNameDoc,
@@ -30,6 +40,9 @@ import {
   createStaple,
   createStore,
   newOpId,
+  renameItem,
+  setPurchased,
+  undoAdd,
 } from "../../support/poc-01/operations";
 import { sharedList, type ListScenario } from "./scenario";
 
@@ -220,5 +233,268 @@ describe("グループの状態", () => {
     await assertSucceeds(getDoc(list));
     await mergeAsAdmin(env, `groups/${s.groupId}`, { status: "closed" });
     await assertFails(getDoc(list));
+  });
+});
+
+describe("商品の追加の時刻（createdAt、ui.md S-12 の追加順）", () => {
+  const listPath = (s: ListScenario) => `groups/${s.groupId}/lists/${s.listId}`;
+  const itemPath = (s: ListScenario, id: string) =>
+    `${listPath(s)}/items/${id}`;
+  const createdAtOf = async (s: ListScenario, id: string) =>
+    (await readAsAdmin(env, itemPath(s, id)))?.createdAt;
+
+  async function addMilk(s: ListScenario) {
+    const added = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "牛乳", quantity: 1, assigneeUid: "A" },
+      newOpId("A"),
+    );
+    if (added.type !== "added") throw new Error(added.type);
+    return added.itemId;
+  }
+
+  /** 名称変更で、元の商品を消して新しい ID の文書へ移す書き込み。 */
+  async function move(
+    s: ListScenario,
+    from: string,
+    name: string,
+    createdAt: Timestamp,
+    {
+      deleteFrom = true,
+      movedFrom = from,
+      opId = newOpId("A"),
+      writeRecord = true,
+    } = {},
+  ) {
+    const nameKey = toNameKey(name);
+    const to = await sha256Hex(nameKey);
+    const batch = writeBatch(s.a);
+    if (deleteFrom) batch.delete(doc(s.a, itemPath(s, from)));
+    batch.set(doc(s.a, itemPath(s, to)), {
+      ...itemDoc({ name, nameKey, quantity: 1, assigneeUid: "A" }, opId),
+      createdAt,
+    });
+    if (writeRecord)
+      batch.set(doc(s.a, `${listPath(s)}/ops/${opId}`), opDoc(to, movedFrom));
+    batch.update(doc(s.a, listPath(s)), bumpList());
+    return batch.commit();
+  }
+
+  /** 追加の時刻を createdAt にして商品を作る書き込み。null なら項目を持たない。 */
+  async function create(s: ListScenario, createdAt: unknown) {
+    const item = await newItem("卵");
+    const data: Record<string, unknown> = { ...item.data, createdAt };
+    if (createdAt === null) delete data.createdAt;
+    const batch = writeBatch(s.a);
+    batch.set(doc(s.a, itemPath(s, item.id)), data);
+    batch.update(doc(s.a, listPath(s)), bumpList());
+    return batch.commit();
+  }
+
+  it("作成はサーバーの時刻。合算・購入チェック・合算の取り消しでは変わらない", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const createdAt = await createdAtOf(s, itemId);
+    expect(createdAt).toBeInstanceOf(Timestamp);
+
+    const opId = newOpId("B");
+    const merged = await addItem(
+      s.b,
+      s.groupId,
+      s.listId,
+      { name: "牛乳", quantity: 1, assigneeUid: "B" },
+      opId,
+    );
+    if (merged.type !== "merged") throw new Error(merged.type);
+    await setPurchased(s.a, s.groupId, s.listId, itemId, true, newOpId("A"));
+    const merged2Op = newOpId("A");
+    const merged2 = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "牛乳", quantity: 1, assigneeUid: "A" },
+      merged2Op,
+    );
+    if (merged2.type !== "merged") throw new Error(merged2.type);
+    expect(
+      await undoAdd(s.a, s.groupId, s.listId, merged2, merged2Op, newOpId("A")),
+    ).toMatchObject({ type: "ok" });
+    expect(await createdAtOf(s, itemId)).toEqual(createdAt);
+  });
+
+  it("名称変更で新しい ID の文書へ移すと、元の時刻を引き継ぐ", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const createdAt = await createdAtOf(s, itemId);
+    const renamed = await renameItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      itemId,
+      "低脂肪乳",
+      newOpId("A"),
+    );
+    if (renamed.type !== "ok") throw new Error(renamed.type);
+    expect(renamed.itemId).not.toBe(itemId);
+    expect(await createdAtOf(s, renamed.itemId)).toEqual(createdAt);
+  });
+
+  it("時刻のない以前の商品も、購入チェック・名称変更できる。移すと移した時刻になる", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    await mergeAsAdmin(env, itemPath(s, itemId), { createdAt: deleteField() });
+    expect(
+      await setPurchased(s.a, s.groupId, s.listId, itemId, true, newOpId("A")),
+    ).toMatchObject({ type: "ok" });
+    const renamed = await renameItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      itemId,
+      "低脂肪乳",
+      newOpId("A"),
+    );
+    if (renamed.type !== "ok") throw new Error(renamed.type);
+    expect(await createdAtOf(s, renamed.itemId)).toBeInstanceOf(Timestamp);
+  });
+
+  it("作成では、時刻なし・過去・未来の時刻を拒否する", async () => {
+    const s = await sharedList(env);
+    const past = Timestamp.fromMillis(Date.now() - 60_000);
+    const future = Timestamp.fromMillis(Date.now() + 60_000);
+    await assertFails(create(s, null));
+    await assertFails(create(s, past));
+    await assertFails(create(s, future));
+    await assertSucceeds(create(s, serverTimestamp()));
+  });
+
+  it("更新では、時刻を変える・消す・以前の商品に加えることはできない", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const update = (fields: Record<string, unknown>) => {
+      const batch = writeBatch(s.a);
+      batch.update(doc(s.a, itemPath(s, itemId)), {
+        ...fields,
+        updatedAt: serverTimestamp(),
+        lastOpId: newOpId("A"),
+      });
+      batch.update(doc(s.a, listPath(s)), bumpList());
+      return batch.commit();
+    };
+    await assertFails(update({ createdAt: serverTimestamp() }));
+    await assertFails(update({ createdAt: deleteField() }));
+    await mergeAsAdmin(env, itemPath(s, itemId), { createdAt: deleteField() });
+    await assertFails(update({ createdAt: serverTimestamp() }));
+    await assertSucceeds(update({ purchased: true }));
+  });
+
+  it("移す書き込みは、元を消し、元と同じ時刻のときだけ時刻を引き継げる", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const createdAt = (await createdAtOf(s, itemId)) as Timestamp;
+    const other = Timestamp.fromMillis(createdAt.toMillis() - 60_000);
+    await assertFails(
+      move(s, itemId, "低脂肪乳", createdAt, { deleteFrom: false }),
+    );
+    await assertFails(move(s, itemId, "低脂肪乳", other));
+    // 消さないほかの商品の時刻は引き継げない。
+    const egg = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "卵", quantity: 1, assigneeUid: "A" },
+      newOpId("A"),
+    );
+    if (egg.type !== "added") throw new Error(egg.type);
+    await assertFails(
+      move(s, itemId, "低脂肪乳", createdAt, { movedFrom: egg.itemId }),
+    );
+    await assertSucceeds(move(s, itemId, "低脂肪乳", createdAt));
+  });
+
+  it("引き継ぐ根拠の記録は、この書き込みで作る、この商品を指す記録だけ", async () => {
+    const s = await sharedList(env);
+    const itemId = await addMilk(s);
+    const createdAt = (await createdAtOf(s, itemId)) as Timestamp;
+    const to = await sha256Hex(toNameKey("低脂肪乳"));
+    // 前からある記録（過去の名称変更の記録など）では引き継げない。
+    const past = newOpId("A");
+    await setAsAdmin(env, `${listPath(s)}/ops/${past}`, {
+      itemId: to,
+      createdAt: Timestamp.now(),
+      movedFrom: itemId,
+    });
+    await assertFails(
+      move(s, itemId, "低脂肪乳", createdAt, {
+        opId: past,
+        writeRecord: false,
+      }),
+    );
+    // 同じ書き込みで別の商品（卵）を指す記録では引き継げない。
+    const egg = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "卵", quantity: 1, assigneeUid: "A" },
+      newOpId("A"),
+    );
+    if (egg.type !== "added") throw new Error(egg.type);
+    const other = newOpId("A");
+    const nameKey = toNameKey("低脂肪乳");
+    const batch = writeBatch(s.a);
+    batch.delete(doc(s.a, itemPath(s, itemId)));
+    batch.set(doc(s.a, itemPath(s, to)), {
+      ...itemDoc(
+        { name: "低脂肪乳", nameKey, quantity: 1, assigneeUid: "A" },
+        other,
+      ),
+      createdAt,
+    });
+    batch.update(doc(s.a, itemPath(s, egg.itemId)), {
+      quantity: 2,
+      updatedAt: serverTimestamp(),
+      lastOpId: other,
+    });
+    batch.set(
+      doc(s.a, `${listPath(s)}/ops/${other}`),
+      opDoc(egg.itemId, itemId),
+    );
+    batch.update(doc(s.a, listPath(s)), bumpList());
+    await assertFails(batch.commit());
+    await assertSucceeds(move(s, itemId, "低脂肪乳", createdAt));
+  });
+
+  it("操作 ID の記録の movedFrom は、商品の文書 ID の形（SHA-256 の大文字の16進）だけ", async () => {
+    const s = await sharedList(env);
+    const opId = newOpId("A");
+    const added = await addItem(
+      s.a,
+      s.groupId,
+      s.listId,
+      { name: "牛乳", quantity: 1, assigneeUid: "A" },
+      opId,
+    );
+    if (added.type !== "added") throw new Error(added.type);
+    const record = (movedFrom: unknown) => {
+      const id = newOpId("A");
+      const batch = writeBatch(s.a);
+      batch.update(doc(s.a, itemPath(s, added.itemId)), {
+        quantity: 2,
+        updatedAt: serverTimestamp(),
+        lastOpId: id,
+      });
+      batch.set(doc(s.a, `${listPath(s)}/ops/${id}`), {
+        ...opDoc(added.itemId),
+        movedFrom,
+      });
+      batch.update(doc(s.a, listPath(s)), bumpList());
+      return batch.commit();
+    };
+    await assertFails(record(1));
+    await assertFails(record("x".repeat(64)));
+    await assertFails(record(added.itemId.toLowerCase()));
+    await assertSucceeds(record(added.itemId));
   });
 });

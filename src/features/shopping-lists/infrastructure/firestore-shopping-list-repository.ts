@@ -21,12 +21,20 @@ import type {
   ListEntry,
   ShoppingListRepository,
 } from "../application/shopping-list-repository";
-import type { ItemId } from "../domain/item";
+import {
+  checkItemRename,
+  type ItemId,
+  isSameItem,
+  type ListItem,
+  mergeInto,
+} from "../domain/item";
+import { isLastOperation, sameOperator } from "../domain/op-id";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { ActiveList, ClosedList, ListId } from "../domain/list";
 import { toObserveError } from "@/shared/firebase/observe-error";
+import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
@@ -104,6 +112,40 @@ function createdAtMillis(snapshot: DocumentSnapshot): number {
   const value = snapshot.get("createdAt", { serverTimestamps: "estimate" }) as
     Timestamp | null | undefined;
   return value?.toMillis() ?? 0;
+}
+
+function toItem(snapshot: DocumentSnapshot): ListItem {
+  // 自分の作成がまだ確定していない間は、サーバーの時刻を端末で見積もる。
+  const createdAt = snapshot.get("createdAt", {
+    serverTimestamps: "estimate",
+  }) as Timestamp | undefined;
+  return {
+    id: snapshot.id as ItemId,
+    name: snapshot.get("name") as string,
+    quantity: snapshot.get("quantity") as number,
+    assigneeUid: snapshot.get("assigneeUid") as UserUid,
+    purchased: snapshot.get("purchased") as boolean,
+    createdAt: createdAt instanceof Timestamp ? createdAt.toDate() : null,
+    lastOpId: snapshot.get("lastOpId") as string,
+  };
+}
+
+/** 商品の文書 ID は nameKey の SHA-256 の大文字の16進（ADR 0012）。Rules も同じ値を確かめる。 */
+async function itemIdOf(name: string): Promise<ItemId> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(toNameKey(name)),
+  );
+  return Array.from(new Uint8Array(digest), (b) =>
+    b.toString(16).padStart(2, "0"),
+  )
+    .join("")
+    .toUpperCase() as ItemId;
+}
+
+// 版は読んだ値に1を足さず increment で進める。読んだ後に版が進んだときに、再試行できる失敗にするため。
+function bump(tx: Transaction, list: DocumentReference) {
+  tx.update(list, { revision: increment(1), updatedAt: serverTimestamp() });
 }
 
 export function firestoreShoppingListRepository(
@@ -187,15 +229,7 @@ export function firestoreShoppingListRepository(
           // キャッシュだけの結果では、商品が欠けていることがあるので、サーバーが一度応えるまで待つ。
           if (snapshot.metadata.fromCache && !answered) return;
           answered = true;
-          observer.next(
-            snapshot.docs.map((item) => ({
-              id: item.id as ItemId,
-              name: item.get("name") as string,
-              quantity: item.get("quantity") as number,
-              assigneeUid: item.get("assigneeUid") as UserUid,
-              purchased: item.get("purchased") as boolean,
-            })),
-          );
+          observer.next(snapshot.docs.map(toItem));
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -256,6 +290,158 @@ export function firestoreShoppingListRepository(
         });
         tx.update(store, { revision: increment(1) });
         return ok(list.id as ListId);
+      });
+    },
+
+    async addOrMerge(groupId, listId, item, opId) {
+      const list = listRef(groupId, listId);
+      const itemId = await itemIdOf(item.name);
+      const itemDoc = doc(list, "items", itemId);
+      const opDoc = doc(list, "ops", opId);
+      return transact(db, async (tx) => {
+        if ((await tx.get(list)).get("status") !== "active")
+          return err({ code: "list-not-active" } as const);
+        if ((await tx.get(opDoc)).exists())
+          return ok({ type: "already-applied" } as const);
+        const current = await tx.get(itemDoc);
+        if (current.exists()) {
+          const existing = toItem(current);
+          const merged = mergeInto(existing, item.quantity);
+          if (!merged.ok) return merged;
+          tx.update(itemDoc, {
+            ...merged.value,
+            updatedAt: serverTimestamp(),
+            lastOpId: opId,
+          });
+          tx.set(opDoc, { itemId, createdAt: serverTimestamp() });
+          bump(tx, list);
+          return ok({
+            type: "merged",
+            itemId,
+            name: existing.name,
+            quantity: merged.value.quantity,
+            assigneeUid: existing.assigneeUid,
+            previous: {
+              quantity: existing.quantity,
+              purchased: existing.purchased,
+            },
+          } as const);
+        }
+        tx.set(itemDoc, {
+          name: item.name,
+          nameKey: toNameKey(item.name),
+          quantity: item.quantity,
+          assigneeUid: item.assigneeUid,
+          purchased: false,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          lastOpId: opId,
+        });
+        tx.set(opDoc, { itemId, createdAt: serverTimestamp() });
+        bump(tx, list);
+        return ok({ type: "added", itemId, name: item.name } as const);
+      });
+    },
+
+    undoAddition(groupId, listId, { itemId, addOpId, previous }, opId) {
+      const list = listRef(groupId, listId);
+      const itemDoc = doc(list, "items", itemId);
+      return transact(db, async (tx) => {
+        if ((await tx.get(list)).get("status") !== "active")
+          return err({ code: "list-not-active" } as const);
+        const current = await tx.get(itemDoc);
+        if (!current.exists()) return err({ code: "item-not-found" } as const);
+        const lastOpId = current.get("lastOpId") as string;
+        if (!isLastOperation(lastOpId, addOpId))
+          return err({
+            code: sameOperator(lastOpId, addOpId)
+              ? "changed-by-self"
+              : "changed-by-other",
+          } as const);
+        if (previous === null) {
+          tx.delete(itemDoc);
+        } else {
+          tx.update(itemDoc, {
+            quantity: previous.quantity,
+            purchased: previous.purchased,
+            updatedAt: serverTimestamp(),
+            lastOpId: opId,
+          });
+        }
+        bump(tx, list);
+        return ok(undefined);
+      });
+    },
+
+    async editItem(groupId, listId, expected, edit, opId) {
+      const itemId = expected.id;
+      const list = listRef(groupId, listId);
+      const from = doc(list, "items", itemId);
+      const nextId =
+        edit.name === undefined ? itemId : await itemIdOf(edit.name);
+      const to = doc(list, "items", nextId);
+      const values = {
+        ...edit,
+        updatedAt: serverTimestamp(),
+        lastOpId: opId,
+      };
+      return transact(db, async (tx) => {
+        if ((await tx.get(list)).get("status") !== "active")
+          return err({ code: "list-not-active" } as const);
+        const current = await tx.get(from);
+        if (!current.exists()) return err({ code: "item-not-found" } as const);
+        if (!isSameItem(toItem(current), expected))
+          return err({ code: "item-replaced" } as const);
+        if (edit.name === undefined || nextId === itemId) {
+          tx.update(from, values);
+        } else {
+          const target = await tx.get(to);
+          const renamed = checkItemRename(
+            target.exists() ? [toItem(target)] : [],
+            itemId,
+            edit.name,
+          );
+          if (!renamed.ok)
+            return err({
+              code: "item-duplicate",
+              name: target.get("name") as string,
+            } as const);
+          // 移した商品はこのリストに初めて載った時刻を引き継ぎ、Rules は操作 ID の記録から元の商品を確かめる。
+          // 時刻を持たない以前の商品は、移した時刻にする。
+          const createdAt = current.get("createdAt") as Timestamp | undefined;
+          tx.delete(from);
+          tx.set(to, {
+            quantity: current.get("quantity") as number,
+            assigneeUid: current.get("assigneeUid") as string,
+            purchased: current.get("purchased") as boolean,
+            ...values,
+            nameKey: toNameKey(edit.name),
+            createdAt: createdAt ?? serverTimestamp(),
+          });
+          tx.set(doc(list, "ops", opId), {
+            itemId: nextId,
+            createdAt: serverTimestamp(),
+            movedFrom: itemId,
+          });
+        }
+        bump(tx, list);
+        return ok(nextId);
+      });
+    },
+
+    deleteItem(groupId, listId, expected) {
+      const list = listRef(groupId, listId);
+      const itemDoc = doc(list, "items", expected.id);
+      return transact(db, async (tx) => {
+        if ((await tx.get(list)).get("status") !== "active")
+          return err({ code: "list-not-active" } as const);
+        const current = await tx.get(itemDoc);
+        if (!current.exists()) return ok(undefined);
+        if (!isSameItem(toItem(current), expected))
+          return err({ code: "item-replaced" } as const);
+        tx.delete(itemDoc);
+        bump(tx, list);
+        return ok(undefined);
       });
     },
 

@@ -102,13 +102,19 @@ export function itemDoc(
     quantity,
     assigneeUid,
     purchased: false,
+    createdAt: at,
     updatedAt: at,
     lastOpId,
   };
 }
 
-export function opDoc(itemId: string) {
-  return { itemId, createdAt: serverTimestamp() };
+/** movedFrom は、名称変更で新しい ID の文書へ移した元の商品の ID。 */
+export function opDoc(itemId: string, movedFrom?: string) {
+  return {
+    itemId,
+    createdAt: serverTimestamp(),
+    ...(movedFrom === undefined ? {} : { movedFrom }),
+  };
 }
 
 /** 商品の書き込み・リストの変更と同じ書き込みで、リストの版を1つ進める（ADR 0011）。 */
