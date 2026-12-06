@@ -42,7 +42,10 @@ export function partnerOf(
 }
 
 /** 以前のメンバーの担当の商品は「すべて」にだけ出る。 */
-function inView(item: ListItem, view: AssigneeView): boolean {
+export function inView(
+  item: Pick<ListItem, "assigneeUid">,
+  view: AssigneeView,
+): boolean {
   return view.type === "all" || item.assigneeUid === view.uid;
 }
 
@@ -66,17 +69,21 @@ export interface ViewSummary {
   readonly completion: Completion;
 }
 
-// ui.md S-12 の並び順は追加順だが、商品は追加の時刻を持たない（architecture.md 第4章）。
-// 追加の時刻を持つまでは、名前の順にして、更新のたびに行が動かないようにする。
 const collator = new Intl.Collator("ja");
 
+// 時刻を持たない以前の商品は先頭に置き、同じ時刻の商品は名前の順にして、更新のたびに行が動かないようにする。
+function byAddedOrder(a: ListItem, b: ListItem): number {
+  const at = (item: ListItem) => item.createdAt?.getTime() ?? 0;
+  if (at(a) !== at(b)) return at(a) - at(b);
+  return collator.compare(a.name, b.name);
+}
+
+/** 行は追加順（ui.md S-12）。 */
 export function summarizeView(
   items: readonly ListItem[],
   view: AssigneeView,
 ): ViewSummary {
-  const scoped = items
-    .filter((item) => inView(item, view))
-    .sort((a, b) => collator.compare(a.name, b.name));
+  const scoped = items.filter((item) => inView(item, view)).sort(byAddedOrder);
   const unpurchased = scoped.filter((item) => !item.purchased);
   const purchased = scoped.filter((item) => item.purchased);
   const completion: Completion =
