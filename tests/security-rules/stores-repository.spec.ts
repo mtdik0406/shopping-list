@@ -4,7 +4,12 @@ import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { deleteDoc, doc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { REPEAT } from "../support/constants";
-import { createEnv, listAsAdmin, readAsAdmin } from "../support/env";
+import {
+  createEnv,
+  listAsAdmin,
+  mergeAsAdmin,
+  readAsAdmin,
+} from "../support/env";
 import { sha256Hex } from "../support/firestore/hash";
 import {
   closeList,
@@ -59,6 +64,24 @@ async function add(repo: StoreRepository, groupId: GroupId, name: string) {
   const result = await addStore(repo, groupId, [], { name, iconKey: null });
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function referencedIds(
+  repo: StoreRepository,
+  groupId: GroupId,
+): Promise<ReadonlySet<StoreId>> {
+  return new Promise((resolve, reject) => {
+    const stop = repo.observeReferencedIds(groupId, {
+      next: (value) => {
+        stop();
+        resolve(value);
+      },
+      error: (error) => {
+        stop();
+        reject(new Error(error.code));
+      },
+    });
+  });
 }
 
 describe("購入先の追加・名称変更・アイコンの変更（FR-011）", () => {
@@ -240,6 +263,19 @@ describe("購入先の削除（FR-012）", () => {
     await add(b, groupId, "スーパー");
   });
 
+  it("削除中のリストだけが参照する購入先は、使用中と表示せず、削除できる", async () => {
+    const s = await sharedList(env);
+    const { groupId, b } = setup(s);
+    const storeId = s.storeId as StoreId;
+    // 削除の途中で止まったリスト（状態は deleting のまま残る）。
+    await mergeAsAdmin(env, `groups/${s.groupId}/lists/${s.listId}`, {
+      status: "deleting",
+    });
+    expect(await referencedIds(b, groupId)).toEqual(new Set());
+    expect(await b.delete(groupId, storeId)).toEqual(ok(undefined));
+    expect(await all(s, "stores")).toHaveLength(0);
+  });
+
   it(`削除とリストの作成を同時に行っても、参照される購入先は消えない（${REPEAT.toString()}回）`, async () => {
     const s = await sharedList(env);
     const tally: Record<string, number> = {};
@@ -288,18 +324,7 @@ describe("使用中の表示（ui.md S-22）", () => {
     });
     if (staple.type !== "ok") throw new Error(staple.type);
 
-    const ids = await new Promise<ReadonlySet<StoreId>>((resolve, reject) => {
-      const stop = a.observeReferencedIds(groupId, {
-        next: (value) => {
-          stop();
-          resolve(value);
-        },
-        error: (error) => {
-          stop();
-          reject(new Error(error.code));
-        },
-      });
-    });
+    const ids = await referencedIds(a, groupId);
     expect([...ids].sort()).toEqual([s.storeId, drug].sort());
     expect(ids.has(unused)).toBe(false);
   });

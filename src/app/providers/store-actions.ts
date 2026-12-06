@@ -1,3 +1,4 @@
+import { readonly, ref } from "vue";
 import { appServices } from "./services";
 import { useSessionStore } from "./session";
 import type { GroupId } from "@/features/groups/domain/group-id";
@@ -20,7 +21,7 @@ const REASONS: Readonly<Record<string, string>> = {
 /** 購入先の追加・編集・削除を呼び、結果をトーストで知らせる。成立しなければ undefined を返す。 */
 export function useStoreActions(stores: () => readonly StoreOption[]) {
   const session = useSessionStore();
-  let busy = false;
+  const busy = ref(false);
 
   async function run<T>(
     operation: (
@@ -28,8 +29,8 @@ export function useStoreActions(stores: () => readonly StoreOption[]) {
     ) => Promise<Result<T, { readonly code: string }>>,
     messages: { readonly done: string; readonly failed: string },
   ): Promise<{ readonly value: T } | undefined> {
-    if (busy || session.membership.type !== "member") return undefined;
-    busy = true;
+    if (busy.value || session.membership.type !== "member") return undefined;
+    busy.value = true;
     try {
       const result = await operation(session.membership.groupId);
       if (result.ok) {
@@ -40,13 +41,15 @@ export function useStoreActions(stores: () => readonly StoreOption[]) {
     } catch {
       showToast(messages.failed);
     } finally {
-      busy = false;
+      busy.value = false;
     }
     return undefined;
   }
 
   const saved = { done: "保存しました", failed: "保存できませんでした" };
   return {
+    /** 処理中は、シートのボタンを押せないようにする。 */
+    busy: readonly(busy),
     add: (input: StoreInput) =>
       run(
         (groupId) => addStore(appServices().stores, groupId, stores(), input),

@@ -22,12 +22,16 @@ const props = defineProps<{
   editing: StoreOption | null;
   /** 編集中の購入先がリスト・定番から参照されているか。 */
   inUse?: boolean;
+  /** 保存・削除の処理中。 */
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
   save: [store: { name: string; iconKey: string | null }];
   delete: [storeId: StoreId];
 }>();
+
+const BUSY = "処理中です";
 
 const name = ref("");
 const iconKey = ref<string | null>(null);
@@ -59,19 +63,26 @@ const nameError = computed(() => {
       return undefined;
   }
 });
-const unavailableReason = computed(() =>
-  checked.value.ok ? undefined : (nameError.value ?? "名前を入れてください"),
-);
+const unavailableReason = computed(() => {
+  if (props.busy) return BUSY;
+  return checked.value.ok
+    ? undefined
+    : (nameError.value ?? "名前を入れてください");
+});
+const deleteUnavailableReason = computed(() => {
+  if (props.busy) return BUSY;
+  return props.inUse ? "使用中のため削除できません" : undefined;
+});
 
 const icons = Object.entries(STORE_ICONS);
 
 function submit() {
-  if (!checked.value.ok) return;
+  if (props.busy || !checked.value.ok) return;
   emit("save", { name: name.value, iconKey: iconKey.value });
 }
 
 function confirmDelete() {
-  if (props.editing) emit("delete", props.editing.id);
+  if (!props.busy && props.editing) emit("delete", props.editing.id);
 }
 </script>
 
@@ -120,9 +131,7 @@ function confirmDelete() {
           variant="ghost"
           block
           class="delete"
-          :unavailable-reason="
-            props.inUse ? '使用中のため削除できません' : undefined
-          "
+          :unavailable-reason="deleteUnavailableReason"
           @click="confirming = true"
         >
           購入先を削除

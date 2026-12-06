@@ -117,6 +117,7 @@ async function remove(storeId: StoreId) {
       referencedIds !== undefined &&
       isStoreInUse(editing.id, referencedIds)
     "
+    :busy="actions.busy.value"
     @save="save"
     @delete="remove"
   />

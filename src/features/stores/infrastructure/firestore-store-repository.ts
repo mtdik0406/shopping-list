@@ -5,7 +5,6 @@ import {
   type Firestore,
   FirestoreError,
   getDocsFromServer,
-  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -13,7 +12,12 @@ import {
   where,
 } from "firebase/firestore";
 import type { StoreRepository } from "../application/store-repository";
-import type { StoreId, StoreName, StoreOption } from "../domain/store";
+import {
+  isReferencingListStatus,
+  type StoreId,
+  type StoreName,
+  type StoreOption,
+} from "../domain/store";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
@@ -37,6 +41,17 @@ async function nameKey(name: string): Promise<string> {
   )
     .join("")
     .toUpperCase();
+}
+
+/** 使用中の表示と削除の判定で、同じ文書を参照として数える（FR-012）。 */
+function isReference(
+  collectionName: "lists" | "staples",
+  snapshot: DocumentSnapshot,
+): boolean {
+  return (
+    collectionName === "staples" ||
+    isReferencingListStatus(snapshot.get("status"))
+  );
 }
 
 const MAX_ATTEMPTS = 5;
@@ -106,7 +121,9 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
           (snapshot) => {
             if (snapshot.metadata.fromCache && !referenced[name]) return;
             referenced[name] = new Set(
-              snapshot.docs.map((d) => d.get("storeId") as StoreId),
+              snapshot.docs
+                .filter((d) => isReference(name, d))
+                .map((d) => d.get("storeId") as StoreId),
             );
             const { lists, staples } = referenced;
             if (lists && staples)
@@ -163,23 +180,24 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
     // このトランザクションは失敗して読み直す（ADR 0013）。
     delete(groupId, storeId) {
       const store = storeRef(groupId, storeId);
-      const referencing = (name: "lists" | "staples") =>
-        getDocsFromServer(
-          query(
-            collection(db, "groups", groupId, name),
-            where("storeId", "==", storeId),
-            limit(1),
-          ),
-        );
+      // 削除中のリストは数えないので、件数を絞らずに読んで、表示と同じ判定で数える。
+      const referenced = async (name: "lists" | "staples") =>
+        (
+          await getDocsFromServer(
+            query(
+              collection(db, "groups", groupId, name),
+              where("storeId", "==", storeId),
+            ),
+          )
+        ).docs.some((d) => isReference(name, d));
       return transact(db, async (tx) => {
         const current = await tx.get(store);
         if (!current.exists()) return ok(undefined);
         const [lists, staples] = await Promise.all([
-          referencing("lists"),
-          referencing("staples"),
+          referenced("lists"),
+          referenced("staples"),
         ]);
-        if (!lists.empty || !staples.empty)
-          return err({ code: "store-in-use" } as const);
+        if (lists || staples) return err({ code: "store-in-use" } as const);
         tx.delete(store);
         tx.delete(await nameRef(groupId, current.get("name") as string));
         return ok(undefined);

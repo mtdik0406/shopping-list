@@ -4,6 +4,7 @@ import { storeId } from "../domain/ids";
 import StoreEditSheet from "@/features/stores/components/StoreEditSheet.vue";
 import StoreListScreen from "@/features/stores/components/StoreListScreen.vue";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
+import { STORE_ICONS, storeIconOf } from "@/shared/components/store-icons";
 import { currentToast } from "@/shared/components/toast";
 
 beforeAll(() => {
@@ -119,6 +120,38 @@ describe("S-22 購入先の追加・編集のシート", () => {
     await remove?.trigger("click");
     expect(currentToast.value?.message).toBe("使用中のため削除できません");
     expect(wrapper.get(".confirm-dialog").attributes("open")).toBeUndefined();
+  });
+});
+
+describe("S-22 購入先のシートの処理中", () => {
+  it("保存・削除の処理中は、ボタンを押しても何もせず理由を出す", async () => {
+    const wrapper = mount(StoreEditSheet, {
+      attachTo: document.body,
+      props: { open: true, stores, editing: stores[1] ?? null, busy: true },
+    });
+    const buttons = () =>
+      ["保存", "購入先を削除"].map((label) =>
+        wrapper.findAll("button").find((b) => b.text() === label),
+      );
+    for (const button of buttons()) {
+      expect(button?.attributes("aria-disabled")).toBe("true");
+      await button?.trigger("click");
+      expect(currentToast.value?.message).toBe("処理中です");
+    }
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("save")).toBeUndefined();
+    expect(wrapper.get(".confirm-dialog").attributes("open")).toBeUndefined();
+
+    await wrapper.setProps({ busy: false });
+    expect(buttons()[0]?.attributes("aria-disabled")).toBeUndefined();
+  });
+});
+
+describe("購入先のアイコン", () => {
+  it("12種にない値は、Object のプロパティ名でも「お店」にする", () => {
+    for (const key of ["constructor", "toString", "unknown", null])
+      expect(storeIconOf(key)).toBe(STORE_ICONS.store);
+    expect(storeIconOf("cart")).toBe(STORE_ICONS.cart);
   });
 });
 

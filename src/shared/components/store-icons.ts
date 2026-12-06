@@ -33,7 +33,7 @@ export const STORE_ICONS = {
 export const DEFAULT_STORE_ICON = "store";
 
 export function storeIconOf(iconKey: string | null) {
-  return iconKey !== null && iconKey in STORE_ICONS
+  return iconKey !== null && Object.hasOwn(STORE_ICONS, iconKey)
     ? STORE_ICONS[iconKey as keyof typeof STORE_ICONS]
     : STORE_ICONS[DEFAULT_STORE_ICON];
 }

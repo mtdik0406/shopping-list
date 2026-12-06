@@ -5,6 +5,7 @@ import { deleteStore } from "@/features/stores/application/delete-store";
 import { addStore, editStore } from "@/features/stores/application/save-store";
 import type { StoreRepository } from "@/features/stores/application/store-repository";
 import {
+  isReferencingListStatus,
   isStoreInUse,
   type StoreName,
   type StoreOption,
@@ -110,6 +111,12 @@ describe("購入先の削除（FR-012）", () => {
       err({ code: "store-in-use" }),
     );
     expect(repo.delete).toHaveBeenCalledWith("g1", "s1");
+  });
+
+  it("参照として数えるのは利用中・終了済みのリストで、削除中のリストは数えない", () => {
+    expect(isReferencingListStatus("active")).toBe(true);
+    expect(isReferencingListStatus("closed")).toBe(true);
+    expect(isReferencingListStatus("deleting")).toBe(false);
   });
 
   it("リストか定番が参照していれば使用中と表示する", () => {

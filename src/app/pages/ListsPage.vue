@@ -97,6 +97,12 @@ async function create(input: NewListInput) {
       showToast("日付が変わりました。いつ買うかを選び直してください");
       return;
     }
+    // 追加した購入先が一覧に届く前に、相手に削除されたときも選び直させる。
+    if (result.error.code === "store-not-found") {
+      chosenStoreId.value = stores.value?.[0]?.id ?? null;
+      showToast("購入先が見つかりません");
+      return;
+    }
   } catch {
     // 下で知らせる。
   } finally {
@@ -127,6 +133,7 @@ async function create(input: NewListInput) {
     v-model:open="addingStore"
     :stores="stores ?? []"
     :editing="null"
+    :busy="storeActions.busy.value"
     @save="addStore"
   />
 </template>

@@ -46,17 +46,23 @@ watch(
   { immediate: true },
 );
 
-// 選んでいた購入先が消えたら選び直す。追加した直後の購入先は、一覧に届く前でも選んだままにする。
+// 追加した直後の購入先は、購読の一覧に初めて届くまでだけ、一覧になくても選んだままにする。
+const awaitedId = ref<StoreId | null>(null);
+watch(storeId, (id) => {
+  awaitedId.value =
+    id !== null && !props.stores.some((s) => s.id === id) ? id : null;
+});
+
 watch(
   () => props.stores,
-  (stores, previous) => {
+  (stores) => {
     const selected = storeId.value;
-    if (
-      selected === null ||
-      (previous.some((s) => s.id === selected) &&
-        !stores.some((s) => s.id === selected))
-    )
-      storeId.value = stores[0]?.id ?? null;
+    if (selected !== null && stores.some((s) => s.id === selected)) {
+      awaitedId.value = null;
+      return;
+    }
+    if (selected !== null && selected === awaitedId.value) return;
+    storeId.value = stores[0]?.id ?? null;
   },
 );
 

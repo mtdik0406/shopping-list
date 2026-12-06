@@ -52,3 +52,8 @@ export function isStoreInUse(
 ): boolean {
   return referencedIds.has(storeId);
 }
+
+/** 購入先の参照として数えるリストの状態。削除中のリストは数えない（FR-012：利用中・終了済みのリスト）。 */
+export function isReferencingListStatus(status: unknown): boolean {
+  return status === "active" || status === "closed";
+}
