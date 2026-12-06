@@ -20,7 +20,12 @@ import {
   mergeAsAdmin,
   readAsAdmin,
 } from "../../support/env";
-import { bumpList, itemDoc } from "../../support/firestore/documents";
+import {
+  bumpList,
+  groupDoc,
+  itemDoc,
+  memberDoc,
+} from "../../support/firestore/documents";
 import { sha256Hex } from "../../support/firestore/hash";
 import { randomAutoId } from "../../support/firestore/paths";
 import {
@@ -210,11 +215,24 @@ describe("P02-07 脱退・除外", () => {
 
 describe("所属の印が指すグループがない（Issue #116）", () => {
   /** B の印が、存在しないグループを指す。グループの削除が終わった後と同じ。 */
-  async function lostMark() {
+  async function lostMark(mark: unknown = randomAutoId()) {
     const db = (uid: string) => device(env, uid);
     for (const uid of ["B", "D"]) await registerUser(db(uid), uid);
-    await mergeAsAdmin(env, "users/B", { currentGroupId: randomAutoId() });
+    await mergeAsAdmin(env, "users/B", { currentGroupId: mark });
     return db;
+  }
+
+  /** B が groupId のグループを作る書き込み。印を書き換えるかを選べる。 */
+  function rawCreateGroup(db: Firestore, groupId: string, writeMark: boolean) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, `groups/${groupId}`), groupDoc("B"));
+    batch.set(
+      doc(db, `groups/${groupId}/members/B`),
+      memberDoc("B", "B", null),
+    );
+    if (writeMark)
+      batch.update(doc(db, "users/B"), { currentGroupId: groupId });
+    return batch.commit();
   }
 
   it("対照：本人は印を消せ、新しいグループを作れる", async () => {
@@ -224,11 +242,35 @@ describe("所属の印が指すグループがない（Issue #116）", () => {
     await assertSucceeds(createGroup(db("B"), "B", "B"));
   });
 
+  it("対照：印が null なら、指定した ID のグループを作れる", async () => {
+    const db = (uid: string) => device(env, uid);
+    await registerUser(db("B"), "B");
+    await assertSucceeds(rawCreateGroup(db("B"), randomAutoId(), true));
+  });
+
+  it("古い印が指すグループを、印を消さずに作り直せない", async () => {
+    const groupId = randomAutoId();
+    const db = await lostMark(groupId);
+    await assertFails(rawCreateGroup(db("B"), groupId, false));
+    await assertFails(rawCreateGroup(db("B"), groupId, true));
+  });
+
+  it("認証なしでは消せない", async () => {
+    await lostMark();
+    const db = env.unauthenticatedContext().firestore() as unknown as Firestore;
+    await assertFails(updateDoc(doc(db, "users/B"), { currentGroupId: null }));
+  });
+
   it("他人の印は消せない", async () => {
     const db = await lostMark();
     await assertFails(
       updateDoc(doc(db("D"), "users/B"), { currentGroupId: null }),
     );
+  });
+
+  it("文字列でない印は消せない", async () => {
+    const db = await lostMark(1);
+    await assertFails(clearMembership(db("B"), "B"));
   });
 
   it.each([

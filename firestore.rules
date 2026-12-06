@@ -124,6 +124,7 @@ service cloud.firestore {
         && request.resource.data.activeInvitationId == null
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt == request.time
+        && get(userPath(request.auth.uid)).data.currentGroupId == null
         && getAfter(userPath(request.auth.uid)).data.currentGroupId == groupId
         && existsAfter(memberPath(groupId, request.auth.uid));
 

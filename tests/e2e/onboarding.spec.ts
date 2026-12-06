@@ -3,6 +3,7 @@ import { type Browser, expect, type Page, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
+  deleteAsAdmin,
   listAsAdmin,
   mergeAsAdmin,
   readAsAdmin,
@@ -164,11 +165,16 @@ test("AC-24 所属の印が指すグループがなくなっていても、［�
   await openApp(page);
   await signIn(page, account);
   await createGroup(page, account.displayName);
-  const { adminUid } = await findGroupByAdminNickname(account.displayName);
+  const { group, adminUid } = await findGroupByAdminNickname(
+    account.displayName,
+  );
+  const groupId = group.id as string;
 
   // グループの削除が終わった後と同じく、印だけが残る。
-  await mergeAsAdmin(env, `users/${adminUid}`, {
-    currentGroupId: randomAutoId(),
+  await deleteAsAdmin(env, `groups/${groupId}/members/${adminUid}`);
+  await deleteAsAdmin(env, `groups/${groupId}`);
+  expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
+    currentGroupId: groupId,
   });
   await page.reload();
   await expect(page).toHaveURL(/\/removed$/);
