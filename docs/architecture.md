@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.11
+- 版: v0.9.12
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -91,7 +91,7 @@ groups/{groupId}
 - CreateGroup / CreateInvitation / RevokeInvitation / JoinByInvitation / LeaveOrRemoveMember / DeleteGroup
 - ManageStore（iconKeyを含む） / ManageStaple（usualQtyを含む） / AddListItemFromStaple / SaveListItemAsStaple（FR-036）
 - UpdateNickname
-- CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。範囲は`ui.md` S-12、同時操作との整合はPoC-01で確認し、成立しなければ範囲を狭める）
+- CreateList / ChangeListStore / AddOrMergeItem / RenameItem / ChangeAssignee / TogglePurchased / CloseList / DeleteList（利用中・終了済み、FR-026/037） / CarryOverSelectedUnpurchasedItems / UndoLastAdd（直前の追加・合算の取り消し。範囲は`ui.md` S-12、同時操作との整合はADR 0014）
 - ObserveSharedList / QueueOfflineToggle / RetrySync / ResolveRejectedSync
 
 次の処理がSecurity RulesとWebのトランザクションだけで成立するかは、PoCで確かめる：購入先の削除の拒否、利用中リストの削除と遅延した書き込みの拒否、参加と取消の競合、脱退時の担当者の再割当、終了直後のすべての書き込みの拒否、削除処理を最後まで完了できること。多数の文書の再割当や大量の削除を、1つのトランザクションで無制限に処理できるとは仮定しない。
