@@ -11,6 +11,7 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -20,7 +21,8 @@ import {
   listAsAdmin,
   readAsAdmin,
 } from "../support/env";
-import { allowedCreatorPath } from "../support/firestore/paths";
+import { groupDoc, memberDoc } from "../support/firestore/documents";
+import { allowedCreatorPath, randomAutoId } from "../support/firestore/paths";
 import {
   createGroup,
   joinByInvitation,
@@ -51,9 +53,38 @@ describe("グループの作成は許可リストの利用者に限る", () => {
 
   it("許可リストにいない利用者は作れず、何も書かれない", async () => {
     await registerUser(device(env, "E"), "E");
-    await assertFails(createGroup(device(env, "E"), "E", "E"));
+    const db = device(env, "E");
+    const groupId = randomAutoId();
+    const batch = writeBatch(db);
+    batch.set(doc(db, `groups/${groupId}`), groupDoc("E"));
+    batch.set(
+      doc(db, `groups/${groupId}/members/E`),
+      memberDoc("E", "E", null),
+    );
+    batch.update(doc(db, "users/E"), { currentGroupId: groupId });
+    await assertFails(batch.commit());
+    await assertFails(createGroup(db, "E", "E"));
     expect(await listAsAdmin(env, "groups")).toEqual([]);
+    expect(await listAsAdmin(env, `groups/${groupId}/members`)).toEqual([]);
     expect((await readAsAdmin(env, "users/E"))?.currentGroupId).toBeNull();
+  });
+
+  it("一覧に A だけがいると、同じく未所属の B は作れず、A は作れる", async () => {
+    await allowCreators(env, ["A"]);
+    for (const uid of ["A", "B"]) await registerUser(device(env, uid), uid);
+    await assertFails(createGroup(device(env, "B"), "B", "B"));
+    await assertSucceeds(createGroup(device(env, "A"), "A", "A"));
+  });
+
+  it("一覧にいても、グループを作らずに管理者のメンバー文書だけを作れない", async () => {
+    await allowCreators(env, ["E"]);
+    await registerUser(device(env, "E"), "E");
+    await assertFails(
+      setDoc(
+        doc(device(env, "E"), `groups/${randomAutoId()}/members/E`),
+        memberDoc("E", "E", null),
+      ),
+    );
   });
 
   it("許可リストにいない利用者も、招待で参加できる", async () => {
