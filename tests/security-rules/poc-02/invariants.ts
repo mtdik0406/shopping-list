@@ -1,7 +1,14 @@
-import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, doc, getDoc, getDocs, type Firestore, Timestamp } from 'firebase/firestore'
-import { expect } from 'vitest'
-import { HOUR } from './env'
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  type Firestore,
+  Timestamp,
+} from "firebase/firestore";
+import { expect } from "vitest";
+import { HOUR } from "./env";
 
 /**
  * 同時の操作の後に、グループについて常に成り立つべきことを確かめる（FR-003〜006）。
@@ -11,38 +18,51 @@ import { HOUR } from './env'
  * - 状態が active で期限内の招待は1件以下。
  * - 使用済み・取り消した招待に宛先が残っていない。
  */
-export async function expectGroupInvariants(env: RulesTestEnvironment, groupId: string) {
+export async function expectGroupInvariants(
+  env: RulesTestEnvironment,
+  groupId: string,
+) {
   await env.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore() as unknown as Firestore
-    const group = await getDoc(doc(db, `groups/${groupId}`))
-    const memberUids = group.get('memberUids') as string[]
-    expect(memberUids.length).toBeLessThanOrEqual(2)
-    expect(memberUids[0]).toBe(group.get('adminUid'))
+    const db = context.firestore() as unknown as Firestore;
+    const group = await getDoc(doc(db, `groups/${groupId}`));
+    const memberUids = group.get("memberUids") as string[];
+    expect(memberUids.length).toBeLessThanOrEqual(2);
+    expect(memberUids[0]).toBe(group.get("adminUid"));
     for (const uid of memberUids) {
-      expect((await getDoc(doc(db, `users/${uid}`))).get('currentGroupId')).toBe(groupId)
+      expect(
+        (await getDoc(doc(db, `users/${uid}`))).get("currentGroupId"),
+      ).toBe(groupId);
     }
-    const members = await getDocs(collection(db, `groups/${groupId}/members`))
-    expect(members.docs.map((d) => d.id).sort()).toEqual([...memberUids].sort())
-    const invitations = await getDocs(collection(db, `groups/${groupId}/invitations`))
+    const members = await getDocs(collection(db, `groups/${groupId}/members`));
+    expect(members.docs.map((d) => d.id).sort()).toEqual(
+      [...memberUids].sort(),
+    );
+    const invitations = await getDocs(
+      collection(db, `groups/${groupId}/invitations`),
+    );
     const active = invitations.docs.filter((d) => {
-      const createdAt = d.get('createdAt') as Timestamp
-      return d.get('status') === 'active' && createdAt.toMillis() + 24 * HOUR > Date.now()
-    })
-    expect(active.length).toBeLessThanOrEqual(1)
-    const activeInvitationId = group.get('activeInvitationId') as string | null
-    if (active[0]) expect(activeInvitationId).toBe(active[0].id)
+      const createdAt = d.get("createdAt") as Timestamp;
+      return (
+        d.get("status") === "active" &&
+        createdAt.toMillis() + 24 * HOUR > Date.now()
+      );
+    });
+    expect(active.length).toBeLessThanOrEqual(1);
+    const activeInvitationId = group.get("activeInvitationId") as string | null;
+    if (active[0]) expect(activeInvitationId).toBe(active[0].id);
     if (activeInvitationId !== null) {
       const latest = invitations.docs.reduce((a, b) =>
-        (a.get('createdAt') as Timestamp).toMillis() >= (b.get('createdAt') as Timestamp).toMillis()
+        (a.get("createdAt") as Timestamp).toMillis() >=
+        (b.get("createdAt") as Timestamp).toMillis()
           ? a
           : b,
-      )
-      expect(activeInvitationId).toBe(latest.id)
+      );
+      expect(activeInvitationId).toBe(latest.id);
     }
     for (const invitation of invitations.docs) {
-      if (invitation.get('status') !== 'active') {
-        expect(invitation.get('inviteeEmail')).toBeUndefined()
+      if (invitation.get("status") !== "active") {
+        expect(invitation.get("inviteeEmail")).toBeUndefined();
       }
     }
-  })
+  });
 }
