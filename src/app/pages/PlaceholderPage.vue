@@ -1,6 +1,10 @@
+<script setup lang="ts">
+const props = defineProps<{ title?: string }>();
+</script>
+
 <template>
   <main class="placeholder">
-    <h1 class="placeholder-title">買い物リスト</h1>
+    <h1 class="placeholder-title">{{ props.title ?? "買い物リスト" }}</h1>
     <p class="placeholder-text">準備中</p>
   </main>
 </template>
