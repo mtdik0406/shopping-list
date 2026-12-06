@@ -5,7 +5,11 @@ import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSh
 import CreateListSheet from "@/features/shopping-lists/components/CreateListSheet.vue";
 import ListCard from "@/features/shopping-lists/components/ListCard.vue";
 import ListOverview from "@/features/shopping-lists/components/ListOverview.vue";
-import type { StoreName, StoreOption } from "@/features/stores/domain/store";
+import type {
+  StoreId,
+  StoreName,
+  StoreOption,
+} from "@/features/stores/domain/store";
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
@@ -99,6 +103,68 @@ describe("S-11 リストを作成", () => {
     await wrapper.setProps({ today: { ...today, day: 25 } });
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("create")).toBeUndefined();
+  });
+
+  it("「＋ 購入先」で追加を求め、追加した購入先が一覧に届く前でも選んだままにする", async () => {
+    const wrapper = createSheet();
+    const add = wrapper.get("button.add-store");
+    expect(add.text()).toBe("＋ 購入先");
+    await add.trigger("click");
+    expect(wrapper.emitted("addStore")).toHaveLength(1);
+
+    await wrapper.setProps({ storeId: storeId("s3") });
+    await wrapper.setProps({ stores: [...stores] });
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("create")?.[0]?.[0]).toMatchObject({
+      storeId: "s3",
+    });
+
+    const added = {
+      id: storeId("s3"),
+      name: "ホームセンター" as StoreName,
+      iconKey: "tool",
+    };
+    await wrapper.setProps({ stores: [...stores, added] });
+    expect(pressed(wrapper)).toEqual(["ホームセンター", "明日 24日（火）"]);
+  });
+
+  it("追加した購入先も、一覧に一度届いた後に消えたら、最初の購入先を選び直す", async () => {
+    let selected: StoreId | null = null;
+    const wrapper = mount(CreateListSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        stores,
+        today,
+        storeId: null,
+        "onUpdate:storeId": (value: StoreId | null) => {
+          selected = value;
+        },
+      },
+    });
+    const sync = () => wrapper.setProps({ storeId: selected });
+    await sync();
+    const added = {
+      id: storeId("s3"),
+      name: "ホームセンター" as StoreName,
+      iconKey: "tool",
+    };
+    await wrapper.setProps({ storeId: added.id });
+    await wrapper.setProps({ stores: [...stores, added] });
+    expect(pressed(wrapper)).toEqual(["ホームセンター", "明日 24日（火）"]);
+
+    // 相手に削除された。
+    await wrapper.setProps({ stores: [...stores] });
+    await sync();
+    expect(pressed(wrapper)).toEqual(["スーパー", "明日 24日（火）"]);
+    expect(selected).toBe("s1");
+  });
+
+  it("選んでいた購入先が消えたら、最初の購入先を選び直す", async () => {
+    const wrapper = createSheet();
+    await wrapper.findAll("button[aria-pressed]")[1]?.trigger("click");
+    await wrapper.setProps({ stores: stores.slice(0, 1) });
+    expect(pressed(wrapper)).toEqual(["スーパー", "明日 24日（火）"]);
   });
 
   it("購入先がなければ作成できない", async () => {
