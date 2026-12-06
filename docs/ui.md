@@ -1,6 +1,6 @@
 # UI設計 — 家族共有型・買い物リストPWA
 
-- 版：v1.0.10
+- 版：v1.0.11
 - 上位の文書：`product.md`、`requirements.md`、`acceptance.md`
 - 本書と並ぶ正本：`tokens.css`（デザイントークン）
 - 参照用：Designキャンバス「買い物リストPWA STEP4 UI/UX」（操作できるプロトタイプほか5ボード）
@@ -50,8 +50,8 @@
 | ---- | ------------------------------------ | --------------------------------- | ------------------------ |
 | S-01 | ログイン                             | /login                            | FR-001                   |
 | S-02 | はじめに（呼び名・グループ作成）     | /welcome                          | FR-002                   |
-| S-03 | 招待から参加                         | /join/:token                      | FR-005                   |
-| S-04 | 参加できない                         | /join/:token                      | FR-004〜006              |
+| S-03 | 招待から参加                         | /join/:groupId/:token             | FR-005                   |
+| S-04 | 参加できない                         | /join/:groupId/:token             | FR-004〜006              |
 | S-10 | 買い物リスト（利用中／履歴）         | /lists?tab=active\|closed         | FR-016/026               |
 | S-11 | リストを作成                         | BottomSheet                       | FR-011・016              |
 | S-12 | 買い物画面                           | /lists/:id?who=self\|partner\|all | FR-015,018〜025,029〜034 |
