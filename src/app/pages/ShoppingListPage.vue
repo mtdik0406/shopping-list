@@ -4,24 +4,49 @@ import { useRoute, useRouter } from "vue-router";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import {
+  type AddedToList,
+  addToList,
+  undoAddToList,
+} from "@/features/shopping-lists/application/add-item";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
+import {
+  deleteListItem,
+  editListItem,
+} from "@/features/shopping-lists/application/edit-item";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
+import ItemEditSheet from "@/features/shopping-lists/components/ItemEditSheet.vue";
 import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
+import QuickAddBar from "@/features/shopping-lists/components/QuickAddBar.vue";
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
-import type { ListItem } from "@/features/shopping-lists/domain/item";
+import {
+  defaultAssignee,
+  labelAssignee,
+} from "@/features/shopping-lists/domain/assignee";
+import type {
+  ItemChanges,
+  ItemId,
+  ItemIdentity,
+  ListItem,
+} from "@/features/shopping-lists/domain/item";
 import {
   acceptsChanges,
   type ListId,
 } from "@/features/shopping-lists/domain/list";
+import { DEFAULT_QUANTITY } from "@/features/shopping-lists/domain/quantity";
 import {
+  inView,
   partnerOf,
   resolveViewKey,
+  toAssigneeView,
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
+import type { StapleEntry } from "@/features/staples/application/staple-reader";
+import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
@@ -53,9 +78,18 @@ const items = ref<readonly ListItem[] | undefined>();
 // 呼び名が届く前に表示すると、担当がすべて以前のメンバーになるので、届くまで読み込み中にする。
 const members = ref<readonly Member[] | undefined>();
 const stores = ref<readonly StoreOption[]>([]);
+const staples = ref<readonly StapleEntry[]>([]);
 const actionsOpen = ref(false);
 const changingStore = ref(false);
 let changing = false;
+const quickText = ref("");
+const addError = ref<string | undefined>();
+const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
+const editingId = ref<ItemId | undefined>();
+const editOpen = ref(false);
+let saving = false;
+// 送信中の追加の名前（正規化後）。確定するまで入力欄を空にしないので、同じ名前を続けて送ると合算してしまう。
+const adding = new Set<string>();
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
@@ -99,6 +133,22 @@ watch(
   { immediate: true },
 );
 
+// 候補はリストの今の購入先の定番（FR-015）。購入先を変えたら読み直す。
+watch(
+  () => (opened.value?.type === "found" ? opened.value.list.storeId : null),
+  (storeId, _, onCleanup) => {
+    staples.value = [];
+    if (storeId === null) return;
+    // 候補が読めなくても、入力欄からは追加できるので、画面は止めない。
+    const unsubscribe = services.staples.observeByStore(groupId, storeId, {
+      next: (value) => (staples.value = value),
+      error: () => (staples.value = []),
+    });
+    onCleanup(unsubscribe);
+  },
+  { immediate: true },
+);
+
 // 購入先がなければ null（FR-036 の異常データ）。
 const store = computed(() => {
   if (opened.value?.type !== "found") return null;
@@ -134,6 +184,7 @@ watch(activeList, (list) => {
   if (list) return;
   actionsOpen.value = false;
   changingStore.value = false;
+  editOpen.value = false;
 });
 
 const viewKey = computed(() =>
@@ -143,6 +194,15 @@ const viewKey = computed(() =>
       (members.value ?? []).map((m) => m.uid),
       viewerUid,
     ),
+  ),
+);
+
+const memberUids = computed(() => (members.value ?? []).map((m) => m.uid));
+const assigneeView = computed(() =>
+  toAssigneeView(
+    viewKey.value,
+    viewerUid,
+    partnerOf(memberUids.value, viewerUid),
   ),
 );
 
@@ -162,6 +222,183 @@ function toggle(item: ListItem) {
   trackPendingCheck(result.value).catch(() => {
     showToast("チェックを反映できませんでした");
   });
+}
+
+const target = () => ({ groupId, listId: listId.value, viewerUid });
+
+function addedMessage({ outcome }: AddedToList): string {
+  if (outcome.type === "added") return `${outcome.name} を追加`;
+  if (outcome.type === "already-applied") return "追加しました";
+  const merged = `${outcome.name} ×${String(outcome.quantity)}（合算）`;
+  // 合算した行が今の担当の表示に出ないときだけ、担当を付ける（ui.md S-12）。
+  if (inView(outcome, assigneeView.value)) return merged;
+  const label = labelAssignee(
+    outcome.assigneeUid,
+    viewerUid,
+    members.value ?? [],
+  );
+  const name =
+    label.type === "self"
+      ? "自分"
+      : label.type === "partner"
+        ? label.nickname
+        : "以前のメンバー";
+  return `${merged}（担当 ${name}）`;
+}
+
+async function add(name: string, quantity: number | null) {
+  const key = toNameKey(name);
+  if (adding.has(key) || state.value.type !== "ready") return;
+  adding.add(key);
+  const submitted = quickText.value;
+  let result;
+  try {
+    result = await addToList(
+      services.lists,
+      target(),
+      state.value.list,
+      {
+        name,
+        quantity: quantity ?? DEFAULT_QUANTITY,
+        assigneeUid: defaultAssignee(assigneeView.value, viewerUid),
+      },
+      memberUids.value,
+    );
+  } catch {
+    showToast("追加できませんでした");
+    return;
+  } finally {
+    adding.delete(key);
+  }
+  if (!result.ok) {
+    const { error } = result;
+    if (error.code === "name-too-long")
+      addError.value = `${String(error.max)}文字以内（いま${String(error.length)}文字）`;
+    else if (error.code === "total-exceeds-max")
+      addError.value = `合計${String(error.total)}：${String(error.max)}を超えます`;
+    else if (error.code !== "name-empty") showToast("追加できませんでした");
+    return;
+  }
+  addError.value = undefined;
+  if (quickText.value === submitted) quickText.value = "";
+  const added = result.value;
+  // 表示中の担当に出ない行を光らせると、後で表示を切り替えたときに光るので、出る行だけにする。
+  if (
+    added.outcome.type === "added" ||
+    (added.outcome.type === "merged" &&
+      inView(added.outcome, assigneeView.value))
+  )
+    flash.value = {
+      itemId: added.outcome.itemId,
+      seq: (flash.value?.seq ?? 0) + 1,
+    };
+  showToast(
+    addedMessage(added),
+    added.outcome.type === "already-applied"
+      ? undefined
+      : { label: "取り消す", run: () => void undo(added) },
+  );
+}
+
+async function undo(added: AddedToList) {
+  try {
+    const result = await undoAddToList(services.lists, added);
+    if (result.ok) {
+      showToast("取り消しました");
+      return;
+    }
+    const reason = {
+      "changed-by-other": "相手が変更したため取り消せませんでした",
+      "changed-by-self": "後から変更したため取り消せませんでした",
+      "item-not-found": "商品がないため取り消せませんでした",
+      "list-not-active": undefined,
+    }[result.error.code];
+    if (reason !== undefined) {
+      showToast(reason);
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  }
+  showToast("取り消せませんでした");
+}
+
+const editingItem = computed(() =>
+  state.value.type === "ready"
+    ? state.value.items.find((item) => item.id === editingId.value)
+    : undefined,
+);
+// 相手が削除・名称変更した商品の編集は続けられないので閉じる。
+watch(editingItem, (item) => {
+  if (!item) editOpen.value = false;
+});
+
+function openItem(item: ListItem) {
+  editingId.value = item.id;
+  editOpen.value = true;
+}
+
+async function saveItem(changes: ItemChanges, opened: ItemIdentity) {
+  const item = editingItem.value;
+  if (saving || state.value.type !== "ready" || !item) return;
+  saving = true;
+  try {
+    const result = await editListItem(
+      services.lists,
+      target(),
+      state.value.list,
+      state.value.items,
+      item,
+      opened,
+      changes,
+      memberUids.value,
+    );
+    if (result.ok) {
+      editOpen.value = false;
+      showToast("保存しました");
+      return;
+    }
+    if (result.error.code === "item-duplicate") {
+      showToast(`『${result.error.name}』と重複しています`);
+      return;
+    }
+    if (result.error.code === "item-replaced") {
+      showToast("商品が削除・追加し直されたため保存できませんでした");
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  } finally {
+    saving = false;
+  }
+  showToast("保存できませんでした");
+}
+
+async function deleteItem(confirmed: ItemIdentity) {
+  if (saving || state.value.type !== "ready") return;
+  saving = true;
+  try {
+    const result = await deleteListItem(
+      services.lists,
+      target(),
+      state.value.list,
+      confirmed,
+    );
+    if (result.ok) {
+      editOpen.value = false;
+      showToast("削除しました");
+      return;
+    }
+    if (result.error.code === "item-replaced") {
+      showToast("商品が削除・追加し直されたため削除できませんでした");
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  } finally {
+    saving = false;
+  }
+  showToast("削除できませんでした");
 }
 
 function openChangeStore() {
@@ -200,9 +437,12 @@ async function changeStore(storeId: StoreId) {
     :members="members ?? []"
     :viewer-uid="viewerUid"
     :view-key="viewKey"
+    :flash="flash"
     @back="router.push({ name: 'lists' })"
     @select="select"
     @toggle="toggle"
+    @open="openItem"
+    @flashed="flash = undefined"
     @reload="attempt++"
     @more="actionsOpen = true"
   >
@@ -210,7 +450,29 @@ async function changeStore(storeId: StoreId) {
       <StoreIcon :icon-key="store?.iconKey ?? null" />
     </template>
   </ShoppingScreen>
-  <template v-if="activeList">
+  <template v-if="activeList && state.type === 'ready'">
+    <Teleport defer to="#app-footer-bar">
+      <QuickAddBar
+        v-model:text="quickText"
+        :store-id="activeList.storeId"
+        :store-name="store?.name ?? ''"
+        :staples="staples"
+        :items="state.items"
+        :error="addError"
+        @add="add"
+        @update:text="addError = undefined"
+      />
+    </Teleport>
+    <ItemEditSheet
+      v-if="editingItem"
+      v-model:open="editOpen"
+      :item="editingItem"
+      :items="state.items"
+      :members="members ?? []"
+      :viewer-uid="viewerUid"
+      @save="saveItem"
+      @delete="deleteItem"
+    />
     <ListActionsSheet
       v-model:open="actionsOpen"
       @change-store="openChangeStore"

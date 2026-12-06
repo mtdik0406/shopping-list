@@ -518,9 +518,13 @@ export async function renameItem(
         ...item.data(),
         name: name.value,
         nameKey,
+        // createdAt を持たない以前の商品は、移した時刻にする。
+        createdAt: (item.get("createdAt") as unknown) ?? serverTimestamp(),
         updatedAt: serverTimestamp(),
         lastOpId: opId,
       });
+      // 移した商品は追加の時刻を引き継ぐ。Rules は操作 ID の記録の movedFrom から元の商品を確かめる。
+      tx.set(doc(db, p.op(listId, opId)), opDoc(newId, itemId));
     }
     tx.update(listRef, bumpList());
     return { type: "ok", revision, itemId: newId };

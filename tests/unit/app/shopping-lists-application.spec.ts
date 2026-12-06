@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
-import { storeId } from "../domain/ids";
+import { itemId, storeId } from "../domain/ids";
+import {
+  addToList,
+  undoAddToList,
+} from "@/features/shopping-lists/application/add-item";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
+import {
+  deleteListItem,
+  editListItem,
+} from "@/features/shopping-lists/application/edit-item";
 import { createList } from "@/features/shopping-lists/application/create-list";
 import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
@@ -8,6 +16,8 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { ItemId } from "@/features/shopping-lists/domain/item";
 import type { ListId } from "@/features/shopping-lists/domain/list";
+import type { OpId } from "@/features/shopping-lists/domain/op-id";
+import type { Quantity } from "@/features/shopping-lists/domain/quantity";
 import type { StoreId } from "@/features/stores/domain/store";
 import { ok } from "@/shared/utils/result";
 
@@ -23,6 +33,8 @@ const item = {
   quantity: 2,
   assigneeUid: "b" as UserUid,
   purchased: false,
+  createdAt: null,
+  lastOpId: "a:op",
 };
 
 function repository() {
@@ -33,6 +45,14 @@ function repository() {
     setPurchased: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve(ok(target.listId))),
     changeStore: vi.fn(() => Promise.resolve(ok(undefined))),
+    addOrMerge: vi.fn(() =>
+      Promise.resolve(
+        ok({ type: "added", itemId: itemId("i9"), name: "卵" } as const),
+      ),
+    ),
+    undoAddition: vi.fn(() => Promise.resolve(ok(undefined))),
+    editItem: vi.fn(() => Promise.resolve(ok(itemId("i9")))),
+    deleteItem: vi.fn(() => Promise.resolve(ok(undefined))),
   } satisfies ShoppingListRepository;
 }
 
@@ -179,6 +199,154 @@ describe("購入先の変更（FR-017）", () => {
       target.groupId,
       target.listId,
       "s2",
+    );
+  });
+});
+
+describe("入力欄からの追加と取り消し（FR-018〜021、ui.md S-12）", () => {
+  const active = { ...base, status: "active" } as const;
+  const closed = { ...base, status: "closed", storeNameAtClose: "店" } as const;
+  const members = ["a" as UserUid, "b" as UserUid];
+
+  it("確かめた商品を、自分の操作 ID で送る", async () => {
+    const lists = repository();
+    const result = await addToList(
+      lists,
+      target,
+      active,
+      { name: " 卵 ", quantity: 2, assigneeUid: "a" as UserUid },
+      members,
+      "x1",
+    );
+    expect(result).toMatchObject({ ok: true, value: { target, opId: "a:x1" } });
+    expect(lists.addOrMerge).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      { name: "卵", quantity: 2, assigneeUid: "a", purchased: false },
+      "a:x1",
+    );
+  });
+
+  it("終了済みのリストと、上限を超える入力は送らない。合算後の上限はサーバーの商品で決める", async () => {
+    const lists = repository();
+    const input = { name: "牛乳", quantity: 8, assigneeUid: "a" as UserUid };
+    expect(await addToList(lists, target, closed, input, members)).toEqual({
+      ok: false,
+      error: { code: "list-not-active" },
+    });
+    expect(
+      (
+        await addToList(
+          lists,
+          target,
+          active,
+          { ...input, quantity: 10 },
+          members,
+        )
+      ).ok,
+    ).toBe(false);
+    expect(lists.addOrMerge).not.toHaveBeenCalled();
+    // 画面では 牛乳×2 が見えていても、合算するかはトランザクションで決める。
+    await addToList(lists, target, active, input, members);
+    expect(lists.addOrMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it("合算の取り消しは、合算の前の値と追加の操作 ID を渡す", async () => {
+    const lists = repository();
+    const previous = { quantity: 2, purchased: true };
+    // 追加を送ったリストで取り消す（取り消す時に別のリストを開いていても）。
+    const sent = { ...target, listId: "l-sent" as ListId };
+    await undoAddToList(
+      lists,
+      {
+        target: sent,
+        opId: "a:x1" as OpId,
+        outcome: {
+          type: "merged",
+          itemId: itemId("i1"),
+          name: "牛乳",
+          quantity: 3 as Quantity,
+          assigneeUid: "b" as UserUid,
+          previous,
+        },
+      },
+      "x2",
+    );
+    expect(lists.undoAddition).toHaveBeenCalledWith(
+      target.groupId,
+      "l-sent",
+      { itemId: "i1", addOpId: "a:x1", previous },
+      "a:x2",
+    );
+  });
+});
+
+describe("商品の編集と削除（FR-018）", () => {
+  const active = { ...base, status: "active" } as const;
+  const closed = { ...base, status: "closed", storeNameAtClose: "店" } as const;
+  const members = ["a" as UserUid, "b" as UserUid];
+
+  it("確かめた値を送る。重複する名前は送らない", async () => {
+    const lists = repository();
+    const egg = { ...item, id: itemId("i2"), name: "卵" };
+    const opened = { id: egg.id, createdAt: new Date(1), lastOpId: "a:op1" };
+    await editListItem(
+      lists,
+      target,
+      active,
+      [item, egg],
+      egg,
+      opened,
+      { name: "生卵", quantity: 3, assigneeUid: "a" as UserUid },
+      members,
+      "x1",
+    );
+    // 何も変えなければ書かない。
+    expect(
+      await editListItem(
+        lists,
+        target,
+        active,
+        [item, egg],
+        egg,
+        egg,
+        {},
+        members,
+      ),
+    ).toEqual(ok(itemId("i2")));
+    expect(lists.editItem).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      opened,
+      { name: "生卵", quantity: 3, assigneeUid: "a" },
+      "a:x1",
+    );
+    expect(
+      await editListItem(
+        lists,
+        target,
+        active,
+        [item, egg],
+        egg,
+        egg,
+        { name: "牛乳", quantity: 1, assigneeUid: "a" as UserUid },
+        members,
+      ),
+    ).toEqual({ ok: false, error: { code: "item-duplicate", name: "牛乳" } });
+    expect(lists.editItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("終了済みのリストの商品は削除しない", async () => {
+    const lists = repository();
+    expect(await deleteListItem(lists, target, closed, item)).toEqual({
+      ok: false,
+      error: { code: "list-not-active" },
+    });
+    await deleteListItem(lists, target, active, item);
+    expect(lists.deleteItem).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      item,
     );
   });
 });

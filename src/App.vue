@@ -13,6 +13,8 @@ const route = useRoute();
     <div class="app-footer" :class="{ 'app-footer-bare': !route.meta.tabBar }">
       <div id="app-footer-action" class="app-footer-action" />
       <AppToast :layer="0" />
+      <!-- 画面の下に固定する入力欄（買い物画面の QuickAddBar）。トーストはその直上に出る。 -->
+      <div id="app-footer-bar" />
       <AppTabBar v-if="route.meta.tabBar" />
     </div>
   </div>
