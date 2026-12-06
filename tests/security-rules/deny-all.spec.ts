@@ -1,6 +1,5 @@
 import {
   assertFails,
-  initializeTestEnvironment,
   type RulesTestContext,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
@@ -15,6 +14,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import { createEnv } from "../support/env";
 
 const PATHS = [
   "groups/g1",
@@ -33,12 +33,7 @@ const UNDEFINED_PATHS = [
 let env: RulesTestEnvironment;
 
 beforeAll(async () => {
-  // Rules は渡さず、Emulator が firebase.json から読み込んだものを検証する。
-  const projectId = process.env.GCLOUD_PROJECT ?? "";
-  if (!projectId.startsWith("demo-")) {
-    throw new Error(`demo- で始まるプロジェクトで実行すること: ${projectId}`);
-  }
-  env = await initializeTestEnvironment({ projectId });
+  env = await createEnv();
 });
 
 beforeEach(async () => {

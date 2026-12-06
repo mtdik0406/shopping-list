@@ -8,7 +8,6 @@ import {
 import {
   collection,
   doc,
-  serverTimestamp,
   setDoc,
   Timestamp,
   updateDoc,
@@ -16,16 +15,21 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
-import { createEnv, device } from "./env";
+import { createEnv, device } from "../../support/env";
+import {
+  groupDoc,
+  memberDoc,
+  userDoc,
+} from "../../support/firestore/documents";
 import {
   createGroup,
   createInvitation,
   joinByInvitation,
   registerUser,
   removeMember,
-} from "./operations";
+} from "../../support/poc-02/operations";
+import { groupWithInvitation } from "../../support/scenario";
 import { rawJoin } from "./raw";
-import { groupWithInvitation } from "./scenario";
 
 let env: RulesTestEnvironment;
 
@@ -42,7 +46,7 @@ afterAll(async () => {
 });
 
 describe("users の作成", () => {
-  const valid = () => ({ currentGroupId: null, createdAt: serverTimestamp() });
+  const valid = () => userDoc();
 
   it("本人の UID で、所属なし・サーバーの時刻なら作れる", async () => {
     await assertSucceeds(setDoc(doc(device(env, "E"), "users/E"), valid()));
@@ -70,21 +74,11 @@ describe("グループの作成", () => {
     await registerUser(db, uid);
     const groupRef = doc(collection(db, "groups"));
     const batch = writeBatch(db);
-    batch.set(groupRef, {
-      adminUid: uid,
-      memberUids: [uid],
-      activeInvitationId: null,
-      status: "active",
-      createdAt: serverTimestamp(),
-      ...overrides,
-    });
-    batch.set(doc(db, `groups/${groupRef.id}/members/${uid}`), {
-      uid,
-      role: "admin",
-      nickname: uid,
-      joinedAt: serverTimestamp(),
-      invitationId: null,
-    });
+    batch.set(groupRef, { ...groupDoc(uid), ...overrides });
+    batch.set(
+      doc(db, `groups/${groupRef.id}/members/${uid}`),
+      memberDoc(uid, uid, null),
+    );
     batch.update(doc(db, `users/${uid}`), { currentGroupId: groupRef.id });
     return batch.commit();
   }

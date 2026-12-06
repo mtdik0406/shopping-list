@@ -1,29 +1,28 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import type { Firestore } from "firebase/firestore";
-import { device, type Token } from "./env";
-import { createGroup, createInvitation, registerUser } from "./operations";
+import { Timestamp } from "firebase/firestore";
+import { mergeAsAdmin } from "../../support/env";
+import { paths } from "../../support/firestore/paths";
+import { race, SERVER_REJECTIONS } from "../../support/race";
 
-export interface Scenario {
-  groupId: string;
-  invitationId: string;
-  db: (uid: string, slot?: number, claims?: Token) => Firestore;
+/** Emulator の時刻を操作できないので、作成時刻を書き換えて期限の前後を作る。 */
+export async function setInvitationAge(
+  env: RulesTestEnvironment,
+  groupId: string,
+  invitationId: string,
+  ageMs: number,
+) {
+  await mergeAsAdmin(env, paths(groupId).invitation(invitationId), {
+    createdAt: Timestamp.fromMillis(Date.now() - ageMs),
+  });
 }
 
-/**
- * 管理者 A のグループと、B 宛ての有効な招待を作り、B・C・D を登録する。
- * 宛先は大文字で入力し、照合で大文字・小文字を区別しないことも通す（FR-005）。
- */
-export async function groupWithInvitation(
-  env: RulesTestEnvironment,
-): Promise<Scenario> {
-  const db = (uid: string, slot?: number, claims?: Token) =>
-    device(env, uid, slot, claims);
-  for (const uid of ["A", "B", "C", "D"]) await registerUser(db(uid), uid);
-  const groupId = await createGroup(db("A"), "A", "太郎");
-  const invitationId = await createInvitation(
-    db("A"),
-    groupId,
-    " B@Example.com ",
-  );
-  return { groupId, invitationId, db };
+/** 同時に送った操作の成否（../../support/race.ts）。 */
+export async function settle(
+  label: string,
+  operations: Promise<unknown>[],
+): Promise<boolean[]> {
+  const { results } = await race(label, operations, {
+    accept: SERVER_REJECTIONS,
+  });
+  return results.map((result) => result.status === "fulfilled");
 }

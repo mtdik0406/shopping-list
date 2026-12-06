@@ -13,9 +13,13 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
-    // 呼び名の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+    // 名前・呼び名の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+    function validName(value, max) {
+      return value is string && value.size() >= 1 && value.size() <= max;
+    }
+
     function validNickname(value) {
-      return value is string && value.size() >= 1 && value.size() <= 200;
+      return validName(value, 200);
     }
 
     // FR-004：サーバーの時刻が期限より前の間だけ有効。作成からちょうど24時間で期限切れ。
@@ -32,8 +36,21 @@ service cloud.firestore {
         && request.auth.token.email.trim().lower() == invitation.inviteeEmail;
     }
 
-    function groupDoc(groupId) {
+    // SDK が自動生成する ID の形（英数字20文字）。
+    function autoId(id) {
+      return id.matches('[A-Za-z0-9]{20}');
+    }
+
+    function groupPath(groupId) {
       return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    function memberPath(groupId, uid) {
+      return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
     match /users/{uid} {
@@ -49,13 +66,13 @@ service cloud.firestore {
         && changedOnly(['currentGroupId'])
         && resource.data.currentGroupId == null
         && request.resource.data.currentGroupId is string
-        && getAfter(groupDoc(request.resource.data.currentGroupId)).data.status == 'active'
-        && existsAfter(/databases/$(database)/documents/groups/$(request.resource.data.currentGroupId)/members/$(uid))
+        && getAfter(groupPath(request.resource.data.currentGroupId)).data.status == 'active'
+        && existsAfter(memberPath(request.resource.data.currentGroupId, uid))
         && (
-          (!exists(groupDoc(request.resource.data.currentGroupId))
-            && getAfter(groupDoc(request.resource.data.currentGroupId)).data.adminUid == uid)
-          || (!(uid in get(groupDoc(request.resource.data.currentGroupId)).data.memberUids)
-            && uid in getAfter(groupDoc(request.resource.data.currentGroupId)).data.memberUids)
+          (!exists(groupPath(request.resource.data.currentGroupId))
+            && getAfter(groupPath(request.resource.data.currentGroupId)).data.adminUid == uid)
+          || (!(uid in get(groupPath(request.resource.data.currentGroupId)).data.memberUids)
+            && uid in getAfter(groupPath(request.resource.data.currentGroupId)).data.memberUids)
         );
 
       // 脱退・除外の後：本人が所属を消す。
@@ -63,16 +80,16 @@ service cloud.firestore {
         && changedOnly(['currentGroupId'])
         && resource.data.currentGroupId is string
         && request.resource.data.currentGroupId == null
-        && !(uid in getAfter(groupDoc(resource.data.currentGroupId)).data.memberUids);
+        && !(uid in getAfter(groupPath(resource.data.currentGroupId)).data.memberUids);
     }
 
     match /groups/{groupId} {
       function group() {
-        return get(groupDoc(groupId)).data;
+        return get(groupPath(groupId)).data;
       }
 
       function groupAfter() {
-        return getAfter(groupDoc(groupId)).data;
+        return getAfter(groupPath(groupId)).data;
       }
 
       function isMember() {
@@ -85,14 +102,6 @@ service cloud.firestore {
 
       function invitationPath(invitationId) {
         return /databases/$(database)/documents/groups/$(groupId)/invitations/$(invitationId);
-      }
-
-      function memberPath(uid) {
-        return /databases/$(database)/documents/groups/$(groupId)/members/$(uid);
-      }
-
-      function userPath(uid) {
-        return /databases/$(database)/documents/users/$(uid);
       }
 
       // 招待による参加の前後：本人が1人のグループの2人目になる。
@@ -115,7 +124,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt == request.time
         && getAfter(userPath(request.auth.uid)).data.currentGroupId == groupId
-        && existsAfter(memberPath(request.auth.uid));
+        && existsAfter(memberPath(groupId, request.auth.uid));
 
       // 招待の作成（FR-004）：1人の間だけ。前の招待に宛先が残っていれば拒否する。
       // 宛先は有効な間と期限切れの後に残るので、有効な招待がある間は作成できず、
@@ -138,7 +147,7 @@ service cloud.firestore {
         && unexpired(get(invitationPath(resource.data.activeInvitationId)).data)
         && isInvitee(get(invitationPath(resource.data.activeInvitationId)).data)
         && getAfter(invitationPath(resource.data.activeInvitationId)).data.status == 'consumed'
-        && existsAfter(memberPath(request.auth.uid))
+        && existsAfter(memberPath(groupId, request.auth.uid))
         && getAfter(userPath(request.auth.uid)).data.currentGroupId == groupId;
 
       // 脱退・除外（FR-007）：管理者ではない1人が抜ける。管理者は抜けられない（FR-008）。
@@ -146,30 +155,31 @@ service cloud.firestore {
         && changedOnly(['memberUids'])
         && resource.data.memberUids.size() == 2
         && request.resource.data.memberUids == [resource.data.adminUid]
-        && !existsAfter(memberPath(resource.data.memberUids.removeAll([resource.data.adminUid])[0]));
+        && !existsAfter(memberPath(groupId, resource.data.memberUids.removeAll([resource.data.adminUid])[0]));
 
       match /members/{uid} {
+        // 本人が作る自分のメンバー文書。招待の ID は、作成と参加で条件が違うので allow に書く。
+        function newMember(role) {
+          return request.resource.data.keys().hasOnly(['uid', 'role', 'nickname', 'joinedAt', 'invitationId'])
+            && request.resource.data.uid == uid
+            && request.resource.data.role == role
+            && validNickname(request.resource.data.nickname)
+            && request.resource.data.joinedAt == request.time;
+        }
+
         allow read: if isMember();
 
         // グループの作成：作成者が管理者になる（FR-002）。
         allow create: if signedIn() && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['uid', 'role', 'nickname', 'joinedAt', 'invitationId'])
-          && request.resource.data.uid == uid
-          && request.resource.data.role == 'admin'
-          && validNickname(request.resource.data.nickname)
-          && request.resource.data.joinedAt == request.time
+          && newMember('admin')
           && request.resource.data.invitationId == null
-          && !exists(groupDoc(groupId))
+          && !exists(groupPath(groupId))
           && groupAfter().adminUid == uid;
 
         // 招待による参加：本人が自分のメンバー文書を作る。メールアドレスは持たない（FR-006）。
         allow create: if joiningByInvitation()
           && request.auth.uid == uid
-          && request.resource.data.keys().hasOnly(['uid', 'role', 'nickname', 'joinedAt', 'invitationId'])
-          && request.resource.data.uid == uid
-          && request.resource.data.role == 'member'
-          && validNickname(request.resource.data.nickname)
-          && request.resource.data.joinedAt == request.time
+          && newMember('member')
           && request.resource.data.invitationId == group().activeInvitationId
           && getAfter(userPath(uid)).data.currentGroupId == groupId;
 
@@ -185,16 +195,24 @@ service cloud.firestore {
       }
 
       match /invitations/{invitationId} {
+        // 有効な招待を書き換え、同じ書き込みで宛先を消す（FR-006）。作成時刻は変えない。
+        function erasingInvitee(keys, status) {
+          return resource.data.status == 'active'
+            && request.resource.data.keys().hasOnly(keys)
+            && request.resource.data.status == status
+            && request.resource.data.createdAt == resource.data.createdAt;
+        }
+
         // 管理者は、有効な間に URL を再表示できる。宛先を消した後も読める。
         allow read: if isAdmin();
         // 宛先の本人は、どのグループにも所属していない間だけ、宛先が残っている招待を1件ずつ読める（期限切れを示すため）。一覧は読めない。
         allow get: if isInvitee(resource.data)
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.currentGroupId == null;
+          && get(userPath(request.auth.uid)).data.currentGroupId == null;
 
         // 宛先（FR-004）：前後の空白がなく小文字で、メールアドレスの形の254文字以内。管理者自身ではない。
         // 文書 ID は取消・参加の後も残るので、宛先を入れられないよう自動生成の形に限る。
         allow create: if isAdmin()
-          && invitationId.matches('[A-Za-z0-9]{20}')
+          && autoId(invitationId)
           && request.resource.data.keys().hasOnly(['inviteeEmail', 'createdAt', 'status'])
           && request.resource.data.inviteeEmail is string
           && request.resource.data.inviteeEmail.size() <= 254
@@ -207,29 +225,20 @@ service cloud.firestore {
 
         // 取消（FR-004・006）：期限内の有効な招待だけ。同じ書き込みで宛先を消す。
         allow update: if isAdmin()
-          && resource.data.status == 'active'
-          && unexpired(resource.data)
-          && request.resource.data.keys().hasOnly(['createdAt', 'status'])
-          && request.resource.data.status == 'revoked'
-          && request.resource.data.createdAt == resource.data.createdAt;
+          && erasingInvitee(['createdAt', 'status'], 'revoked')
+          && unexpired(resource.data);
 
         // 期限切れの招待の宛先を消す（FR-006）。状態は変えない。
         allow update: if isAdmin()
-          && resource.data.status == 'active'
-          && !unexpired(resource.data)
-          && request.resource.data.keys().hasOnly(['createdAt', 'status'])
-          && request.resource.data.status == 'active'
-          && request.resource.data.createdAt == resource.data.createdAt;
+          && erasingInvitee(['createdAt', 'status'], 'active')
+          && !unexpired(resource.data);
 
         // 参加（FR-006）：宛先の本人が使用済みにし、同じ書き込みで宛先を消す。
         allow update: if joiningByInvitation()
           && invitationId == group().activeInvitationId
           && isInvitee(resource.data)
-          && resource.data.status == 'active'
+          && erasingInvitee(['createdAt', 'status', 'consumedAt'], 'consumed')
           && unexpired(resource.data)
-          && request.resource.data.keys().hasOnly(['createdAt', 'status', 'consumedAt'])
-          && request.resource.data.status == 'consumed'
-          && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.consumedAt == request.time;
       }
 
@@ -245,13 +254,12 @@ service cloud.firestore {
         return /databases/$(database)/documents/groups/$(groupId)/lists/$(listId);
       }
 
-      function sha256Hex(value) {
-        return hashing.sha256(value).toHexString();
+      function itemPath(listId, itemId) {
+        return /databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/items/$(itemId);
       }
 
-      // 名前の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
-      function validName(value, max) {
-        return value is string && value.size() >= 1 && value.size() <= max;
+      function sha256Hex(value) {
+        return hashing.sha256(value).toHexString();
       }
 
       // 操作 ID は書き込んだ本人の UID で始める（ADR 0014）。相手の操作 ID を残したまま商品を変えられない。
@@ -294,7 +302,7 @@ service cloud.firestore {
         allow read: if isMember();
 
         allow create: if isMember()
-          && storeId.matches('[A-Za-z0-9]{20}')
+          && autoId(storeId)
           && request.resource.data.keys().hasOnly(['name', 'iconKey', 'revision'])
           && validStore(request.resource.data)
           && request.resource.data.revision == 0
@@ -367,7 +375,7 @@ service cloud.firestore {
         allow read: if isMember();
 
         allow create: if isMember()
-          && listId.matches('[A-Za-z0-9]{20}')
+          && autoId(listId)
           && request.resource.data.keys().hasOnly(['name', 'storeId', 'status', 'storeNameAtClose', 'closedAt', 'createdAt', 'updatedAt', 'revision'])
           && validList(request.resource.data)
           && request.resource.data.status == 'active'
@@ -469,7 +477,7 @@ service cloud.firestore {
             && ownOpId(opId)
             && request.resource.data.keys().hasOnly(['itemId', 'createdAt'])
             && request.resource.data.createdAt == request.time
-            && getAfter(/databases/$(database)/documents/groups/$(groupId)/lists/$(listId)/items/$(request.resource.data.itemId)).data.lastOpId == opId;
+            && getAfter(itemPath(listId, request.resource.data.itemId)).data.lastOpId == opId;
 
           allow delete: if isMember() && deleting();
         }

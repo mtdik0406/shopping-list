@@ -8,23 +8,29 @@ import {
   doc,
   getDoc,
   getDocs,
-  increment,
   serverTimestamp,
   updateDoc,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, readAsAdmin, writeAsAdmin } from "./env";
+import { createEnv, readAsAdmin } from "../../support/env";
+import { bumpList, itemDoc } from "../../support/firestore/documents";
+import { sha256Hex } from "../../support/firestore/hash";
 import {
   clearMembership,
   createGroup,
   createInvitation,
   joinByInvitation,
   removeMember,
-} from "./operations";
-import { groupWithInvitation, type Scenario } from "./scenario";
-import { item, sha256Hex } from "./shared-writes";
+} from "../../support/poc-02/operations";
+import { groupWithInvitation, type Scenario } from "../../support/scenario";
+import {
+  closeSeededList,
+  seedItem,
+  seedList,
+  seedStore,
+} from "./shared-writes";
 
 let env: RulesTestEnvironment;
 
@@ -40,50 +46,45 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-/** A と B のグループ。利用中のリスト L1 に A・B の担当の商品、終了済みのリスト L2 に B の担当の商品がある。 */
-async function twoMembersWithLists(): Promise<Scenario> {
-  const s = await groupWithInvitation(env);
-  await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
-  const list = {
-    name: "L",
-    storeId: "S",
-    storeNameAtClose: null,
-    closedAt: null,
-    revision: 0,
-  };
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L1`, {
-    ...list,
-    status: "active",
-  });
-  await writeAsAdmin(env, `groups/${s.groupId}/lists/L2`, {
-    ...list,
-    status: "closed",
-  });
-  for (const [path, assigneeUid] of [
-    ["L1/items/a", "A"],
-    ["L1/items/b1", "B"],
-    ["L1/items/b2", "B"],
-    ["L2/items/h", "B"],
-  ] as const) {
-    await writeAsAdmin(
-      env,
-      `groups/${s.groupId}/lists/${path}`,
-      item(path, assigneeUid),
-    );
-  }
-  return s;
+interface Lists extends Scenario {
+  /** 利用中のリスト。 */
+  l1: string;
+  /** 終了済みのリスト。 */
+  l2: string;
+  items: { a: string; b1: string; b2: string; h: string };
 }
 
-async function expectReassigned(s: Scenario) {
-  for (const id of ["a", "b1", "b2"]) {
+/** A と B のグループ。利用中のリスト L1 に A・B の担当の商品、終了済みのリスト L2 に B の担当の商品がある。 */
+async function twoMembersWithLists(): Promise<Lists> {
+  const s = await groupWithInvitation(env);
+  await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
+  const storeId = await seedStore(env, s.groupId, "S");
+  const l1 = await seedList(env, s.groupId, storeId);
+  const l2 = await seedList(env, s.groupId, storeId);
+  const items = {
+    a: await seedItem(env, s.groupId, l1, "a", "A"),
+    b1: await seedItem(env, s.groupId, l1, "b1", "B"),
+    b2: await seedItem(env, s.groupId, l1, "b2", "B"),
+    h: await seedItem(env, s.groupId, l2, "h", "B"),
+  };
+  await closeSeededList(env, s.groupId, l2, "S");
+  return { ...s, l1, l2, items };
+}
+
+async function expectReassigned(s: Lists) {
+  for (const id of [s.items.a, s.items.b1, s.items.b2]) {
     expect(
-      (await readAsAdmin(env, `groups/${s.groupId}/lists/L1/items/${id}`))
+      (await readAsAdmin(env, `groups/${s.groupId}/lists/${s.l1}/items/${id}`))
         ?.assigneeUid,
     ).toBe("A");
   }
   expect(
-    (await readAsAdmin(env, `groups/${s.groupId}/lists/L2/items/h`))
-      ?.assigneeUid,
+    (
+      await readAsAdmin(
+        env,
+        `groups/${s.groupId}/lists/${s.l2}/items/${s.items.h}`,
+      )
+    )?.assigneeUid,
   ).toBe("B");
   expect((await readAsAdmin(env, `groups/${s.groupId}`))?.memberUids).toEqual([
     "A",
@@ -93,30 +94,30 @@ async function expectReassigned(s: Scenario) {
   ).toBeUndefined();
 }
 
-function updateItemA(db: Firestore, uid: string, groupId: string) {
+function updateItemA(db: Firestore, uid: string, s: Lists) {
   const batch = writeBatch(db);
-  batch.update(doc(db, `groups/${groupId}/lists/L1/items/a`), {
-    purchased: true,
-    updatedAt: serverTimestamp(),
-    lastOpId: `${uid}:u`,
-  });
-  batch.update(doc(db, `groups/${groupId}/lists/L1`), {
-    revision: increment(1),
-    updatedAt: serverTimestamp(),
-  });
+  batch.update(
+    doc(db, `groups/${s.groupId}/lists/${s.l1}/items/${s.items.a}`),
+    {
+      purchased: true,
+      updatedAt: serverTimestamp(),
+      lastOpId: `${uid}:u`,
+    },
+  );
+  batch.update(doc(db, `groups/${s.groupId}/lists/${s.l1}`), bumpList());
   return batch.commit();
 }
 
-async function expectNoAccess(s: Scenario) {
+async function expectNoAccess(s: Lists) {
   const db = s.db("B");
   await assertFails(getDoc(doc(db, `groups/${s.groupId}`)));
   await assertFails(getDocs(collection(db, `groups/${s.groupId}/members`)));
   await assertFails(
-    getDocs(collection(db, `groups/${s.groupId}/lists/L1/items`)),
+    getDocs(collection(db, `groups/${s.groupId}/lists/${s.l1}/items`)),
   );
   // メンバーなら成立する書き込み（対照は A）。
-  await assertFails(updateItemA(db, "B", s.groupId));
-  await assertSucceeds(updateItemA(s.db("A"), "A", s.groupId));
+  await assertFails(updateItemA(db, "B", s));
+  await assertSucceeds(updateItemA(s.db("A"), "A", s));
 }
 
 describe("P02-07 脱退・除外", () => {
@@ -158,34 +159,30 @@ describe("P02-07 脱退・除外", () => {
     const s = await twoMembersWithLists();
     await removeMember(s.db("A"), "A", s.groupId, "B");
     const db = s.db("A");
-    const list = doc(db, `groups/${s.groupId}/lists/L1`);
-    const touch = { revision: increment(1), updatedAt: serverTimestamp() };
-    const write = (assigneeUid: string) => {
+    const list = doc(db, `groups/${s.groupId}/lists/${s.l1}`);
+    const write = async (assigneeUid: string) => {
       const name = `n${assigneeUid}`;
+      const nameKey = name.toLowerCase();
       const batch = writeBatch(db);
       batch.set(
         doc(
           db,
-          `groups/${s.groupId}/lists/L1/items/${sha256Hex(name.toLowerCase())}`,
+          `groups/${s.groupId}/lists/${s.l1}/items/${await sha256Hex(nameKey)}`,
         ),
-        {
-          ...item(name, assigneeUid),
-          lastOpId: "A:w",
-        },
+        itemDoc({ name, nameKey, quantity: 1, assigneeUid }, "A:w"),
       );
-      batch.update(list, touch);
+      batch.update(list, bumpList());
       return batch.commit();
     };
     await assertSucceeds(write("A"));
     await assertFails(write("B"));
     const update = (assigneeUid: string) => {
       const batch = writeBatch(db);
-      batch.update(doc(db, `groups/${s.groupId}/lists/L1/items/a`), {
-        assigneeUid,
-        updatedAt: serverTimestamp(),
-        lastOpId: "A:x",
-      });
-      batch.update(list, touch);
+      batch.update(
+        doc(db, `groups/${s.groupId}/lists/${s.l1}/items/${s.items.a}`),
+        { assigneeUid, updatedAt: serverTimestamp(), lastOpId: "A:x" },
+      );
+      batch.update(list, bumpList());
       return batch.commit();
     };
     await assertFails(update("B"));

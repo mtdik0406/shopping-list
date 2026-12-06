@@ -19,7 +19,8 @@ import {
   deleteList,
   newOpId,
   setPurchasedBlind,
-} from "../../../security-rules/poc-01/operations";
+} from "../../../support/poc-01/operations";
+import { assertDemoProject } from "../../../support/demo-project";
 import type { ClientEvent, Operation, OperationRecord } from "./protocol";
 
 let db: Firestore | undefined;
@@ -178,11 +179,11 @@ async function reconcile(): Promise<OperationRecord[]> {
 
 window.client = {
   start(options) {
-    if (!options.projectId.startsWith("demo-")) {
+    try {
+      assertDemoProject(options.projectId);
+    } catch (error) {
       return Promise.reject(
-        new Error(
-          `demo- で始まるプロジェクトで実行すること: ${options.projectId}`,
-        ),
+        error instanceof Error ? error : new Error(String(error)),
       );
     }
     uid = options.uid;

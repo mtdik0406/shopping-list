@@ -4,37 +4,28 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection,
   doc,
   getDoc,
-  getDocs,
   serverTimestamp,
   Timestamp,
   updateDoc,
-  type Firestore,
+  type FieldValue,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  createEnv,
-  device,
-  HOUR,
-  readAsAdmin,
-  setInvitationAge,
-  settle,
-} from "./env";
+import { EXPIRED_AGE, INVITATION_TTL, REPEAT } from "../../support/constants";
+import { createEnv, device, listAsAdmin, readAsAdmin } from "../../support/env";
+import { invitationDoc } from "../../support/firestore/documents";
 import {
   createGroup,
   createInvitation,
   joinByInvitation,
   registerUser,
   revokeInvitation,
-} from "./operations";
+} from "../../support/poc-02/operations";
+import { groupWithInvitation } from "../../support/scenario";
+import { expectGroupInvariants, isUnexpiredActive } from "./invariants";
 import { rawCreateInvitation, rawJoin } from "./raw";
-import { expectGroupInvariants } from "./invariants";
-import { groupWithInvitation } from "./scenario";
-
-// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=100 で実行する。
-const REPEAT = Number(process.env.POC_REPEAT ?? "10");
+import { setInvitationAge, settle } from "./scenario";
 // Emulator の時刻を操作できないので、期限の前後は通信の遅れより十分に大きい幅で作る。
 const MARGIN = 10_000;
 
@@ -52,25 +43,9 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-/** 状態が active で期限内の招待（宛先の有無は問わない）。 */
 async function activeInvitations(groupId: string) {
-  let ids: string[] = [];
-  await env.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore() as unknown as Firestore;
-    const snapshot = await getDocs(
-      collection(db, `groups/${groupId}/invitations`),
-    );
-    ids = snapshot.docs
-      .filter((d) => {
-        const createdAt = d.get("createdAt") as Timestamp;
-        return (
-          d.get("status") === "active" &&
-          createdAt.toMillis() + 24 * HOUR > Date.now()
-        );
-      })
-      .map((d) => d.id);
-  });
-  return ids;
+  const invitations = await listAsAdmin(env, `groups/${groupId}/invitations`);
+  return invitations.filter(isUnexpiredActive).map((d) => d.id);
 }
 
 async function invitation(groupId: string, invitationId: string) {
@@ -80,7 +55,12 @@ async function invitation(groupId: string, invitationId: string) {
 describe("P02-03 期限（サーバーの時刻）", () => {
   it("期限の直前は、参加できる", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 24 * HOUR - MARGIN);
+    await setInvitationAge(
+      env,
+      s.groupId,
+      s.invitationId,
+      INVITATION_TTL - MARGIN,
+    );
     await assertSucceeds(
       joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B"),
     );
@@ -88,7 +68,12 @@ describe("P02-03 期限（サーバーの時刻）", () => {
 
   it("期限の直前は、取り消せるが、新しい招待を作成できない", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 24 * HOUR - MARGIN);
+    await setInvitationAge(
+      env,
+      s.groupId,
+      s.invitationId,
+      INVITATION_TTL - MARGIN,
+    );
     await assertFails(createInvitation(s.db("A"), s.groupId, "c@example.com"));
     await assertSucceeds(
       revokeInvitation(s.db("A"), s.groupId, s.invitationId),
@@ -97,7 +82,12 @@ describe("P02-03 期限（サーバーの時刻）", () => {
 
   it("期限の直後は、参加と取消ができず、新しい招待を作成できる", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 24 * HOUR + MARGIN);
+    await setInvitationAge(
+      env,
+      s.groupId,
+      s.invitationId,
+      INVITATION_TTL + MARGIN,
+    );
     await assertFails(rawJoin(s.db("B"), "B", s.groupId, s.invitationId));
     await assertFails(revokeInvitation(s.db("A"), s.groupId, s.invitationId));
     await assertSucceeds(
@@ -107,7 +97,7 @@ describe("P02-03 期限（サーバーの時刻）", () => {
 
   it("期限が切れた招待を、宛先の本人は読めて、期限切れを示せる", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, s.invitationId, EXPIRED_AGE);
     const snapshot = await assertSucceeds(
       getDoc(
         doc(s.db("B"), `groups/${s.groupId}/invitations/${s.invitationId}`),
@@ -119,15 +109,15 @@ describe("P02-03 期限（サーバーの時刻）", () => {
   it("端末の時計の値を作成時刻・使用時刻にできない", async () => {
     const s = await groupWithInvitation(env);
     const admin = s.db("A");
-    const future = Timestamp.fromMillis(Date.now() + 24 * HOUR);
+    const future = Timestamp.fromMillis(Date.now() + INVITATION_TTL);
     await revokeInvitation(admin, s.groupId, s.invitationId);
     // 時刻のほかは成立する書き込みにして、時刻の検査だけで拒否されることを確かめる。
-    const create = (createdAt: unknown) =>
-      rawCreateInvitation(admin, s.groupId, {
-        inviteeEmail: "b@example.com",
-        createdAt,
-        status: "active",
-      });
+    const create = (createdAt: Timestamp | FieldValue) =>
+      rawCreateInvitation(
+        admin,
+        s.groupId,
+        invitationDoc("b@example.com", createdAt),
+      );
     await assertFails(create(future));
     const id = await assertSucceeds(create(serverTimestamp()));
     await assertFails(
@@ -226,11 +216,7 @@ describe("P02-10 有効な招待は1件", () => {
     const s = await groupWithInvitation(env);
     await assertFails(createInvitation(s.db("A"), s.groupId, "c@example.com"));
     await assertFails(
-      rawCreateInvitation(s.db("A"), s.groupId, {
-        inviteeEmail: "c@example.com",
-        createdAt: serverTimestamp(),
-        status: "active",
-      }),
+      rawCreateInvitation(s.db("A"), s.groupId, invitationDoc("c@example.com")),
     );
     expect(await activeInvitations(s.groupId)).toEqual([s.invitationId]);
   });
@@ -241,7 +227,7 @@ describe("P02-10 有効な招待は1件", () => {
     const next = await assertSucceeds(
       createInvitation(s.db("A"), s.groupId, "c@example.com"),
     );
-    await setInvitationAge(env, s.groupId, next, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, next, EXPIRED_AGE);
     const last = await assertSucceeds(
       createInvitation(s.db("A"), s.groupId, "c@example.com"),
     );
@@ -276,7 +262,7 @@ describe("P02-10 有効な招待は1件", () => {
 
   it("確認中に元の招待の期限が切れた：新しい招待を作成した後の元の招待の取消は拒否し、新しい招待は変わらない", async () => {
     const s = await groupWithInvitation(env);
-    await setInvitationAge(env, s.groupId, s.invitationId, 25 * HOUR);
+    await setInvitationAge(env, s.groupId, s.invitationId, EXPIRED_AGE);
     const fresh = await createInvitation(
       s.db("A", 1),
       s.groupId,

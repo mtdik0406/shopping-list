@@ -4,19 +4,24 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
-  collection,
   deleteDoc,
   doc,
-  getDocs,
   increment,
-  serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
-  type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, readAsAdmin } from "../poc-02/env";
+import { NON_HASH_ID, REPEAT } from "../../support/constants";
+import { createEnv, listAsAdmin, readAsAdmin } from "../../support/env";
+import {
+  bumpList,
+  listDoc,
+  stapleDoc,
+  storeDoc,
+  storeNameDoc,
+} from "../../support/firestore/documents";
+import { sha256Hex } from "../../support/firestore/hash";
 import {
   changeListStore,
   closeList,
@@ -26,15 +31,14 @@ import {
   deleteList,
   deleteStore,
   renameStore,
-  sha256Hex,
   updateStaple,
   type StapleResult,
   type StoreResult,
-} from "./operations";
+} from "../../support/poc-01/operations";
+import { value } from "../../support/race";
 import {
   race,
   repeatConcurrently,
-  REPEAT,
   sharedList,
   type ListScenario,
 } from "./scenario";
@@ -53,22 +57,8 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-async function all(s: ListScenario, sub: string) {
-  let docs: Record<string, unknown>[] = [];
-  await env.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore() as unknown as Firestore;
-    const snapshot = await getDocs(
-      collection(db, `groups/${s.groupId}/${sub}`),
-    );
-    docs = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-  });
-  return docs;
-}
-
-function value<T>(result: PromiseSettledResult<T> | undefined): T {
-  if (result?.status !== "fulfilled")
-    throw new Error(`rejected: ${String(result?.reason)}`);
-  return result.value;
+function all(s: ListScenario, sub: string) {
+  return listAsAdmin(env, `groups/${s.groupId}/${sub}`);
 }
 
 async function store(s: ListScenario, name: string) {
@@ -107,23 +97,16 @@ describe("P01-12 購入先の名前の重複（FR-011）", () => {
     const s = await sharedList(env);
     const id = "a".repeat(20);
     await assertFails(
-      setDoc(doc(s.b, `groups/${s.groupId}/stores/${id}`), {
-        name: "八百屋",
-        iconKey: null,
-        revision: 0,
-      }),
+      setDoc(doc(s.b, `groups/${s.groupId}/stores/${id}`), storeDoc("八百屋")),
     );
     const spaced = writeBatch(s.b);
-    spaced.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), {
-      name: " 八百屋",
-      iconKey: null,
-      revision: 0,
-    });
+    spaced.set(
+      doc(s.b, `groups/${s.groupId}/stores/${id}`),
+      storeDoc(" 八百屋"),
+    );
     spaced.set(
       doc(s.b, `groups/${s.groupId}/storeNames/${await sha256Hex(" 八百屋")}`),
-      {
-        storeId: id,
-      },
+      storeNameDoc(id),
     );
     await assertFails(spaced.commit());
     await assertFails(
@@ -152,34 +135,25 @@ describe("P01-12 購入先の名前の重複（FR-011）", () => {
     ]) {
       const id = "c".repeat(20);
       const batch = writeBatch(s.b);
-      batch.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), {
-        name,
-        iconKey: null,
-        revision: 0,
-      });
+      batch.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), storeDoc(name));
       batch.set(
         doc(s.b, `groups/${s.groupId}/storeNames/${await sha256Hex(name)}`),
-        {
-          storeId: id,
-        },
+        storeNameDoc(id),
       );
       await assertFails(batch.commit());
     }
     const id = "d".repeat(20);
     const ok = writeBatch(s.b);
-    ok.set(doc(s.b, `groups/${s.groupId}/stores/${id}`), {
-      name: "まち の 店",
-      iconKey: null,
-      revision: 0,
-    });
+    ok.set(
+      doc(s.b, `groups/${s.groupId}/stores/${id}`),
+      storeDoc("まち の 店"),
+    );
     ok.set(
       doc(
         s.b,
         `groups/${s.groupId}/storeNames/${await sha256Hex("まち の 店")}`,
       ),
-      {
-        storeId: id,
-      },
+      storeNameDoc(id),
     );
     await assertSucceeds(ok.commit());
   });
@@ -287,12 +261,10 @@ describe("P01-09 定番の重複（FR-013・036）", () => {
   it("正規化後の名前と購入先から作った ID 以外では、定番を作れない", async () => {
     const s = await sharedList(env);
     const batch = writeBatch(s.b);
-    batch.set(doc(s.b, `groups/${s.groupId}/staples/${"Z".repeat(64)}`), {
-      storeId: s.storeId,
-      name: "卵",
-      nameKey: "卵",
-      usualQty: 1,
-    });
+    batch.set(
+      doc(s.b, `groups/${s.groupId}/staples/${NON_HASH_ID}`),
+      stapleDoc({ storeId: s.storeId, name: "卵", nameKey: "卵", usualQty: 1 }),
+    );
     batch.update(doc(s.b, `groups/${s.groupId}/stores/${s.storeId}`), {
       revision: increment(1),
     });
@@ -414,23 +386,16 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
     const s = await sharedList(env);
     const other = await store(s, "薬局");
     await assertFails(
-      setDoc(doc(s.b, `groups/${s.groupId}/lists/${"b".repeat(20)}`), {
-        name: "L",
-        storeId: other,
-        status: "active",
-        storeNameAtClose: null,
-        closedAt: null,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-        revision: 0,
-      }),
+      setDoc(
+        doc(s.b, `groups/${s.groupId}/lists/${"b".repeat(20)}`),
+        listDoc("L", other),
+      ),
     );
     await assertFails(
-      updateDoc(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
-        storeId: other,
-        revision: increment(1),
-        updatedAt: serverTimestamp(),
-      }),
+      updateDoc(
+        doc(s.b, `groups/${s.groupId}/lists/${s.listId}`),
+        bumpList({ storeId: other }),
+      ),
     );
     await assertFails(
       setDoc(
@@ -438,12 +403,7 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
           s.b,
           `groups/${s.groupId}/staples/${await sha256Hex(`${other}/卵`)}`,
         ),
-        {
-          storeId: other,
-          name: "卵",
-          nameKey: "卵",
-          usualQty: 1,
-        },
+        stapleDoc({ storeId: other, name: "卵", nameKey: "卵", usualQty: 1 }),
       ),
     );
   });
@@ -456,24 +416,17 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
     });
     const touch = doc(s.b, `groups/${s.groupId}/stores/${gone}`);
     const list = writeBatch(s.b);
-    list.set(doc(s.b, `groups/${s.groupId}/lists/${"b".repeat(20)}`), {
-      name: "L",
-      storeId: gone,
-      status: "active",
-      storeNameAtClose: null,
-      closedAt: null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      revision: 0,
-    });
+    list.set(
+      doc(s.b, `groups/${s.groupId}/lists/${"b".repeat(20)}`),
+      listDoc("L", gone),
+    );
     list.update(touch, { revision: increment(1) });
     await assertFails(list.commit());
     const change = writeBatch(s.b);
-    change.update(doc(s.b, `groups/${s.groupId}/lists/${s.listId}`), {
-      storeId: gone,
-      revision: increment(1),
-      updatedAt: serverTimestamp(),
-    });
+    change.update(
+      doc(s.b, `groups/${s.groupId}/lists/${s.listId}`),
+      bumpList({ storeId: gone }),
+    );
     await assertFails(change.commit());
     const nameKey = "卵";
     const stapleBatch = writeBatch(s.b);
@@ -482,7 +435,7 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
         s.b,
         `groups/${s.groupId}/staples/${await sha256Hex(`${gone}/${nameKey}`)}`,
       ),
-      { storeId: gone, name: "卵", nameKey, usualQty: 1 },
+      stapleDoc({ storeId: gone, name: "卵", nameKey, usualQty: 1 }),
     );
     stapleBatch.update(touch, { revision: increment(1) });
     await assertFails(stapleBatch.commit());

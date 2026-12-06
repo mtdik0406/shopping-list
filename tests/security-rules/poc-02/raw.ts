@@ -8,6 +8,7 @@ import {
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
+import { memberDoc } from "../../support/firestore/documents";
 
 export interface RawJoinOptions {
   /** 書かない文書。参加の4つの書き込みが互いに縛られていることを確かめる。 */
@@ -40,11 +41,7 @@ export function rawJoin(
   }
   if (options.skip !== "member") {
     batch.set(doc(db, `groups/${groupId}/members/${uid}`), {
-      uid,
-      role: "member",
-      nickname: uid,
-      joinedAt: serverTimestamp(),
-      invitationId,
+      ...memberDoc(uid, uid, invitationId),
       ...options.memberExtra,
     });
   }

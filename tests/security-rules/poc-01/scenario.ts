@@ -1,19 +1,15 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { appendFileSync } from "node:fs";
 import type { Firestore } from "firebase/firestore";
-import { device } from "../poc-02/env";
-import { joinByInvitation } from "../poc-02/operations";
-import { groupWithInvitation } from "../poc-02/scenario";
+import { REPEAT } from "../../support/constants";
+import { device } from "../../support/env";
+import { createList, createStore } from "../../support/poc-01/operations";
+import { joinByInvitation } from "../../support/poc-02/operations";
 import {
-  createList,
-  createStore,
-  takeDeniedRetries,
-  takeRetries,
-  takeRetriesOf,
-} from "./operations";
-
-// validation.md「実施方法」：CI では10回。結果を記録するときは POC_REPEAT=20 で実行する。
-export const REPEAT = Number(process.env.POC_REPEAT ?? "10");
+  race as raceAccepting,
+  SERVER_REJECTIONS,
+  type Outcome,
+} from "../../support/race";
+import { groupWithInvitation } from "../../support/scenario";
 
 export interface ListScenario {
   groupId: string;
@@ -64,64 +60,17 @@ export async function repeatConcurrently<P>(
   if (failed) throw failed.reason;
 }
 
-export interface Outcome<T> {
-  results: PromiseSettledResult<T>[];
-  retried: boolean;
-  /** Rules の拒否を受けて読み直した回数（operations.ts の transact）。 */
-  denied: number;
-}
+/** 削除が先に確定したリストへの書き込みは、Rules の拒否のほかに not-found になる。 */
+const ACCEPT = [...SERVER_REJECTIONS, "not-found"];
 
-/**
- * 同時に送った操作の結果を返す。拒否は Rules か版の不一致によるものだけを認める。
- * POC_RECORD にファイルを指定すると、validation.md に記録する件数のために1行ずつ書き出す。
- */
-export async function race<T>(
+/** 同時に送った操作の結果を返す（../../support/race.ts）。devices を渡すと、その端末の再試行を数える。 */
+export function race<T>(
   label: string,
   operations: Promise<T>[],
   devices?: Firestore[],
 ): Promise<Outcome<T>> {
-  if (devices) takeRetriesOf(devices);
-  else {
-    takeRetries();
-    takeDeniedRetries();
-  }
-  const results = await Promise.allSettled(operations);
-  for (const result of results) {
-    if (result.status === "rejected" && !isServerRejection(result.reason))
-      throw result.reason;
-  }
-  const counted = devices
-    ? takeRetriesOf(devices)
-    : { retries: takeRetries(), denied: takeDeniedRetries() };
-  const retried = counted.retries > 0;
-  const denied = counted.denied;
-  const record = process.env.POC_RECORD;
-  if (record) {
-    const summary = results.map((r) =>
-      r.status === "fulfilled"
-        ? summarize(r.value)
-        : `拒否(${String((r.reason as { code?: string }).code)})`,
-    );
-    appendFileSync(
-      record,
-      `${JSON.stringify({ label, results: summary, retried, denied })}\n`,
-    );
-  }
-  return { results, retried, denied };
-}
-
-function summarize(value: unknown): string {
-  if (value && typeof value === "object" && "type" in value)
-    return String(value.type);
-  return "成立";
-}
-
-function isServerRejection(reason: unknown): boolean {
-  const code = (reason as { code?: unknown } | null)?.code;
-  return (
-    code === "permission-denied" ||
-    code === "failed-precondition" ||
-    code === "aborted" ||
-    code === "not-found"
-  );
+  return raceAccepting(label, operations, {
+    accept: ACCEPT,
+    ...(devices ? { devices } : {}),
+  });
 }
