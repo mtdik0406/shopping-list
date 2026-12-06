@@ -24,7 +24,6 @@ export default {
       colorFunctions,
       { message: '色は tokens.css の CSS 変数を使う（色関数は禁止）' },
     ],
-    'selector-class-pattern': null,
   },
   overrides: [
     {
