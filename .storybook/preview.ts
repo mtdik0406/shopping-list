@@ -3,7 +3,6 @@ import "../src/shared/styles/tokens.css";
 import "../src/shared/styles/base.css";
 import { definePreview, setup } from "@storybook/vue3-vite";
 import { createMemoryHistory, createRouter } from "vue-router";
-import { routes } from "../src/app/router";
 import { currentToast, dismissToast } from "../src/shared/components/toast";
 
 // AC-N04 の画面幅。高さは同じ幅の代表的な端末に合わせる。
@@ -25,9 +24,17 @@ const viewports = Object.fromEntries(
   ]),
 );
 
-// アプリの router は URL を書き換えるので、Storybook の iframe では履歴をメモリに持つ。
+// アプリの router は URL を書き換え、ログインの状態を読むので、下部タブの行き先だけを持つ router を使う。
 setup((app) => {
-  app.use(createRouter({ history: createMemoryHistory(), routes }));
+  app.use(
+    createRouter({
+      history: createMemoryHistory(),
+      routes: ["/lists", "/staples", "/settings"].map((path) => ({
+        path,
+        component: { render: () => null },
+      })),
+    }),
+  );
 });
 
 export default definePreview({
