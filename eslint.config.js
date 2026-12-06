@@ -11,7 +11,13 @@ import globals from "globals";
 export default defineConfigWithVueTs(
   {
     name: "app/ignores",
-    ignores: ["dist/**", "coverage/**", "node_modules/**", "docs/**"],
+    ignores: [
+      "dist/**",
+      "storybook-static/**",
+      "coverage/**",
+      "node_modules/**",
+      "docs/**",
+    ],
   },
   {
     name: "app/globals",

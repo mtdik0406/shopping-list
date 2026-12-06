@@ -75,3 +75,10 @@ export function displayedStoreName(
 ): string {
   return list.status === "closed" ? list.storeNameAtClose : currentStoreName;
 }
+
+/** 終了済みのリストは閲覧だけで、購入チェックも変えられない（FR-025）。 */
+export function acceptsChanges(
+  list: ActiveList | ClosedList,
+): list is ActiveList {
+  return list.status === "active";
+}

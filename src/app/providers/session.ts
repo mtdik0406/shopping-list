@@ -57,6 +57,14 @@ export const useSessionStore = defineStore("session", () => {
     return result;
   }
 
+  /** 開いている画面で読む権限がなくなったときに、所属を確かめ直す（ADR 0010）。 */
+  async function refreshMembership() {
+    if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    membership.value = await (
+      await appServices()
+    ).groups.findMembership(auth.value.user.uid);
+  }
+
   /** S-35 の［はじめに戻る］。 */
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
@@ -73,6 +81,7 @@ export const useSessionStore = defineStore("session", () => {
     ensureLoaded,
     signIn,
     createGroup,
+    refreshMembership,
     leaveLostGroup,
   };
 });

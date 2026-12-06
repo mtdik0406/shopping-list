@@ -5,19 +5,22 @@ import type {
 import { firebaseAuthGateway } from "@/features/auth/infrastructure/firebase-auth-gateway";
 import { firestoreUserRegistry } from "@/features/auth/infrastructure/firestore-user-registry";
 import type { GroupRepository } from "@/features/groups/application/group-repository";
+import type { MemberDirectory } from "@/features/groups/application/member-directory";
 import { firestoreGroupRepository } from "@/features/groups/infrastructure/firestore-group-repository";
-import type { ListRepository } from "@/features/shopping-lists/application/list-repository";
-import { firestoreListRepository } from "@/features/shopping-lists/infrastructure/firestore-list-repository";
-import type { StoreCatalog } from "@/features/stores/application/store-catalog";
-import { firestoreStoreCatalog } from "@/features/stores/infrastructure/firestore-store-catalog";
+import { firestoreMemberDirectory } from "@/features/groups/infrastructure/firestore-member-directory";
+import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
+import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
+import type { StoreReader } from "@/features/stores/application/store-reader";
+import { firestoreStoreReader } from "@/features/stores/infrastructure/firestore-store-reader";
 import { firebaseServices } from "@/shared/firebase";
 
 export interface Services {
   readonly auth: AuthGateway;
   readonly users: UserRegistry;
   readonly groups: GroupRepository;
-  readonly listRepository: ListRepository;
-  readonly storeCatalog: StoreCatalog;
+  readonly members: MemberDirectory;
+  readonly lists: ShoppingListRepository;
+  readonly stores: StoreReader;
 }
 
 let services: Services | undefined;
@@ -30,8 +33,9 @@ export function appServices(): Services {
       auth: firebaseAuthGateway(auth),
       users: firestoreUserRegistry(db),
       groups: firestoreGroupRepository(db),
-      listRepository: firestoreListRepository(db),
-      storeCatalog: firestoreStoreCatalog(db),
+      members: firestoreMemberDirectory(db),
+      lists: firestoreShoppingListRepository(db),
+      stores: firestoreStoreReader(db),
     };
   }
   return services;
