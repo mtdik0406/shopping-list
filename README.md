@@ -13,6 +13,7 @@ Node.js（版は `.nvmrc`）と pnpm（版は `package.json` の `packageManager
 ```sh
 pnpm install --frozen-lockfile  # 依存関係のインストール（pnpm-lock.yaml どおり）
 pnpm run dev                    # 開発サーバー
+pnpm run dev:emulator           # Emulator につないだ開発サーバー（データは終了で消える）
 pnpm run check                  # 検査をまとめて実行
 ```
 
