@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useGroupLists } from "../providers/group-lists";
 import { appServices } from "../providers/services";
@@ -21,10 +21,27 @@ import { calendarDateOf } from "@/shared/utils/calendar-date";
 
 const session = useSessionStore();
 const router = useRouter();
-const { stores, lists, progress } = useGroupLists({ withProgress: true });
-const today = calendarDateOf(new Date());
+const { stores, lists, progress, failed, reload } = useGroupLists();
+const today = ref(calendarDateOf(new Date()));
 const creating = ref(false);
 let busy = false;
+
+// 開いたまま日付が変わったときに、戻ってきた時点で今日を読み直す。
+function refreshToday() {
+  today.value = calendarDateOf(new Date());
+}
+function onVisible() {
+  if (document.visibilityState === "visible") refreshToday();
+}
+document.addEventListener("visibilitychange", onVisible);
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", onVisible);
+});
+
+function openCreate() {
+  refreshToday();
+  creating.value = true;
+}
 
 const cards = computed<readonly ListCardView[] | undefined>(() => {
   if (!lists.value || !stores.value) return undefined;
@@ -53,6 +70,7 @@ async function create(input: NewListInput) {
       appServices().lists,
       session.membership.groupId,
       input,
+      calendarDateOf(new Date()),
     );
     if (result.ok) {
       creating.value = false;
@@ -72,8 +90,10 @@ async function create(input: NewListInput) {
   <ListOverview
     :today="today"
     :lists="cards"
+    :failed="failed"
     @open="open"
-    @create="creating = true"
+    @create="openCreate"
+    @reload="reload"
   />
   <CreateListSheet
     v-model:open="creating"

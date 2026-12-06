@@ -60,9 +60,14 @@ export function firestoreShoppingListRepository(
 
   return {
     observeAll(groupId, observer) {
+      let answered = false;
       return onSnapshot(
         lists(groupId),
+        { includeMetadataChanges: true },
         (snapshot) => {
+          // キャッシュだけの結果では、リストが欠けていることがあるので、サーバーが一度応えるまで待つ。
+          if (snapshot.metadata.fromCache && !answered) return;
+          answered = true;
           observer.next(
             [...snapshot.docs]
               .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))

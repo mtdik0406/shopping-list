@@ -1,6 +1,11 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { expect, type Page, test } from "@playwright/test";
-import { createEnv, readAsAdmin, setAsAdmin } from "../support/env";
+import {
+  createEnv,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../support/env";
 import {
   itemDoc,
   storeDoc,
@@ -171,6 +176,20 @@ test("AC-11 利用中のリストの購入先を変えても、商品は変わ�
 
   await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await expect(cards(page)).toContainText("ドラッグストア · 1/1 品");
+});
+
+test("一覧を開いている間に除外されると、S-35 を出す（ADR 0010）", async ({
+  page,
+}) => {
+  const { p } = await signInWithStores(page);
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
+
+  // 除外された後と同じく、所属の印は残り、グループのメンバーにはいない。
+  await mergeAsAdmin(env, p.group, { memberUids: ["formerMemberUid"] });
+  await expect(page).toHaveURL(/\/removed$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "グループから外れました",
+  );
 });
 
 // AC-N04：ブラウザの文字サイズを200%にした状態は、ルートの文字の大きさを200%にして再現する（rem が追従する）。

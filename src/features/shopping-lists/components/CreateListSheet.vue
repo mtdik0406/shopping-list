@@ -2,7 +2,7 @@
 import { computed, ref, watch } from "vue";
 import DateChooser from "./DateChooser.vue";
 import StoreChoice from "./StoreChoice.vue";
-import { resolveListName } from "../domain/list";
+import { isSelectablePurchaseDate, resolveListName } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
@@ -63,11 +63,13 @@ const nameError = computed(() =>
 );
 const unavailableReason = computed(() => {
   if (storeId.value === null) return "購入先がありません";
+  if (!isSelectablePurchaseDate(purchaseDate.value, props.today))
+    return "過去の日は選べません";
   return nameError.value;
 });
 
 function submit() {
-  if (storeId.value === null || !resolved.value.ok) return;
+  if (unavailableReason.value !== undefined || storeId.value === null) return;
   emit("create", {
     storeId: storeId.value,
     name: name.value,
@@ -78,7 +80,7 @@ function submit() {
 
 <template>
   <BottomSheet v-model:open="open" title="リストを作成">
-    <form class="create-list" @submit.prevent="submit">
+    <form v-if="open" class="create-list" @submit.prevent="submit">
       <section class="field">
         <h3 class="field-label">どのお店？</h3>
         <StoreChoice

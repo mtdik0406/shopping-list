@@ -19,9 +19,14 @@ function toStore(snapshot: DocumentSnapshot): StoreOption {
 export function firestoreStoreReader(db: Firestore): StoreReader {
   return {
     observeAll(groupId, observer) {
+      let answered = false;
       return onSnapshot(
         collection(db, "groups", groupId, "stores"),
+        { includeMetadataChanges: true },
         (snapshot) => {
+          // キャッシュだけの結果では、購入先が欠けていることがあるので、サーバーが一度応えるまで待つ。
+          if (snapshot.metadata.fromCache && !answered) return;
+          answered = true;
           observer.next(
             snapshot.docs
               .map(toStore)

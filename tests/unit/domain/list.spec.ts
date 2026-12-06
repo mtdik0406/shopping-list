@@ -7,9 +7,11 @@ import {
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import {
   type ActiveList,
+  checkStoreChange,
   closeList,
   displayedStoreName,
   isActiveList,
+  isSelectablePurchaseDate,
   listProgress,
   resolveListName,
 } from "@/features/shopping-lists/domain/list";
@@ -140,5 +142,34 @@ describe("利用中のリスト（FR-016）", () => {
     expect(
       [active, closeList(active, "スーパー")].filter(isActiveList),
     ).toEqual([active]);
+  });
+});
+
+describe("購入予定日（ui.md S-11）", () => {
+  const today = { year: 2026, month: 12, day: 31 };
+
+  it.each([
+    [{ year: 2026, month: 12, day: 30 }, false],
+    [{ year: 2026, month: 12, day: 31 }, true],
+    [{ year: 2027, month: 1, day: 1 }, true],
+  ])("%j は選べるか：%s", (date, expected) => {
+    expect(isSelectablePurchaseDate(date, today)).toBe(expected);
+  });
+});
+
+describe("購入先の変更先（FR-017・FR-036）", () => {
+  it("未選択と今と同じ購入先は変更にならない", () => {
+    expect(checkStoreChange(storeId("s1"), null)).toEqual({
+      ok: false,
+      error: { code: "store-unselected" },
+    });
+    expect(checkStoreChange(storeId("s1"), storeId("s1"))).toEqual({
+      ok: false,
+      error: { code: "store-unchanged" },
+    });
+    expect(checkStoreChange(storeId("s1"), storeId("s2"))).toEqual({
+      ok: true,
+      value: "s2",
+    });
   });
 });

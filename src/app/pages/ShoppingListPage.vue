@@ -3,7 +3,6 @@ import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
-import { isGroupMember } from "@/features/groups/domain/member-uids";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
@@ -26,11 +25,11 @@ import {
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
-import type { ObserveError } from "@/shared/utils/observer";
 import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
+import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 
@@ -57,39 +56,9 @@ const actionsOpen = ref(false);
 const changingStore = ref(false);
 let changing = false;
 
-let membershipCheck: Promise<MembershipCheck> | undefined;
-type MembershipCheck = "removed" | "member" | "unknown";
-
-/** 除外された後は、起動時と同じ振り分けで S-35 を開く（ui.md 3.3）。重なった呼び出しは同じ結果を待つ。 */
-function leaveIfRemoved(): Promise<MembershipCheck> {
-  membershipCheck ??= (async (): Promise<MembershipCheck> => {
-    try {
-      await session.refreshMembership();
-      if (session.membership.type === "member") return "member";
-      await router.replace({ name: "lists" });
-      return "removed";
-    } catch {
-      return "unknown";
-    }
-  })().finally(() => {
-    membershipCheck = undefined;
-  });
-  return membershipCheck;
-}
-
-async function fail(error: ObserveError) {
-  if (
-    error.code === "permission-denied" &&
-    (await leaveIfRemoved()) === "removed"
-  )
-    return;
+const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
-}
-
-async function checkRemoval(memberUids: readonly UserUid[]) {
-  if (isGroupMember(memberUids, viewerUid)) return;
-  if ((await leaveIfRemoved()) === "unknown") failed.value = true;
-}
+});
 
 watch(
   [listId, attempt],
@@ -108,7 +77,7 @@ watch(
         error: (error) => void fail(error),
       }),
       services.members.observeMemberUids(groupId, {
-        next: (uids) => void checkRemoval(uids),
+        next: (uids) => void checkMembers(uids),
         error: (error) => void fail(error),
       }),
       services.members.observeMembers(groupId, {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays, ChevronLeft, ChevronRight } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { isSelectablePurchaseDate } from "../domain/list";
 import {
   type CalendarDate,
   compareCalendarDates,
@@ -35,11 +36,10 @@ const days = computed(() =>
     { length: daysInMonth(shown.value.year, shown.value.month) },
     (_, i) => {
       const day: CalendarDate = { ...shown.value, day: i + 1 };
-      const fromToday = compareCalendarDates(day, props.today);
       return {
         date: day,
-        past: fromToday < 0,
-        today: fromToday === 0,
+        past: !isSelectablePurchaseDate(day, props.today),
+        today: compareCalendarDates(day, props.today) === 0,
         selected: compareCalendarDates(day, date.value) === 0,
       };
     },

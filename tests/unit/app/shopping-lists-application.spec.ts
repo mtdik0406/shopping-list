@@ -89,13 +89,20 @@ describe("購入チェック（FR-024）", () => {
 });
 
 describe("リストの作成（FR-016）", () => {
+  const today = { year: 2026, month: 11, day: 23 };
+
   it("名前が空なら購入予定日を名前にして作成する", async () => {
     const lists = repository();
-    const result = await createList(lists, target.groupId, {
-      storeId: storeId("s1"),
-      name: " ",
-      purchaseDate: { year: 2026, month: 11, day: 24 },
-    });
+    const result = await createList(
+      lists,
+      target.groupId,
+      {
+        storeId: storeId("s1"),
+        name: " ",
+        purchaseDate: { year: 2026, month: 11, day: 24 },
+      },
+      today,
+    );
     expect(result).toEqual(ok(target.listId));
     expect(lists.create).toHaveBeenCalledWith(target.groupId, {
       name: "11月24日（火）",
@@ -105,11 +112,16 @@ describe("リストの作成（FR-016）", () => {
 
   it("名前の前後の空白を除いて作成する", async () => {
     const lists = repository();
-    await createList(lists, target.groupId, {
-      storeId: storeId("s1"),
-      name: " 週末 ",
-      purchaseDate: { year: 2026, month: 11, day: 24 },
-    });
+    await createList(
+      lists,
+      target.groupId,
+      {
+        storeId: storeId("s1"),
+        name: " 週末 ",
+        purchaseDate: { year: 2026, month: 11, day: 24 },
+      },
+      today,
+    );
     expect(lists.create).toHaveBeenCalledWith(target.groupId, {
       name: "週末",
       storeId: "s1",
@@ -118,15 +130,36 @@ describe("リストの作成（FR-016）", () => {
 
   it("名前が50文字を超えると作成しない", async () => {
     const lists = repository();
-    const result = await createList(lists, target.groupId, {
-      storeId: storeId("s1"),
-      name: "あ".repeat(51),
-      purchaseDate: { year: 2026, month: 11, day: 24 },
-    });
+    const result = await createList(
+      lists,
+      target.groupId,
+      {
+        storeId: storeId("s1"),
+        name: "あ".repeat(51),
+        purchaseDate: { year: 2026, month: 11, day: 24 },
+      },
+      today,
+    );
     expect(result).toEqual({
       ok: false,
       error: { code: "name-too-long", length: 51, max: 50 },
     });
+    expect(lists.create).not.toHaveBeenCalled();
+  });
+
+  it("購入予定日が過去なら作成しない（ui.md S-11）", async () => {
+    const lists = repository();
+    const result = await createList(
+      lists,
+      target.groupId,
+      {
+        storeId: storeId("s1"),
+        name: "",
+        purchaseDate: { year: 2026, month: 11, day: 22 },
+      },
+      today,
+    );
+    expect(result).toEqual({ ok: false, error: { code: "date-past" } });
     expect(lists.create).not.toHaveBeenCalled();
   });
 });

@@ -2,6 +2,7 @@
 import { Plus } from "@lucide/vue";
 import ListCard from "./ListCard.vue";
 import type { ListId, ListProgress } from "../domain/list";
+import AppButton from "@/shared/components/AppButton.vue";
 import {
   type CalendarDate,
   formatCalendarDate,
@@ -19,16 +20,23 @@ const props = defineProps<{
   today: CalendarDate;
   /** 読み込むまでは undefined。 */
   lists: readonly ListCardView[] | undefined;
+  failed: boolean;
 }>();
 
-const emit = defineEmits<{ open: [id: ListId]; create: [] }>();
+const emit = defineEmits<{ open: [id: ListId]; create: []; reload: [] }>();
 </script>
 
 <template>
   <main class="list-overview">
     <p class="list-overview-date">{{ formatCalendarDate(props.today) }}</p>
     <h1 class="list-overview-title">買い物リスト</h1>
-    <ul v-if="props.lists?.length" class="list-overview-cards">
+    <div v-if="props.failed" class="list-overview-failed">
+      <p class="list-overview-empty">読み込めませんでした</p>
+      <AppButton variant="secondary" @click="emit('reload')">
+        再読み込み
+      </AppButton>
+    </div>
+    <ul v-else-if="props.lists?.length" class="list-overview-cards">
       <li v-for="list in props.lists" :key="list.id">
         <ListCard
           :name="list.name"
@@ -89,6 +97,13 @@ const emit = defineEmits<{ open: [id: ListId]; create: [] }>();
   font: var(--text-list-name);
   color: var(--color-text-secondary);
   text-align: center;
+}
+
+.list-overview-failed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: center;
 }
 
 .list-overview-create {

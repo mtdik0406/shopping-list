@@ -2,12 +2,16 @@ import type {
   CreateListError,
   ShoppingListRepository,
 } from "./shopping-list-repository";
-import { type ListId, resolveListName } from "../domain/list";
+import {
+  isSelectablePurchaseDate,
+  type ListId,
+  resolveListName,
+} from "../domain/list";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { NameError } from "@/shared/domain/name-policy";
 import type { CalendarDate } from "@/shared/utils/calendar-date";
-import type { Result } from "@/shared/utils/result";
+import { err, type Result } from "@/shared/utils/result";
 
 export interface NewListInput {
   readonly storeId: StoreId;
@@ -21,7 +25,12 @@ export async function createList(
   lists: ShoppingListRepository,
   groupId: GroupId,
   input: NewListInput,
-): Promise<Result<ListId, NameError | CreateListError>> {
+  today: CalendarDate,
+): Promise<
+  Result<ListId, NameError | CreateListError | { code: "date-past" }>
+> {
+  if (!isSelectablePurchaseDate(input.purchaseDate, today))
+    return err({ code: "date-past" });
   const name = resolveListName(input.name, input.purchaseDate);
   if (!name.ok) return name;
   return lists.create(groupId, { name: name.value, storeId: input.storeId });

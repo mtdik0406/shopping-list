@@ -4,6 +4,7 @@ import { storeId } from "../domain/ids";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
 import CreateListSheet from "@/features/shopping-lists/components/CreateListSheet.vue";
 import ListCard from "@/features/shopping-lists/components/ListCard.vue";
+import ListOverview from "@/features/shopping-lists/components/ListOverview.vue";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
 
 beforeAll(() => {
@@ -80,6 +81,26 @@ describe("S-11 リストを作成", () => {
     expect(wrapper.emitted("create")).toHaveLength(1);
   });
 
+  it("開き直すと、カレンダーを閉じ、表示する月も戻す", async () => {
+    const wrapper = createSheet();
+    await wrapper.get('button[aria-expanded="false"]').trigger("click");
+    await wrapper.get('[aria-label="次の月"]').trigger("click");
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true });
+
+    const toggle = wrapper.get("button[aria-expanded]");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    await toggle.trigger("click");
+    expect(wrapper.find('[aria-label="11月24日（火）"]').exists()).toBe(true);
+  });
+
+  it("開いている間に日付が変わり、購入予定日が過去になったら作成できない", async () => {
+    const wrapper = createSheet();
+    await wrapper.setProps({ today: { ...today, day: 25 } });
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("create")).toBeUndefined();
+  });
+
   it("購入先がなければ作成できない", async () => {
     const wrapper = createSheet([]);
     const submit = wrapper.get('button[type="submit"]');
@@ -99,9 +120,42 @@ describe("購入先を変更（ui.md S-15）", () => {
       wrapper.findAll('button[aria-pressed="true"]').map((b) => b.text()),
     ).toEqual(["スーパー"]);
 
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("change")).toBeUndefined();
+    expect(
+      wrapper.get('button[type="submit"]').attributes("aria-disabled"),
+    ).toBe("true");
+
     await wrapper.findAll("button[aria-pressed]")[1]?.trigger("click");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("change")).toEqual([["s2"]]);
+  });
+
+  it("今の購入先が消えていれば未選択から始め、選ぶまで変更できない（FR-036）", async () => {
+    const wrapper = mount(ChangeStoreSheet, {
+      attachTo: document.body,
+      props: { open: true, stores, currentStoreId: storeId("gone") },
+    });
+    expect(wrapper.findAll('button[aria-pressed="true"]')).toHaveLength(0);
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("change")).toBeUndefined();
+
+    await wrapper.findAll("button[aria-pressed]")[0]?.trigger("click");
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("change")).toEqual([["s1"]]);
+  });
+});
+
+describe("S-10 リストの一覧", () => {
+  it("読み込めなければ、失敗と［再読み込み］を出す", async () => {
+    const wrapper = mount(ListOverview, {
+      props: { today, lists: undefined, failed: true },
+      global: { stubs: { Teleport: true } },
+    });
+    expect(wrapper.text()).toContain("読み込めませんでした");
+    expect(wrapper.text()).not.toContain("利用中のリストなし");
+    await wrapper.get("button.app-button").trigger("click");
+    expect(wrapper.emitted("reload")).toHaveLength(1);
   });
 });
 

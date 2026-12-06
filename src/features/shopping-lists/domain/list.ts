@@ -1,6 +1,7 @@
 import type { StoreId } from "@/features/stores/domain/store";
 import {
   type CalendarDate,
+  compareCalendarDates,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
 import {
@@ -9,7 +10,7 @@ import {
   parseName,
 } from "@/shared/domain/name-policy";
 import type { Brand } from "@/shared/utils/brand";
-import { ok, type Result } from "@/shared/utils/result";
+import { err, ok, type Result } from "@/shared/utils/result";
 
 export type ListId = Brand<string, "ListId">;
 
@@ -88,4 +89,25 @@ export function isActiveList<T extends ActiveList | ClosedList>(
   list: T,
 ): list is T & ActiveList {
   return list.status === "active";
+}
+
+/** 購入予定日に選べるのは今日から先（ui.md S-11）。 */
+export function isSelectablePurchaseDate(
+  date: CalendarDate,
+  today: CalendarDate,
+): boolean {
+  return compareCalendarDates(date, today) >= 0;
+}
+
+export type StoreChangeError =
+  { readonly code: "store-unselected" } | { readonly code: "store-unchanged" };
+
+/** 購入先の変更先を確かめる。今と同じ購入先へは変更しない（FR-017）。 */
+export function checkStoreChange(
+  currentStoreId: StoreId,
+  next: StoreId | null,
+): Result<StoreId, StoreChangeError> {
+  if (next === null) return err({ code: "store-unselected" });
+  if (next === currentStoreId) return err({ code: "store-unchanged" });
+  return ok(next);
 }
