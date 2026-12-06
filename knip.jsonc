@@ -4,5 +4,10 @@
   "ignoreDependencies": ["@lucide/vue"],
   "treatConfigHintsAsErrors": true,
   // test:rules は scripts/with-emulator.mjs を通して vitest を起動するので、knip が script から設定ファイルを見つけられない。
-  "vitest": { "config": ["vitest.config.{js,mjs,ts,cjs,mts,cts}", "vitest.rules.config.ts"] },
+  "vitest": {
+    "config": [
+      "vitest.config.{js,mjs,ts,cjs,mts,cts}",
+      "vitest.rules.config.ts",
+    ],
+  },
 }

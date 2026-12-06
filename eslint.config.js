@@ -1,25 +1,28 @@
-import js from '@eslint/js'
-import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript'
-import prettierConfig from 'eslint-config-prettier'
-import pluginVue from 'eslint-plugin-vue'
-import globals from 'globals'
+import js from "@eslint/js";
+import {
+  defineConfigWithVueTs,
+  vueTsConfigs,
+} from "@vue/eslint-config-typescript";
+import prettierConfig from "eslint-config-prettier";
+import pluginVue from "eslint-plugin-vue";
+import globals from "globals";
 
 export default defineConfigWithVueTs(
   {
-    name: 'app/ignores',
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'docs/**'],
+    name: "app/ignores",
+    ignores: ["dist/**", "coverage/**", "node_modules/**", "docs/**"],
   },
   {
-    name: 'app/globals',
+    name: "app/globals",
     languageOptions: { globals: { ...globals.browser } },
   },
   js.configs.recommended,
-  pluginVue.configs['flat/recommended'],
+  pluginVue.configs["flat/recommended"],
   vueTsConfigs.strictTypeChecked,
   {
-    name: 'app/config-files',
-    files: ['*.config.js', '*.config.ts'],
+    name: "app/config-files",
+    files: ["*.config.js", "*.config.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
   prettierConfig,
-)
+);
