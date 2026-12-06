@@ -1,5 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
 // E2E と dev:emulator では、Auth Emulator をアプリと同じオリジンから使う。オリジンが違うと、WebKit が
@@ -21,7 +22,53 @@ const authEmulatorProxy = authEmulator
 export default defineConfig({
   server: authEmulatorProxy,
   preview: authEmulatorProxy,
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    VitePWA({
+      // 新しい版は、開いている画面を再読み込みせず、アプリを閉じて開き直したときに反映する。
+      // 自動で再読み込みすると、入力中の内容が消える。
+      registerType: "prompt",
+      manifest: {
+        name: "買い物リスト",
+        short_name: "買い物リスト",
+        lang: "ja",
+        start_url: "/",
+        scope: "/",
+        display: "standalone",
+        // tokens.css の --color-bg
+        background_color: "#F8F6F1",
+        theme_color: "#F8F6F1",
+        icons: [
+          { src: "pwa-64x64.png", sizes: "64x64", type: "image/png" },
+          { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
+          { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "pwa-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+      includeAssets: ["favicon.ico", "apple-touch-icon-180x180.png"],
+      workbox: {
+        // Redirect のログインが開くページ（Hosting の /__/auth/、Auth Emulator の /emulator/auth/）を
+        // index.html で置き換えない。
+        navigateFallbackDenylist: [
+          /^\/__\//,
+          ...(authEmulator ? [/^\/emulator\//] : []),
+        ],
+        runtimeCaching: [
+          {
+            // 丸ゴシックは 120 余りのファイル（計 2 MB 余り）に分かれるので、事前に全部は保存せず、読み込んだ分を保存する。
+            urlPattern: /\/assets\/.+\.woff2$/,
+            handler: "CacheFirst",
+            options: { cacheName: "fonts" },
+          },
+        ],
+      },
+    }),
+  ],
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

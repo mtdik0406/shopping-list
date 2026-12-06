@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:emulator": "node scripts/with-emulator.mjs demo-shopping-list-dev \"node scripts/dev-emulator.mjs\"",
     "build": "vue-tsc --build && vite build",
+    "check:pwa": "node scripts/check-pwa-manifest.mjs",
     "preview": "vite preview",
     "storybook": "storybook dev -p 6006 --no-version-updates",
     "build-storybook": "storybook build",
@@ -25,7 +26,7 @@
     "test:rules": "node scripts/with-emulator.mjs demo-shopping-list \"vitest run --config vitest.rules.config.ts\"",
     "test:rules:watch": "node scripts/with-emulator.mjs demo-shopping-list \"vitest --config vitest.rules.config.ts\"",
     "test:e2e": "node scripts/with-emulator.mjs demo-shopping-list-e2e \"playwright test\"",
-    "check": "pnpm run lint && pnpm run lint:deps && pnpm run format:check && pnpm run typecheck && pnpm run lint:style && pnpm run knip && pnpm run test && pnpm run build && pnpm run build-storybook"
+    "check": "pnpm run lint && pnpm run lint:deps && pnpm run format:check && pnpm run typecheck && pnpm run lint:style && pnpm run knip && pnpm run test && pnpm run build && pnpm run check:pwa && pnpm run build-storybook"
   },
   "dependencies": {
     "@fontsource/zen-maru-gothic": "5.3.1",
@@ -63,6 +64,7 @@
     "stylelint-config-standard": "41.1.0",
     "typescript": "6.0.3",
     "vite": "8.4.1",
+    "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2",
     "vue-tsc": "3.3.14"
   },
