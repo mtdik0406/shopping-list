@@ -17,7 +17,7 @@
 
 - pnpm を使い、版は `package.json` の `packageManager`（pnpm 12.23.0）で固定する。
 - `pnpm-workspace.yaml` で次を設定する。
-  - `strictDepBuilds: true`、`allowBuilds: {}`：インストール時のスクリプトは、許可したものだけを実行する（既定はすべて不許可）
+  - `strictDepBuilds` と `allowBuilds`：インストール時のスクリプトは、`allowBuilds` で許可したものだけを実行する（値は `pnpm-workspace.yaml`）
   - `minimumReleaseAge: 1440`：公開から1日未満の版は入れない
 - CI は pnpm のセットアップ用 Action（`require-lockfile: true`）で、`pnpm-lock.yaml` どおりに入れる。Action はコミットの SHA で固定する。
 - `pnpm audit` を PR・main への push・毎週月曜に実行する。本番の依存（`--prod`）は全件、全体は high 以上で失敗とする。

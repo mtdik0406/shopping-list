@@ -1,17 +1,17 @@
-import { parseUsualQuantity, type UsualQuantityError } from './usual-quantity'
-import type { StoreId } from '@/features/stores/domain/store'
-import type { NameError } from '@/shared/domain/name-policy'
-import { parseProductName, toNameKey } from '@/shared/domain/product-name'
-import { err, ok, type Result } from '@/shared/utils/result'
+import { parseUsualQuantity, type UsualQuantityError } from "./usual-quantity";
+import type { StoreId } from "@/features/stores/domain/store";
+import type { NameError } from "@/shared/domain/name-policy";
+import { parseProductName, toNameKey } from "@/shared/domain/product-name";
+import { err, ok, type Result } from "@/shared/utils/result";
 
 interface StapleValues {
-  readonly storeId: StoreId
-  readonly name: string
-  readonly usualQty: number
+  readonly storeId: StoreId;
+  readonly name: string;
+  readonly usualQty: number;
 }
 
 interface Staple extends StapleValues {
-  readonly id: string
+  readonly id: string;
 }
 
 /**
@@ -24,18 +24,27 @@ export function checkStaple(
   input: StapleValues,
 ): Result<
   StapleValues,
-  NameError | UsualQuantityError | { readonly code: 'staple-duplicate'; readonly name: string }
+  | NameError
+  | UsualQuantityError
+  | { readonly code: "staple-duplicate"; readonly name: string }
 > {
-  const name = parseProductName(input.name)
-  if (!name.ok) return name
-  const usualQty = parseUsualQuantity(input.usualQty)
-  if (!usualQty.ok) return usualQty
+  const name = parseProductName(input.name);
+  if (!name.ok) return name;
+  const usualQty = parseUsualQuantity(input.usualQty);
+  if (!usualQty.ok) return usualQty;
 
-  const key = toNameKey(name.value)
+  const key = toNameKey(name.value);
   const duplicate = staples.find(
-    (s) => s.id !== editingId && s.storeId === input.storeId && toNameKey(s.name) === key,
-  )
-  if (duplicate) return err({ code: 'staple-duplicate', name: duplicate.name })
+    (s) =>
+      s.id !== editingId &&
+      s.storeId === input.storeId &&
+      toNameKey(s.name) === key,
+  );
+  if (duplicate) return err({ code: "staple-duplicate", name: duplicate.name });
 
-  return ok({ storeId: input.storeId, name: name.value, usualQty: usualQty.value })
+  return ok({
+    storeId: input.storeId,
+    name: name.value,
+    usualQty: usualQty.value,
+  });
 }
