@@ -37,7 +37,8 @@ async function freePorts(count) {
 }
 
 const base = JSON.parse(readFileSync("firebase.json", "utf8"));
-const [firestore, auth, hub, logging] = await freePorts(4);
+const [firestore, auth, hub, logging, appPort, pocClientPort] =
+  await freePorts(6);
 const config = {
   ...base,
   firestore: { ...base.firestore, rules: resolve(base.firestore.rules) },
@@ -67,7 +68,15 @@ const child = spawn(
     "firestore,auth",
     script,
   ],
-  { stdio: "inherit" },
+  {
+    stdio: "inherit",
+    // E2E のアプリのサーバーも空いているポートで起動する（playwright.config.ts が読む）。
+    env: {
+      ...process.env,
+      E2E_APP_PORT: String(appPort),
+      E2E_POC_CLIENT_PORT: String(pocClientPort),
+    },
+  },
 );
 child.on("error", (error) => {
   rmSync(dir, { recursive: true, force: true });
