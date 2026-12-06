@@ -7,7 +7,7 @@ import {
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
-import { setAsAdmin } from "../../support/env";
+import { mergeAsAdmin, setAsAdmin } from "../../support/env";
 import {
   bumpList,
   itemDoc,
@@ -36,27 +36,17 @@ export async function seedStore(
   return storeId;
 }
 
-/** closedAs を渡すと、その名前の購入先で終了したリストにする。 */
+// リストの作成は購入先の版を、商品の作成・終了はリストの版を、同じ書き込みで1つ進める（ADR 0011・0013）。
+
 export async function seedList(
   env: RulesTestEnvironment,
   groupId: string,
   storeId: string,
-  { closedAs }: { closedAs?: string } = {},
 ): Promise<string> {
+  const p = paths(groupId);
   const listId = randomAutoId();
-  const now = Timestamp.now();
-  const closed = closedAs
-    ? {
-        status: "closed",
-        storeNameAtClose: closedAs,
-        closedAt: now,
-        revision: 1,
-      }
-    : {};
-  await setAsAdmin(env, paths(groupId).list(listId), {
-    ...listDoc("L", storeId, now),
-    ...closed,
-  });
+  await setAsAdmin(env, p.list(listId), listDoc("L", storeId, Timestamp.now()));
+  await mergeAsAdmin(env, p.store(storeId), { revision: increment(1) });
   return listId;
 }
 
@@ -68,17 +58,40 @@ export async function seedItem(
   name: string,
   assigneeUid: string,
 ): Promise<string> {
+  const p = paths(groupId);
   const itemId = await sha256Hex(name);
+  const now = Timestamp.now();
   await setAsAdmin(
     env,
-    paths(groupId).item(listId, itemId),
+    p.item(listId, itemId),
     itemDoc(
       { name, nameKey: name, quantity: 1, assigneeUid },
       `${assigneeUid}:seed`,
-      Timestamp.now(),
+      now,
     ),
   );
+  await mergeAsAdmin(env, p.list(listId), {
+    revision: increment(1),
+    updatedAt: now,
+  });
   return itemId;
+}
+
+/** storeName の購入先で終了したリストにする。 */
+export async function closeSeededList(
+  env: RulesTestEnvironment,
+  groupId: string,
+  listId: string,
+  storeName: string,
+): Promise<void> {
+  const now = Timestamp.now();
+  await mergeAsAdmin(env, paths(groupId).list(listId), {
+    status: "closed",
+    storeNameAtClose: storeName,
+    closedAt: now,
+    revision: increment(1),
+    updatedAt: now,
+  });
 }
 
 export interface SharedSeed {

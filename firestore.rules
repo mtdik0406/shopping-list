@@ -13,9 +13,13 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
 
-    // 呼び名の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+    // 名前・呼び名の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
+    function validName(value, max) {
+      return value is string && value.size() >= 1 && value.size() <= max;
+    }
+
     function validNickname(value) {
-      return value is string && value.size() >= 1 && value.size() <= 200;
+      return validName(value, 200);
     }
 
     // FR-004：サーバーの時刻が期限より前の間だけ有効。作成からちょうど24時間で期限切れ。
@@ -221,20 +225,20 @@ service cloud.firestore {
 
         // 取消（FR-004・006）：期限内の有効な招待だけ。同じ書き込みで宛先を消す。
         allow update: if isAdmin()
-          && unexpired(resource.data)
-          && erasingInvitee(['createdAt', 'status'], 'revoked');
+          && erasingInvitee(['createdAt', 'status'], 'revoked')
+          && unexpired(resource.data);
 
         // 期限切れの招待の宛先を消す（FR-006）。状態は変えない。
         allow update: if isAdmin()
-          && !unexpired(resource.data)
-          && erasingInvitee(['createdAt', 'status'], 'active');
+          && erasingInvitee(['createdAt', 'status'], 'active')
+          && !unexpired(resource.data);
 
         // 参加（FR-006）：宛先の本人が使用済みにし、同じ書き込みで宛先を消す。
         allow update: if joiningByInvitation()
           && invitationId == group().activeInvitationId
           && isInvitee(resource.data)
-          && unexpired(resource.data)
           && erasingInvitee(['createdAt', 'status', 'consumedAt'], 'consumed')
+          && unexpired(resource.data)
           && request.resource.data.consumedAt == request.time;
       }
 
@@ -256,11 +260,6 @@ service cloud.firestore {
 
       function sha256Hex(value) {
         return hashing.sha256(value).toHexString();
-      }
-
-      // 名前の書記素の数（requirements.md 第5章）は Rules で数えられないので、大きさの上限だけを見る。
-      function validName(value, max) {
-        return value is string && value.size() >= 1 && value.size() <= max;
       }
 
       // 操作 ID は書き込んだ本人の UID で始める（ADR 0014）。相手の操作 ID を残したまま商品を変えられない。

@@ -85,15 +85,15 @@ export function readAsAdmin(
   return asAdmin(env, async (db) => (await getDoc(doc(db, path))).data());
 }
 
-/** コレクションの文書を、ID を `id` に入れて返す。 */
+/** コレクションの文書を、文書 ID を `id` に入れて返す（同じ名前の項目より文書 ID を優先する）。 */
 export function listAsAdmin(
   env: RulesTestEnvironment,
   collectionPath: string,
 ): Promise<Record<string, unknown>[]> {
   return asAdmin(env, async (db) =>
     (await getDocs(collection(db, collectionPath))).docs.map((d) => ({
-      id: d.id,
       ...d.data(),
+      id: d.id,
     })),
   );
 }

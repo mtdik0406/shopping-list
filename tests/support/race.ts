@@ -39,8 +39,9 @@ export async function race<T>(
   take();
   const results = await Promise.allSettled(operations);
   for (const result of results) {
-    if (result.status === "rejected" && !accept.includes(codeOf(result.reason)))
-      throw result.reason;
+    if (result.status !== "rejected") continue;
+    const code = codeOf(result.reason);
+    if (code === undefined || !accept.includes(code)) throw result.reason;
   }
   const counted = take();
   const retried = counted.retries > 0;
@@ -49,7 +50,7 @@ export async function race<T>(
     const summary = results.map((r) =>
       r.status === "fulfilled"
         ? summarize(r.value)
-        : `拒否(${codeOf(r.reason)})`,
+        : `拒否(${String(codeOf(r.reason))})`,
     );
     appendFileSync(
       record,
@@ -66,8 +67,9 @@ export function value<T>(result: PromiseSettledResult<T> | undefined): T {
   return result.value;
 }
 
-function codeOf(reason: unknown): string {
-  return String((reason as { code?: unknown } | null)?.code);
+function codeOf(reason: unknown): string | undefined {
+  const code = (reason as { code?: unknown } | null)?.code;
+  return typeof code === "string" ? code : undefined;
 }
 
 function summarize(value: unknown): string {

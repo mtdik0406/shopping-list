@@ -13,8 +13,12 @@ import {
   readAsAdmin as readWith,
   setAsAdmin,
 } from "../../support/env";
-import { groupDoc, memberDoc } from "../../support/firestore/documents";
-import { paths, randomAutoId } from "../../support/firestore/paths";
+import {
+  groupDoc,
+  memberDoc,
+  userDoc,
+} from "../../support/firestore/documents";
+import { paths, randomAutoId, userPath } from "../../support/firestore/paths";
 import type { ClientEvent } from "./client/protocol";
 import { Device, testEnv } from "./emulator";
 
@@ -60,16 +64,24 @@ async function sharedList(
   const now = Timestamp.now();
   const p = paths(groupId);
   // A は、B の招待で参加した後の形にする。
+  const invitationId = randomAutoId();
   await setAsAdmin(env, p.group, {
     ...groupDoc("B", now),
     memberUids: ["B", "A"],
   });
+  await setAsAdmin(env, p.invitation(invitationId), {
+    createdAt: now,
+    status: "consumed",
+    consumedAt: now,
+  });
   await setAsAdmin(env, p.member("B"), memberDoc("B", "B", null, now));
-  await setAsAdmin(
-    env,
-    p.member("A"),
-    memberDoc("A", "A", randomAutoId(), now),
-  );
+  await setAsAdmin(env, p.member("A"), memberDoc("A", "A", invitationId, now));
+  for (const uid of ["A", "B"]) {
+    await setAsAdmin(env, userPath(uid), {
+      ...userDoc(now),
+      currentGroupId: groupId,
+    });
+  }
   const b = await openDevice(browser, "B", false);
   await b.run("購入先", {
     name: "createStore",

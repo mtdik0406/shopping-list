@@ -10,6 +10,14 @@ import {
 import { expect } from "vitest";
 import { INVITATION_TTL } from "../../support/constants";
 
+/** 状態が active で期限内の招待（宛先の有無は問わない）。 */
+export function isUnexpiredActive(invitation: Record<string, unknown>) {
+  return (
+    invitation.status === "active" &&
+    (invitation.createdAt as Timestamp).toMillis() + INVITATION_TTL > Date.now()
+  );
+}
+
 /**
  * 同時の操作の後に、グループについて常に成り立つべきことを確かめる（FR-003〜006）。
  * - メンバーは2人以下で、全員の所属の印がこのグループを指す。
@@ -40,13 +48,7 @@ export async function expectGroupInvariants(
     const invitations = await getDocs(
       collection(db, `groups/${groupId}/invitations`),
     );
-    const active = invitations.docs.filter((d) => {
-      const createdAt = d.get("createdAt") as Timestamp;
-      return (
-        d.get("status") === "active" &&
-        createdAt.toMillis() + INVITATION_TTL > Date.now()
-      );
-    });
+    const active = invitations.docs.filter((d) => isUnexpiredActive(d.data()));
     expect(active.length).toBeLessThanOrEqual(1);
     const activeInvitationId = group.get("activeInvitationId") as string | null;
     if (active[0]) expect(activeInvitationId).toBe(active[0].id);

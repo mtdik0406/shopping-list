@@ -25,7 +25,12 @@ import {
   removeMember,
 } from "../../support/poc-02/operations";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
-import { seedItem, seedList, seedStore } from "./shared-writes";
+import {
+  closeSeededList,
+  seedItem,
+  seedList,
+  seedStore,
+} from "./shared-writes";
 
 let env: RulesTestEnvironment;
 
@@ -55,13 +60,14 @@ async function twoMembersWithLists(): Promise<Lists> {
   await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
   const storeId = await seedStore(env, s.groupId, "S");
   const l1 = await seedList(env, s.groupId, storeId);
-  const l2 = await seedList(env, s.groupId, storeId, { closedAs: "S" });
+  const l2 = await seedList(env, s.groupId, storeId);
   const items = {
     a: await seedItem(env, s.groupId, l1, "a", "A"),
     b1: await seedItem(env, s.groupId, l1, "b1", "B"),
     b2: await seedItem(env, s.groupId, l1, "b2", "B"),
     h: await seedItem(env, s.groupId, l2, "h", "B"),
   };
+  await closeSeededList(env, s.groupId, l2, "S");
   return { ...s, l1, l2, items };
 }
 

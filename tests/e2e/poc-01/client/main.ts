@@ -179,8 +179,13 @@ async function reconcile(): Promise<OperationRecord[]> {
 
 window.client = {
   start(options) {
-    // 投げた例外は、呼び出した page.evaluate の失敗になる。
-    assertDemoProject(options.projectId);
+    try {
+      assertDemoProject(options.projectId);
+    } catch (error) {
+      return Promise.reject(
+        error instanceof Error ? error : new Error(String(error)),
+      );
+    }
     uid = options.uid;
     const app = initializeApp({ projectId: options.projectId, apiKey: "demo" });
     db = initializeFirestore(app, {

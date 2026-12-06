@@ -23,7 +23,7 @@ import {
   revokeInvitation,
 } from "../../support/poc-02/operations";
 import { groupWithInvitation } from "../../support/scenario";
-import { expectGroupInvariants } from "./invariants";
+import { expectGroupInvariants, isUnexpiredActive } from "./invariants";
 import { rawCreateInvitation, rawJoin } from "./raw";
 import { setInvitationAge, settle } from "./scenario";
 // Emulator の時刻を操作できないので、期限の前後は通信の遅れより十分に大きい幅で作る。
@@ -43,16 +43,9 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-/** 状態が active で期限内の招待（宛先の有無は問わない）。 */
 async function activeInvitations(groupId: string) {
   const invitations = await listAsAdmin(env, `groups/${groupId}/invitations`);
-  return invitations
-    .filter(
-      (d) =>
-        d.status === "active" &&
-        (d.createdAt as Timestamp).toMillis() + INVITATION_TTL > Date.now(),
-    )
-    .map((d) => d.id);
+  return invitations.filter(isUnexpiredActive).map((d) => d.id);
 }
 
 async function invitation(groupId: string, invitationId: string) {

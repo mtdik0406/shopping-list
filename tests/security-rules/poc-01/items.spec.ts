@@ -557,10 +557,10 @@ describe("P01-06 同じ操作 ID の再送", () => {
     const added = await add(s, s.a, s.listId, "牛乳", 2, "A", opId);
     if (added.type !== "added") throw new Error(added.type);
     const batch = writeBatch(s.a);
-    batch.set(doc(s.a, `groups/${s.groupId}/lists/${s.listId}/ops/${opId}`), {
-      itemId: added.itemId,
-      createdAt: serverTimestamp(),
-    });
+    batch.set(
+      doc(s.a, `groups/${s.groupId}/lists/${s.listId}/ops/${opId}`),
+      opDoc(added.itemId),
+    );
     batch.update(doc(s.a, `groups/${s.groupId}/lists/${s.listId}`), bumpList());
     await assertFails(batch.commit());
   });
