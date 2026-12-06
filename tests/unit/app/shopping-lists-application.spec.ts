@@ -288,6 +288,10 @@ describe("商品の編集と削除（FR-018）", () => {
       members,
       "x1",
     );
+    // 何も変えなければ書かない。
+    expect(
+      await editListItem(lists, target, active, [item, egg], egg, {}, members),
+    ).toEqual(ok(itemId("i2")));
     expect(lists.editItem).toHaveBeenCalledWith(
       target.groupId,
       target.listId,

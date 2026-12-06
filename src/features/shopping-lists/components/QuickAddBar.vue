@@ -111,6 +111,7 @@ function onFocusout(event: FocusEvent) {
         :aria-controls="showPanel ? panelId : undefined"
         :aria-expanded="showPanel"
         @focus="panelOpen = true"
+        @input="panelOpen = true"
         @keydown.esc="panelOpen = false"
       />
       <button

@@ -5,6 +5,7 @@ import { acceptsChanges } from "@/features/shopping-lists/domain/list";
 import {
   isLastOperation,
   newOpId,
+  sameOperator,
 } from "@/features/shopping-lists/domain/op-id";
 import {
   quickAddCandidates,
@@ -87,16 +88,24 @@ describe("表示中の担当の商品（FR-023・ui.md S-12）", () => {
     expect(summary.unpurchased.map((i) => i.assigneeUid)).toContain(former);
   });
 
-  it("行は追加順（ui.md S-12）。時刻のない以前の商品は先頭、同じ時刻は ID の順", () => {
-    const at = (name: string, ms: number | null): ListItem => ({
+  it("行は追加順（ui.md S-12）。時刻のない以前の商品は先頭、同じ時刻は名前の順", () => {
+    const at = (name: string, id: string, ms: number | null): ListItem => ({
       ...item(name, "a"),
+      id: itemId(id),
       createdAt: ms === null ? null : new Date(ms),
     });
     const summary = summarizeView(
-      [at("ねぎ", 2), at("かぶ", 1), at("あじ", 2), at("昔", null)],
+      [
+        at("ねぎ", "1", 2),
+        at("かぶ", "2", 1),
+        at("あじ", "3", 2),
+        at("昔", "4", null),
+        at("いか", "5", null),
+      ],
       { type: "all" },
     );
     expect(summary.unpurchased.map((i) => i.name)).toEqual([
+      "いか",
       "昔",
       "かぶ",
       "あじ",
@@ -145,6 +154,11 @@ describe("購入チェックの前提", () => {
     expect(isLastOperation("a:x1", newOpId(a, "x1"))).toBe(true);
     expect(isLastOperation("b:y1", newOpId(a, "x1"))).toBe(false);
     expect(isLastOperation(undefined, newOpId(a, "x1"))).toBe(false);
+  });
+
+  it("取り消せない原因が自分の操作かを、操作 ID の UID の部分で見分ける", () => {
+    expect(sameOperator("a:y1", newOpId(a, "x1"))).toBe(true);
+    expect(sameOperator("b:y1", newOpId(a, "x1"))).toBe(false);
   });
 });
 

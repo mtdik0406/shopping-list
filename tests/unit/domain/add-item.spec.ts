@@ -134,18 +134,27 @@ describe("AC-12 商品の編集（FR-018・019・022）", () => {
   };
   const items = [milk, egg];
   const edit = (
-    input: Partial<{ name: string; quantity: number; assigneeUid: string }>,
+    changes: Partial<{ name: string; quantity: number; assigneeUid: string }>,
   ) =>
     checkItemEdit(
       items,
       egg,
       {
-        name: input.name ?? "卵",
-        quantity: input.quantity ?? 1,
-        assigneeUid: uid(input.assigneeUid ?? "c"),
+        ...(changes.name === undefined ? {} : { name: changes.name }),
+        ...(changes.quantity === undefined
+          ? {}
+          : { quantity: changes.quantity }),
+        ...(changes.assigneeUid === undefined
+          ? {}
+          : { assigneeUid: uid(changes.assigneeUid) }),
       },
       members,
     );
+
+  it("変えた項目だけを返す。何も変えなければ空", () => {
+    expect(edit({ quantity: 3 })).toEqual({ ok: true, value: { quantity: 3 } });
+    expect(edit({})).toEqual({ ok: true, value: {} });
+  });
 
   it("名前・数量・担当を確かめて返す", () => {
     expect(edit({ name: " 生卵 ", quantity: 3, assigneeUid: "a" })).toEqual({

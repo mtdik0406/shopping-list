@@ -28,8 +28,8 @@ import {
   labelAssignee,
 } from "@/features/shopping-lists/domain/assignee";
 import type {
+  ItemChanges,
   ItemId,
-  ItemValues,
   ListItem,
 } from "@/features/shopping-lists/domain/item";
 import {
@@ -45,6 +45,7 @@ import {
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
 import type { StapleEntry } from "@/features/staples/application/staple-reader";
+import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
@@ -85,7 +86,8 @@ const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
 const editingId = ref<ItemId | undefined>();
 const editOpen = ref(false);
 let saving = false;
-let adding = false;
+// 送信中の追加の名前（正規化後）。確定するまで入力欄を空にしないので、同じ名前を続けて送ると合算してしまう。
+const adding = new Set<string>();
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
@@ -243,9 +245,9 @@ function addedMessage({ outcome }: AddedToList): string {
 }
 
 async function add(name: string, quantity: number | null) {
-  // 確定するまで入力欄を空にしないので、続けて押した追加を合算しないよう、確定を待つ。
-  if (adding || state.value.type !== "ready") return;
-  adding = true;
+  const key = toNameKey(name);
+  if (adding.has(key) || state.value.type !== "ready") return;
+  adding.add(key);
   const submitted = quickText.value;
   let result;
   try {
@@ -265,7 +267,7 @@ async function add(name: string, quantity: number | null) {
     showToast("追加できませんでした");
     return;
   } finally {
-    adding = false;
+    adding.delete(key);
   }
   if (!result.ok) {
     const { error } = result;
@@ -279,7 +281,12 @@ async function add(name: string, quantity: number | null) {
   addError.value = undefined;
   if (quickText.value === submitted) quickText.value = "";
   const added = result.value;
-  if (added.outcome.type !== "already-applied")
+  // 表示中の担当に出ない行を光らせると、後で表示を切り替えたときに光るので、出る行だけにする。
+  if (
+    added.outcome.type === "added" ||
+    (added.outcome.type === "merged" &&
+      inView(added.outcome, assigneeView.value))
+  )
     flash.value = {
       itemId: added.outcome.itemId,
       seq: (flash.value?.seq ?? 0) + 1,
@@ -299,8 +306,14 @@ async function undo(added: AddedToList) {
       showToast("取り消しました");
       return;
     }
-    if (result.error.code === "changed-by-other") {
-      showToast("相手が変更したため取り消せませんでした");
+    const reason = {
+      "changed-by-other": "相手が変更したため取り消せませんでした",
+      "changed-by-self": "後から変更したため取り消せませんでした",
+      "item-not-found": "商品がないため取り消せませんでした",
+      "list-not-active": undefined,
+    }[result.error.code];
+    if (reason !== undefined) {
+      showToast(reason);
       return;
     }
   } catch {
@@ -324,7 +337,7 @@ function openItem(item: ListItem) {
   editOpen.value = true;
 }
 
-async function saveItem(values: ItemValues) {
+async function saveItem(changes: ItemChanges) {
   const item = editingItem.value;
   if (saving || state.value.type !== "ready" || !item) return;
   saving = true;
@@ -335,7 +348,7 @@ async function saveItem(values: ItemValues) {
       state.value.list,
       state.value.items,
       item,
-      values,
+      changes,
       memberUids.value,
     );
     if (result.ok) {

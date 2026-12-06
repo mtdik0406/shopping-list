@@ -145,35 +145,54 @@ export function checkItemRename(
 export type ItemEditError =
   NameError | QuantityError | AssigneeError | ItemDuplicate;
 
+/** 編集で変えた項目。変えていない項目は、相手の変更を上書きしないよう書かない。 */
+export interface ItemChanges {
+  readonly name?: string;
+  readonly quantity?: number;
+  readonly assigneeUid?: UserUid;
+}
+
+/** 確かめた後の、変えた項目。 */
 export interface ItemEdit {
-  readonly name: ProductName;
-  readonly quantity: Quantity;
-  readonly assigneeUid: UserUid;
+  readonly name?: ProductName;
+  readonly quantity?: Quantity;
+  readonly assigneeUid?: UserUid;
 }
 
 /**
- * 商品の名前・数量・担当の変更を確かめる（FR-018・019・022）。
+ * 商品の名前・数量・担当の変更を、今の商品に当てて確かめる（FR-018・019・022）。
  * 以前のメンバーの担当は、変えなければ残せる。ただし正規化後の名前が変わると商品を作り直すので、
  * 担当を所属メンバーにする必要がある（ADR 0012）。
  */
 export function checkItemEdit(
   items: readonly ListItem[],
   item: ListItem,
-  input: ItemValues,
+  changes: ItemChanges,
   memberUids: readonly UserUid[],
 ): Result<ItemEdit, ItemEditError> {
-  const name = checkItemRename(items, item.id, input.name);
-  if (!name.ok) return name;
-  const quantity = parseQuantity(input.quantity);
-  if (!quantity.ok) return quantity;
+  let name: ProductName | undefined;
+  if (changes.name !== undefined) {
+    const checked = checkItemRename(items, item.id, changes.name);
+    if (!checked.ok) return checked;
+    name = checked.value;
+  }
+  let quantity: Quantity | undefined;
+  if (changes.quantity !== undefined) {
+    const checked = parseQuantity(changes.quantity);
+    if (!checked.ok) return checked;
+    quantity = checked.value;
+  }
+  const assigneeUid = changes.assigneeUid ?? item.assigneeUid;
   const keepsFormer =
-    input.assigneeUid === item.assigneeUid &&
-    toNameKey(name.value) === toNameKey(item.name);
-  if (!keepsFormer && !memberUids.includes(input.assigneeUid))
+    assigneeUid === item.assigneeUid &&
+    (name === undefined || toNameKey(name) === toNameKey(item.name));
+  if (!keepsFormer && !memberUids.includes(assigneeUid))
     return err({ code: "assignee-not-member" });
   return ok({
-    name: name.value,
-    quantity: quantity.value,
-    assigneeUid: input.assigneeUid,
+    ...(name === undefined ? {} : { name }),
+    ...(quantity === undefined ? {} : { quantity }),
+    ...(changes.assigneeUid === undefined
+      ? {}
+      : { assigneeUid: changes.assigneeUid }),
   });
 }

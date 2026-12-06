@@ -56,7 +56,12 @@ interface UndoTarget {
   readonly previous: ItemState | null;
 }
 
-export type UndoError = ListNotActive | { readonly code: "changed-by-other" };
+/** 取り消しの前に、商品が消えた・相手が変えた・自分が後から変えた。 */
+export type UndoError =
+  | ListNotActive
+  | { readonly code: "item-not-found" }
+  | { readonly code: "changed-by-other" }
+  | { readonly code: "changed-by-self" };
 
 export type EditItemError =
   | ListNotActive
@@ -113,8 +118,9 @@ export interface ShoppingListRepository {
     opId: OpId,
   ): Promise<Result<void, UndoError>>;
   /**
-   * 名前・数量・担当を変える。正規化後の名前が変わるときは、追加の時刻を引き継いで新しい ID の文書へ移し、
-   * 移す先があれば拒否する（FR-018、ADR 0012）。変えた後の商品の ID を返す。
+   * 変えた項目だけを書く。正規化後の名前が変わるときは、移す時点のサーバーの商品に変えた項目を当て、
+   * 追加の時刻を引き継いで新しい ID の文書へ移し、移す先があれば拒否する（FR-018、ADR 0012）。
+   * 変えた後の商品の ID を返す。
    */
   editItem(
     groupId: GroupId,

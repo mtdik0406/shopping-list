@@ -279,3 +279,90 @@ test("追加の時刻を持たない以前の商品は先頭に並び、チェ�
     createdAt: expect.any(Timestamp),
   });
 });
+
+test("別の候補を続けて押すと、どれも追加する", async ({ page }) => {
+  const s = await setUp(page);
+  await input(page).click();
+  const panel = page.getByRole("region", { name: "スーパーの定番" });
+  // 前の追加が確定する前に、次の候補を押す。
+  await panel.getByRole("button", { name: "牛乳 ×2" }).click();
+  await panel.getByRole("button", { name: "納豆" }).click();
+  await expect(rowNames(page)).toHaveCount(2);
+  expect(await s.item("牛乳")).toMatchObject({ quantity: 2 });
+  expect(await s.item("納豆")).toMatchObject({ quantity: 1 });
+});
+
+test("編集シートの保存は変えた項目だけを書き、開いている間の相手の変更を残す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await page.getByRole("button", { name: "すべて" }).click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+
+  // 担当だけを変える間に、相手が数量を変える。
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await mergeAsAdmin(env, await s.itemPath("卵"), { quantity: 3 });
+  await sheet.getByRole("button", { name: PARTNER }).click();
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("保存しました")).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({
+    quantity: 3,
+    assigneeUid: PARTNER_UID,
+  });
+
+  // 名前だけを変えて移す間に、相手が数量を変える。移した商品は移す時点の数量を持つ。
+  await page.getByRole("button", { name: /^卵( |$)/ }).click();
+  await mergeAsAdmin(env, await s.itemPath("卵"), { quantity: 5 });
+  await sheet.getByLabel("商品名").fill("生卵");
+  await sheet.getByRole("button", { name: "保存" }).click();
+  await expect(rowNames(page)).toHaveText(["生卵"]);
+  expect(await s.item("生卵")).toMatchObject({
+    quantity: 5,
+    assigneeUid: PARTNER_UID,
+  });
+});
+
+test("追加の後に自分が変えた商品は取り消さず、自分の変更だと示す", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await mergeAsAdmin(env, await s.itemPath("卵"), {
+    purchased: true,
+    lastOpId: `${s.uid}:later`,
+  });
+  await expect(page.getByRole("button", { name: /^卵、/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "取り消す" }).click();
+  await expect(
+    page.getByText("後から変更したため取り消せませんでした"),
+  ).toBeVisible();
+  expect(await s.item("卵")).toBeDefined();
+});
+
+test("表示中の担当に出ない行へ合算しても、後で表示を切り替えたときに光らせない", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+  await setAsAdmin(
+    env,
+    await s.itemPath("豆腐"),
+    itemDoc(
+      { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: PARTNER_UID },
+      `${PARTNER_UID}:seed`,
+      Timestamp.now(),
+    ),
+  );
+  await type(page, "豆腐");
+  await expect(
+    page.getByText(`豆腐 ×2（合算）（担当 ${PARTNER}）`),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "すべて" }).click();
+  await expect(rowNames(page)).toHaveText(["豆腐"]);
+  await expect(page.locator("main li .flash")).toHaveCount(0);
+});

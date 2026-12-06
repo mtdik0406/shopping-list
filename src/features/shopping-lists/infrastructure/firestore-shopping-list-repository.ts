@@ -19,7 +19,7 @@ import {
   type ListItem,
   mergeInto,
 } from "../domain/item";
-import { isLastOperation } from "../domain/op-id";
+import { isLastOperation, sameOperator } from "../domain/op-id";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
@@ -292,11 +292,14 @@ export function firestoreShoppingListRepository(
         if ((await tx.get(list)).get("status") !== "active")
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(itemDoc);
-        if (
-          !current.exists() ||
-          !isLastOperation(current.get("lastOpId") as string, addOpId)
-        )
-          return err({ code: "changed-by-other" } as const);
+        if (!current.exists()) return err({ code: "item-not-found" } as const);
+        const lastOpId = current.get("lastOpId") as string;
+        if (!isLastOperation(lastOpId, addOpId))
+          return err({
+            code: sameOperator(lastOpId, addOpId)
+              ? "changed-by-self"
+              : "changed-by-other",
+          } as const);
         if (previous === null) {
           tx.delete(itemDoc);
         } else {
@@ -315,12 +318,11 @@ export function firestoreShoppingListRepository(
     async editItem(groupId, listId, itemId, edit, opId) {
       const list = listRef(groupId, listId);
       const from = doc(list, "items", itemId);
-      const nextId = await itemIdOf(edit.name);
+      const nextId =
+        edit.name === undefined ? itemId : await itemIdOf(edit.name);
       const to = doc(list, "items", nextId);
       const values = {
-        name: edit.name,
-        quantity: edit.quantity,
-        assigneeUid: edit.assigneeUid,
+        ...edit,
         updatedAt: serverTimestamp(),
         lastOpId: opId,
       };
@@ -329,7 +331,7 @@ export function firestoreShoppingListRepository(
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(from);
         if (!current.exists()) return err({ code: "item-not-found" } as const);
-        if (nextId === itemId) {
+        if (edit.name === undefined || nextId === itemId) {
           tx.update(from, values);
         } else {
           const target = await tx.get(to);
@@ -348,9 +350,11 @@ export function firestoreShoppingListRepository(
           const createdAt = current.get("createdAt") as Timestamp | undefined;
           tx.delete(from);
           tx.set(to, {
+            quantity: current.get("quantity") as number,
+            assigneeUid: current.get("assigneeUid") as string,
+            purchased: current.get("purchased") as boolean,
             ...values,
             nameKey: toNameKey(edit.name),
-            purchased: current.get("purchased") as boolean,
             createdAt: createdAt ?? serverTimestamp(),
           });
           tx.set(doc(list, "ops", opId), {

@@ -69,11 +69,13 @@ export interface ViewSummary {
   readonly completion: Completion;
 }
 
-// 時刻を持たない以前の商品は先頭に置き、同じ時刻の商品は ID の順にして、更新のたびに行が動かないようにする。
+const collator = new Intl.Collator("ja");
+
+// 時刻を持たない以前の商品は先頭に置き、同じ時刻の商品は名前の順にして、更新のたびに行が動かないようにする。
 function byAddedOrder(a: ListItem, b: ListItem): number {
   const at = (item: ListItem) => item.createdAt?.getTime() ?? 0;
   if (at(a) !== at(b)) return at(a) - at(b);
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  return collator.compare(a.name, b.name);
 }
 
 /** 行は追加順（ui.md S-12）。 */

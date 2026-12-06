@@ -8,6 +8,11 @@ export function newOpId(uid: UserUid, unique: string): OpId {
   return `${uid}:${unique}` as OpId;
 }
 
+/** 操作 ID の UID の部分。同じ人の操作かを見分ける。 */
+export function sameOperator(a: string, b: OpId): boolean {
+  return a.split(":")[0] === b.split(":")[0];
+}
+
 /** 取り消せるのは、商品の最後の操作がその追加・合算のときだけ（ADR 0014）。 */
 export function isLastOperation(
   lastOpId: string | undefined,

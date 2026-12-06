@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { Minus, Plus } from "@lucide/vue";
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import type { Member } from "../domain/assignee";
-import { checkItemEdit, type ItemValues, type ListItem } from "../domain/item";
-import { MAX_QUANTITY } from "../domain/quantity";
+import {
+  checkItemEdit,
+  type ItemChanges,
+  type ItemValues,
+  type ListItem,
+} from "../domain/item";
+import { parseQuantity } from "../domain/quantity";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
@@ -18,18 +23,21 @@ const props = defineProps<{
   viewerUid: UserUid;
 }>();
 
-const emit = defineEmits<{ save: [values: ItemValues]; delete: [] }>();
+const emit = defineEmits<{ save: [changes: ItemChanges]; delete: [] }>();
 
 const name = ref("");
 const quantity = ref(1);
 const assigneeUid = ref<UserUid>(props.viewerUid);
 const confirming = ref(false);
+// 開いた時の値。保存では、ここから変えた項目だけを渡し、開いている間の相手の変更を上書きしない。
+const opened = shallowRef<ItemValues>(props.item);
 
 // 開くたびに商品の今の値に戻す。
 watch(
   open,
   (value) => {
     if (!value) return;
+    opened.value = props.item;
     name.value = props.item.name;
     quantity.value = props.item.quantity;
     assigneeUid.value = props.item.assigneeUid;
@@ -46,18 +54,27 @@ const choices = computed(() =>
   ),
 );
 
+const changes = computed((): ItemChanges => ({
+  ...(name.value === opened.value.name ? {} : { name: name.value }),
+  ...(quantity.value === opened.value.quantity
+    ? {}
+    : { quantity: quantity.value }),
+  ...(assigneeUid.value === opened.value.assigneeUid
+    ? {}
+    : { assigneeUid: assigneeUid.value }),
+}));
+
 const checked = computed(() =>
   checkItemEdit(
     props.items,
     props.item,
-    {
-      name: name.value,
-      quantity: quantity.value,
-      assigneeUid: assigneeUid.value,
-    },
+    changes.value,
     props.members.map((m) => m.uid),
   ),
 );
+
+const canDecrease = computed(() => parseQuantity(quantity.value - 1).ok);
+const canIncrease = computed(() => parseQuantity(quantity.value + 1).ok);
 
 const nameError = computed(() => {
   if (checked.value.ok) return undefined;
@@ -82,12 +99,7 @@ const unavailableReason = computed(() => {
 });
 
 function save() {
-  if (!checked.value.ok) return;
-  emit("save", {
-    name: name.value,
-    quantity: quantity.value,
-    assigneeUid: assigneeUid.value,
-  });
+  if (checked.value.ok) emit("save", changes.value);
 }
 </script>
 
@@ -107,7 +119,7 @@ function save() {
             type="button"
             class="step"
             aria-label="数量を減らす"
-            :disabled="quantity <= 1"
+            :disabled="!canDecrease"
             @click="quantity--"
           >
             <Minus :size="22" aria-hidden="true" />
@@ -117,7 +129,7 @@ function save() {
             type="button"
             class="step"
             aria-label="数量を増やす"
-            :disabled="quantity >= MAX_QUANTITY"
+            :disabled="!canIncrease"
             @click="quantity++"
           >
             <Plus :size="22" aria-hidden="true" />
