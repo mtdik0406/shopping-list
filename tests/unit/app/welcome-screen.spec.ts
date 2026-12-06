@@ -2,8 +2,11 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import WelcomeScreen from "@/features/groups/components/WelcomeScreen.vue";
 
-function screen(initialNickname: string) {
-  return mount(WelcomeScreen, { props: { initialNickname } });
+function screen(initialNickname: string, notAllowed = false) {
+  return mount(WelcomeScreen, {
+    props: { initialNickname, notAllowed },
+    attachTo: document.body,
+  });
 }
 
 describe("S-02 はじめに", () => {
@@ -35,5 +38,24 @@ describe("S-02 はじめに", () => {
     expect(wrapper.find(".text-field-error").exists()).toBe(false);
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("create")).toBeUndefined();
+  });
+
+  it("作成を拒否されたら、何が起きたかとどうすればよいかを、焦点を移して出す", () => {
+    const wrapper = screen("花子", true);
+    const banner = wrapper.get(".error-banner");
+    expect(banner.text()).toContain(
+      "このアカウントではグループを作成できません",
+    );
+    expect(banner.text()).toContain("招待を受けて参加してください");
+    expect(banner.attributes("role")).toBeUndefined();
+    expect(banner.attributes("aria-live")).toBeUndefined();
+    expect(document.activeElement).toBe(banner.element);
+    wrapper.unmount();
+  });
+
+  it("拒否されていなければ出さない", () => {
+    const wrapper = screen("花子");
+    expect(wrapper.find(".error-banner").exists()).toBe(false);
+    wrapper.unmount();
   });
 });

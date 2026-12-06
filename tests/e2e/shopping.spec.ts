@@ -30,7 +30,7 @@ async function signUp(page: Page) {
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account.displayName);
+  await createGroup(page, account);
   const { group, adminUid } = await findGroupByAdminNickname(
     env,
     account.displayName,
