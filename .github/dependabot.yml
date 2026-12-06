@@ -6,6 +6,13 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
+      # 開発用依存のパッチ版だけの更新。auto-merge の対象（.github/workflows/dependabot-auto-merge.yml）。
+      # 先に一致したグループに入るので、minor-and-patch より前に置く。
+      # 本番の bundle・デプロイ・Firebase の SDK に関わるものは、人が merge する。
+      development-patch:
+        dependency-type: development
+        update-types: [patch]
+        exclude-patterns: ["firebase*", "@firebase/*", "vite", "@vitejs/*"]
       minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: github-actions
