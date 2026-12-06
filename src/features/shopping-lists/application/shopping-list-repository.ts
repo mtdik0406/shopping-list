@@ -16,11 +16,10 @@ export type OpenedList =
     }
   | { readonly type: "missing" };
 
-/** 削除中（deleting）のリストは含めない（ADR 0011）。closedAt は利用中なら null。 */
-export type ListEntry = (ActiveList | ClosedList) & {
-  readonly id: ListId;
-  readonly closedAt: Date | null;
-};
+/** 削除中（deleting）のリストは含めない（ADR 0011）。 */
+export type ListEntry =
+  | (ActiveList & { readonly id: ListId; readonly closedAt: null })
+  | (ClosedList & { readonly id: ListId; readonly closedAt: Date });
 
 export type CreateListError = { readonly code: "store-not-found" };
 

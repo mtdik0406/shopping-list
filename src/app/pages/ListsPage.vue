@@ -82,7 +82,7 @@ const cards = computed<readonly ListCardView[] | undefined>(() => {
 const history = computed<readonly HistoryMonthView[] | undefined>(() => {
   if (!lists.value || !stores.value) return undefined;
   const closed = lists.value.flatMap((list) =>
-    list.closedAt === null ? [] : [{ ...list, closedAt: list.closedAt }],
+    isActiveList(list) ? [] : [list],
   );
   return groupHistoryByMonth(closed).map((month) => ({
     ...month,

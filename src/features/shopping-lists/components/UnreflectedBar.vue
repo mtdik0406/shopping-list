@@ -18,11 +18,11 @@ watch(open, (value, previous) => {
 function reasonOf(check: UnreflectedCheck): string {
   switch (check.reason) {
     case "closed":
-      return `「${check.listName}」は終了済み`;
+      return `『${check.listName}』は終了済み`;
     case "deleted":
-      return `「${check.listName}」は削除済み`;
+      return `『${check.listName}』は削除済み`;
     case "unknown":
-      return `「${check.listName}」`;
+      return `『${check.listName}』`;
   }
 }
 </script>

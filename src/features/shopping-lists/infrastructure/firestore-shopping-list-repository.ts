@@ -16,7 +16,10 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import type { ShoppingListRepository } from "../application/shopping-list-repository";
+import type {
+  ListEntry,
+  ShoppingListRepository,
+} from "../application/shopping-list-repository";
 import type { ItemId } from "../domain/item";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
@@ -122,12 +125,14 @@ export function firestoreShoppingListRepository(
           observer.next(
             [...snapshot.docs]
               .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
-              .flatMap((d) => {
+              .flatMap((d): ListEntry[] => {
                 const list = toList(d);
-                if (!list) return [];
-                return [
-                  { ...list, id: d.id as ListId, closedAt: closedAtOf(d) },
-                ];
+                const id = d.id as ListId;
+                if (list?.status === "active")
+                  return [{ ...list, id, closedAt: null }];
+                const closedAt = closedAtOf(d);
+                // 終了の時刻がない異常データは、履歴に並べられないので出さない。
+                return list && closedAt ? [{ ...list, id, closedAt }] : [];
               }),
           );
         },
@@ -312,7 +317,16 @@ export function firestoreShoppingListRepository(
       );
       if (!started.ok) return started;
       return online(async () => {
-        await finishDeleting(list);
+        try {
+          await finishDeleting(list);
+        } catch (error) {
+          // 相手の端末が同時に削除の続きを行い、先に消し終えると、こちらの書き込みは拒否される。
+          if (
+            codeOf(error) !== "permission-denied" ||
+            (await getDocFromServer(list)).exists()
+          )
+            throw error;
+        }
         return ok(undefined);
       });
     },

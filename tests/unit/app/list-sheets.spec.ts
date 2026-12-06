@@ -244,13 +244,18 @@ describe("S-10 リストのカード", () => {
 });
 
 describe("S-15 その他", () => {
+  const active = {
+    name: "11月23日（月）",
+    storeId: storeId("s1"),
+    status: "active" as const,
+  };
   const labels = (wrapper: ReturnType<typeof mount>) =>
     wrapper.findAll("button.action").map((b) => b.text());
 
   it("利用中は購入先の変更・買い物を終える・リストを削除", async () => {
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
-      props: { open: true, status: "active" },
+      props: { open: true, list: active },
     });
     expect(labels(wrapper)).toEqual([
       "購入先を変更",
@@ -266,7 +271,10 @@ describe("S-15 その他", () => {
   it("終了済みは履歴を削除だけ", () => {
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
-      props: { open: true, status: "closed" },
+      props: {
+        open: true,
+        list: { ...active, status: "closed", storeNameAtClose: "店" },
+      },
     });
     expect(labels(wrapper)).toEqual(["履歴を削除"]);
   });
@@ -275,7 +283,7 @@ describe("S-15 その他", () => {
     document.documentElement.style.setProperty("--dur-toast", "3200ms");
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
-      props: { open: true, status: "active", unavailableReason: "使えません" },
+      props: { open: true, list: active, unavailableReason: "使えません" },
     });
     const finish = wrapper.findAll("button.action")[1];
     expect(finish?.attributes("aria-disabled")).toBe("true");
@@ -308,8 +316,8 @@ describe("反映されていません（ui.md 6.1）", () => {
           i.get(".unreflected-reason").text(),
         ]),
     ).toEqual([
-      ["牛乳", "「11月23日（月）」は終了済み"],
-      ["卵", "「週末」は削除済み"],
+      ["牛乳", "『11月23日（月）』は終了済み"],
+      ["卵", "『週末』は削除済み"],
     ]);
     expect(wrapper.emitted("acknowledge")).toBeUndefined();
     await wrapper.get("button[aria-label='閉じる']").trigger("click");

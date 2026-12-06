@@ -177,11 +177,7 @@ watch(opened, (next, previous) => {
     void router.push({ name: "lists" });
     return;
   }
-  if (
-    previous.list.status === "active" &&
-    next.list.status === "closed" &&
-    !ownClose
-  )
+  if (acceptsChanges(previous.list) && !acceptsChanges(next.list) && !ownClose)
     showToast("このリストは終了しました");
 });
 
@@ -383,7 +379,7 @@ async function changeStore(storeId: StoreId) {
   <template v-if="readyList">
     <ListActionsSheet
       v-model:open="actionsOpen"
-      :status="readyList.status"
+      :list="readyList"
       :unavailable-reason="unavailableReason"
       @change-store="openChangeStore"
       @finish="askFinish"
@@ -393,9 +389,7 @@ async function changeStore(storeId: StoreId) {
       v-model:open="confirmingDelete"
       :title="`『${readyList.name}』を削除しますか`"
       :message="deleteMessage"
-      :confirm-label="
-        readyList.status === 'active' ? 'リストを削除' : '履歴を削除'
-      "
+      :confirm-label="activeList ? 'リストを削除' : '履歴を削除'"
       danger
       @confirm="remove"
     />

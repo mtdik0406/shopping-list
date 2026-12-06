@@ -422,7 +422,7 @@ test("P01-04 オフラインのチェックが相手の終了の後に届くと�
   await page.getByRole("button", { name: "確認" }).click();
   const sheet = page.getByRole("dialog", { name: "反映されていません" });
   await expect(sheet).toContainText("牛乳");
-  await expect(sheet).toContainText(`「${LIST_NAME}」は終了済み`);
+  await expect(sheet).toContainText(`『${LIST_NAME}』は終了済み`);
   await sheet.getByRole("button", { name: "閉じる" }).click();
   await expect(page.getByText("1件 反映されていません")).toHaveCount(0);
 });
@@ -451,5 +451,5 @@ test("P01-08 オフラインのチェックが相手の削除の後に届くと�
   await page.getByRole("button", { name: "確認" }).click();
   const sheet = page.getByRole("dialog", { name: "反映されていません" });
   await expect(sheet).toContainText("牛乳");
-  await expect(sheet).toContainText(`「${LIST_NAME}」は削除済み`);
+  await expect(sheet).toContainText(`『${LIST_NAME}』は削除済み`);
 });

@@ -1,32 +1,41 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import {
+  type ActiveList,
+  type ClosedList,
+  type ListAction,
+  listActions,
+} from "../domain/list";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import { showToast } from "@/shared/components/toast";
 
 const open = defineModel<boolean>("open", { required: true });
 
 const props = defineProps<{
-  status: "active" | "closed";
+  list: ActiveList | ClosedList;
   /** オンラインが要る操作を押せない理由（ui.md 第4章「オフライン」）。 */
   unavailableReason?: string | undefined;
 }>();
 
 const emit = defineEmits<{ changeStore: []; finish: []; delete: [] }>();
 
-type Action = "changeStore" | "finish" | "delete";
+const LABELS: Record<ListAction, string> = {
+  changeStore: "購入先を変更",
+  finish: "買い物を終える",
+  deleteList: "リストを削除",
+  deleteHistory: "履歴を削除",
+};
 
 const actions = computed(() =>
-  props.status === "active"
-    ? [
-        { key: "changeStore" as const, label: "購入先を変更", danger: false },
-        { key: "finish" as const, label: "買い物を終える", danger: false },
-        { key: "delete" as const, label: "リストを削除", danger: true },
-      ]
-    : [{ key: "delete" as const, label: "履歴を削除", danger: true }],
+  listActions(props.list).map((key) => ({
+    key,
+    label: LABELS[key],
+    danger: key === "deleteList" || key === "deleteHistory",
+  })),
 );
 
 // AppButton と同じく、押せないときも押下を受けて理由を出す（ui.md 第7章）。
-function run(key: Action) {
+function run(key: ListAction) {
   if (props.unavailableReason !== undefined) {
     showToast(props.unavailableReason);
     return;
@@ -38,7 +47,8 @@ function run(key: Action) {
     case "finish":
       emit("finish");
       return;
-    case "delete":
+    case "deleteList":
+    case "deleteHistory":
       emit("delete");
       return;
   }

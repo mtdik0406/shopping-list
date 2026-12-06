@@ -127,6 +127,25 @@ describe("拒否された購入チェック（FR-034・037、ADR 0016）", () =>
   );
 });
 
+describe("拒否の後にリストを読めないとき", () => {
+  it("理由を決めずに、反映されていないことを返す", async () => {
+    const lists = repository();
+    lists.setPurchased.mockResolvedValue(err({ code: "rejected" }));
+    lists.readServerState.mockRejectedValue(new Error("unavailable"));
+    const result = togglePurchased(
+      lists,
+      target,
+      { ...base, status: "active" },
+      item,
+    );
+    if (!result.ok) throw new Error("書き込まなかった");
+    expect(await result.value).toEqual({
+      type: "unreflected",
+      reason: "unknown",
+    });
+  });
+});
+
 describe("買い物を終える（FR-025）", () => {
   it("利用中のリストを終える", async () => {
     const lists = repository();
