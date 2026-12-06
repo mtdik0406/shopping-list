@@ -11,6 +11,7 @@ import {
 } from "../support/env";
 import { groupDoc } from "../support/firestore/documents";
 import { randomAutoId } from "../support/firestore/paths";
+import { findGroupByAdminNickname } from "./support/groups";
 import { createGroup, newAccount, openApp, signIn } from "./support/session";
 
 let env: RulesTestEnvironment;
@@ -22,19 +23,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await env.cleanup();
 });
-
-/** 管理者の呼び名でグループを探す。 */
-async function findGroupByAdminNickname(nickname: string) {
-  for (const group of await listAsAdmin(env, "groups")) {
-    const adminUid = group.adminUid as string;
-    const member = await readAsAdmin(
-      env,
-      `groups/${group.id as string}/members/${adminUid}`,
-    );
-    if (member?.nickname === nickname) return { group, member, adminUid };
-  }
-  throw new Error(`グループがない: ${nickname}`);
-}
 
 async function inNewDevice(
   browser: Browser,
@@ -65,6 +53,7 @@ test("AC-01・02 初めてログインし、呼び名を決めてグループを
   await createGroup(page, ` ${account.displayName} `);
 
   const { group, member, adminUid } = await findGroupByAdminNickname(
+    env,
     account.displayName,
   );
   expect(group).toMatchObject({
@@ -126,7 +115,7 @@ test("AC-24 除外を検知すると「グループから外れました」を�
   await openApp(page);
   await signIn(page, account);
   await createGroup(page, account.displayName);
-  const { adminUid } = await findGroupByAdminNickname(account.displayName);
+  const { adminUid } = await findGroupByAdminNickname(env, account.displayName);
 
   // 除外された後と同じく、印は残り、グループのメンバーにはいない。
   const otherGroupId = randomAutoId();
@@ -166,6 +155,7 @@ test("AC-24 所属の印が指すグループがなくなっていても、［�
   await signIn(page, account);
   await createGroup(page, account.displayName);
   const { group, adminUid } = await findGroupByAdminNickname(
+    env,
     account.displayName,
   );
   const groupId = group.id as string;
