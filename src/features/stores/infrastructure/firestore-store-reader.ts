@@ -24,9 +24,9 @@ export function firestoreStoreReader(db: Firestore): StoreReader {
         collection(db, "groups", groupId, "stores"),
         { includeMetadataChanges: true },
         (snapshot) => {
-          // キャッシュだけの結果では、購入先が欠けていることがあるので、サーバーが一度応えるまで待つ。
-          if (snapshot.metadata.fromCache && !answered) return;
-          answered = true;
+          // キャッシュが空なだけで「購入先がない」と見せないよう、空のときはサーバーが一度応えるまで待つ。
+          if (!snapshot.metadata.fromCache) answered = true;
+          if (snapshot.empty && !answered) return;
           observer.next(
             snapshot.docs
               .map(toStore)

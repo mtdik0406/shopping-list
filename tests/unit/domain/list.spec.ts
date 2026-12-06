@@ -10,6 +10,7 @@ import {
   checkStoreChange,
   closeList,
   displayedStoreName,
+  initialStoreChoice,
   isActiveList,
   isSelectablePurchaseDate,
   listProgress,
@@ -171,5 +172,14 @@ describe("購入先の変更先（FR-017・FR-036）", () => {
       ok: true,
       value: "s2",
     });
+  });
+});
+
+describe("購入先の変更の初期の選択（FR-036）", () => {
+  const stores = [{ id: storeId("s1") }, { id: storeId("s2") }];
+
+  it("今の購入先があれば選び、消えていれば未選択にする", () => {
+    expect(initialStoreChoice(storeId("s2"), stores)).toBe("s2");
+    expect(initialStoreChoice(storeId("gone"), stores)).toBeNull();
   });
 });

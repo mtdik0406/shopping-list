@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import StoreChoice from "./StoreChoice.vue";
-import { checkStoreChange } from "../domain/list";
+import { checkStoreChange, initialStoreChoice } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
@@ -17,17 +17,11 @@ const emit = defineEmits<{ change: [storeId: StoreId] }>();
 
 const storeId = ref<StoreId | null>(null);
 
-// 今の購入先が消えている（FR-036）ときは、未選択から始める。
-function initialStoreId(): StoreId | null {
-  return props.stores.some((s) => s.id === props.currentStoreId)
-    ? props.currentStoreId
-    : null;
-}
-
 watch(
   open,
   (value) => {
-    if (value) storeId.value = initialStoreId();
+    if (value)
+      storeId.value = initialStoreChoice(props.currentStoreId, props.stores);
   },
   { immediate: true },
 );
@@ -36,7 +30,7 @@ watch(
   () => props.stores,
   (stores) => {
     if (!stores.some((s) => s.id === storeId.value))
-      storeId.value = initialStoreId();
+      storeId.value = initialStoreChoice(props.currentStoreId, props.stores);
   },
 );
 

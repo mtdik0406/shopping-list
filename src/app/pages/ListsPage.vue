@@ -77,6 +77,11 @@ async function create(input: NewListInput) {
       open(result.value);
       return;
     }
+    if (result.error.code === "date-past") {
+      refreshToday();
+      showToast("日付が変わりました。いつ買うかを選び直してください");
+      return;
+    }
   } catch {
     // 下で知らせる。
   } finally {

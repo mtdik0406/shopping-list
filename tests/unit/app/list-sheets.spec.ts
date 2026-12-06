@@ -156,6 +156,13 @@ describe("S-10 リストの一覧", () => {
     expect(wrapper.text()).not.toContain("利用中のリストなし");
     await wrapper.get("button.app-button").trigger("click");
     expect(wrapper.emitted("reload")).toHaveLength(1);
+
+    document.documentElement.style.setProperty("--dur-toast", "3200ms");
+    const create = wrapper.get("button.list-overview-create");
+    expect(create.attributes("aria-disabled")).toBe("true");
+    await create.trigger("click");
+    expect(wrapper.emitted("create")).toBeUndefined();
+    document.documentElement.style.removeProperty("--dur-toast");
   });
 });
 

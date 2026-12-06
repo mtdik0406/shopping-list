@@ -43,11 +43,19 @@ export function useGroupLists() {
   });
 
   const progressSubscriptions = new Map<ListId, Unsubscribe>();
+  function forgetProgress(id: ListId) {
+    if (!progress.value.has(id)) return;
+    const next = new Map(progress.value);
+    next.delete(id);
+    progress.value = next;
+  }
+
   function stopProgress(keep: ReadonlySet<ListId> = new Set()) {
     for (const [id, unsubscribe] of progressSubscriptions) {
       if (keep.has(id)) continue;
       unsubscribe();
       progressSubscriptions.delete(id);
+      forgetProgress(id);
     }
   }
 
@@ -65,7 +73,10 @@ export function useGroupLists() {
               listProgress(items),
             );
           },
-          error: (error) => void fail(error),
+          // 1件の進捗が読めなくても、一覧は出す。除外はメンバーの一覧で検知する。
+          error: () => {
+            forgetProgress(id);
+          },
         }),
       );
     }

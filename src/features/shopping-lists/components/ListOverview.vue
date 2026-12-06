@@ -3,6 +3,7 @@ import { Plus } from "@lucide/vue";
 import ListCard from "./ListCard.vue";
 import type { ListId, ListProgress } from "../domain/list";
 import AppButton from "@/shared/components/AppButton.vue";
+import { showToast } from "@/shared/components/toast";
 import {
   type CalendarDate,
   formatCalendarDate,
@@ -24,6 +25,15 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ open: [id: ListId]; create: []; reload: [] }>();
+
+// AppButton と同じく、押せないときも押下を受けて理由を出す（ui.md 第7章）。
+function create() {
+  if (props.failed) {
+    showToast("リストを読み込めていません");
+    return;
+  }
+  emit("create");
+}
 </script>
 
 <template>
@@ -54,7 +64,9 @@ const emit = defineEmits<{ open: [id: ListId]; create: []; reload: [] }>();
       <button
         type="button"
         class="list-overview-create"
-        @click="emit('create')"
+        :class="{ 'list-overview-create-unavailable': props.failed }"
+        :aria-disabled="props.failed ? 'true' : undefined"
+        @click="create"
       >
         <Plus :size="24" aria-hidden="true" />
         リスト
@@ -118,6 +130,12 @@ const emit = defineEmits<{ open: [id: ListId]; create: []; reload: [] }>();
   color: var(--color-on-action);
   font: var(--text-button);
   cursor: pointer;
+}
+
+.list-overview-create-unavailable {
+  background: var(--color-disabled);
+  color: var(--color-on-disabled);
+  cursor: not-allowed;
 }
 
 .list-overview-create:focus-visible {

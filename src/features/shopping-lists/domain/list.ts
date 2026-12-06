@@ -111,3 +111,11 @@ export function checkStoreChange(
   if (next === currentStoreId) return err({ code: "store-unchanged" });
   return ok(next);
 }
+
+/** 購入先の変更の初期の選択。今の購入先が消えている（FR-036）なら未選択。 */
+export function initialStoreChoice(
+  currentStoreId: StoreId,
+  stores: readonly { readonly id: StoreId }[],
+): StoreId | null {
+  return stores.some((s) => s.id === currentStoreId) ? currentStoreId : null;
+}
