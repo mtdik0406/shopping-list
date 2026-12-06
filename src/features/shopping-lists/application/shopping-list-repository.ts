@@ -80,14 +80,18 @@ export interface ShoppingListRepository {
     listId: ListId,
     storeId: StoreId,
   ): Promise<Result<void, ChangeListStoreError>>;
-  /** 終了時の購入先名を固定する（FR-025・026、ADR 0011）。オンラインでだけ成立する。 */
+  /**
+   * 終了時の購入先名を固定する（FR-025・026、ADR 0011）。オンラインでだけ成立する。
+   * この端末の送信待ちの書き込みを送り終えてから終える。
+   */
   close(
     groupId: GroupId,
     listId: ListId,
   ): Promise<Result<void, CloseListError>>;
   /**
    * 削除中にしてから商品・操作 ID・リストを消す（FR-026・037、ADR 0011）。
-   * 削除中にするのはオンラインでだけ成立する。消し終える前に失敗すると、削除中のまま残る。
+   * 削除中にするのはオンラインでだけ成立し、成立したら消し終えるのを待たずに終わる。
+   * 消し終える前に止まると削除中のまま残り、finishPendingDeletions が続ける。
    */
   delete(groupId: GroupId, listId: ListId): Promise<Result<void, OfflineError>>;
   /** 途中で止まった削除を続ける（ADR 0011）。 */

@@ -321,7 +321,19 @@ describe("反映されていません（ui.md 6.1）", () => {
     ]);
     expect(wrapper.emitted("acknowledge")).toBeUndefined();
     await wrapper.get("button[aria-label='閉じる']").trigger("click");
-    expect(wrapper.emitted("acknowledge")).toHaveLength(1);
+    expect(wrapper.emitted("acknowledge")).toEqual([[checks]]);
+  });
+
+  it("開いた後に増えたものは、閉じても確認したものにしない", async () => {
+    const wrapper = mount(UnreflectedBar, {
+      attachTo: document.body,
+      props: { checks: checks.slice(0, 1) },
+    });
+    await wrapper.get(".unreflected-button").trigger("click");
+    await wrapper.setProps({ checks });
+    expect(wrapper.findAll(".unreflected-item")).toHaveLength(1);
+    await wrapper.get("button[aria-label='閉じる']").trigger("click");
+    expect(wrapper.emitted("acknowledge")).toEqual([[checks.slice(0, 1)]]);
   });
 
   it("なければ帯を出さない", () => {

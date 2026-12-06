@@ -82,7 +82,10 @@ export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
             );
           },
           // 1件の進捗が読めなくても、一覧は出す。除外はメンバーの一覧で検知する。
+          // 購読をやめて控えから消し、次にリストの一覧が届いたときに購読し直す。
           error: () => {
+            progressSubscriptions.get(id)?.();
+            progressSubscriptions.delete(id);
             forgetProgress(id);
           },
         }),

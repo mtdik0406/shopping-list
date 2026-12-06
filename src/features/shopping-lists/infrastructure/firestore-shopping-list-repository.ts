@@ -13,6 +13,7 @@ import {
   serverTimestamp,
   Timestamp,
   type Transaction,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from "firebase/firestore";
@@ -64,6 +65,9 @@ const offline = () => err({ code: "offline" } as const);
 
 // PoC-01 で確かめた分け方（validation.md）。1回の書き込みの Rules の呼び出しが商品の数によらない。
 const DELETE_CHUNK = 10;
+
+// オフラインの終了のトランザクションが失敗するまでの時間（validation.md P01-07 の 7〜11 秒）と同じくらいにする。
+const PENDING_WRITES_TIMEOUT_MS = 10_000;
 
 /** 削除中など、利用中でも終了済みでもないリストは undefined。 */
 function toList(
@@ -275,8 +279,19 @@ export function firestoreShoppingListRepository(
       });
     },
 
-    close(groupId, listId) {
+    async close(groupId, listId) {
       const list = listRef(groupId, listId);
+      // この端末の送信待ちの購入チェックより先に終了が確定すると、そのチェックが拒否されるので、先に送り終える。
+      // オフラインでは終わらないので、時間を区切ってオンラインが要るものとする。
+      const flushed = await Promise.race([
+        waitForPendingWrites(db).then(() => true),
+        new Promise<false>((resolve) =>
+          setTimeout(() => {
+            resolve(false);
+          }, PENDING_WRITES_TIMEOUT_MS),
+        ),
+      ]);
+      if (!flushed) return offline();
       return online(() =>
         transact(db, async (tx) => {
           const current = await tx.get(list);
@@ -316,28 +331,38 @@ export function firestoreShoppingListRepository(
         }),
       );
       if (!started.ok) return started;
-      return online(async () => {
-        try {
-          await finishDeleting(list);
-        } catch (error) {
-          // 相手の端末が同時に削除の続きを行い、先に消し終えると、こちらの書き込みは拒否される。
-          if (
-            codeOf(error) !== "permission-denied" ||
-            (await getDocFromServer(list)).exists()
-          )
-            throw error;
-        }
-        return ok(undefined);
-      });
+      // 消し終えるまでは待たない。まとめた書き込みはオフラインだと送信待ちのまま終わらない。
+      // 止まっても削除中のまま残り、一覧を開いた端末が続ける（ADR 0011）。
+      finishDeletingTolerantly(list).catch(() => undefined);
+      return ok(undefined);
     },
 
     async finishPendingDeletions(groupId) {
       const pending = await getDocsFromServer(
         query(lists(groupId), where("status", "==", "deleting")),
       );
-      for (const list of pending.docs) await finishDeleting(list.ref);
+      // 1件が失敗しても、ほかのリストは続ける。
+      const results = await Promise.allSettled(
+        pending.docs.map((list) => finishDeletingTolerantly(list.ref)),
+      );
+      const failed = results.find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
     },
   };
+
+  // 相手の端末が同時に削除の続きを行い、先に消し終えると、こちらの書き込みは拒否される。
+  // リストがもうなければ、消し終えたものとする。
+  async function finishDeletingTolerantly(list: DocumentReference) {
+    try {
+      await finishDeleting(list);
+    } catch (error) {
+      if (
+        codeOf(error) !== "permission-denied" ||
+        (await getDocFromServer(list)).exists()
+      )
+        throw error;
+    }
+  }
 
   async function finishDeleting(list: DocumentReference) {
     for (const sub of ["items", "ops"]) {

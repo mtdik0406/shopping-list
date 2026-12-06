@@ -17,8 +17,8 @@ export function useUnreflected(viewerUid: UserUid) {
   const checks = computed(() =>
     records.value.filter((r) => r.viewerUid === viewerUid),
   );
-  function acknowledge() {
-    records.value = records.value.filter((r) => r.viewerUid !== viewerUid);
+  function acknowledge(seen: readonly UnreflectedCheck[]) {
+    records.value = records.value.filter((r) => !seen.includes(r));
   }
   return { checks, acknowledge };
 }

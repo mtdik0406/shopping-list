@@ -293,8 +293,9 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
     await confirm.getByRole("button", { name: "リストを削除" }).click();
     await expect(page).toHaveURL(/\/lists$/);
     await expect(page.getByText("リストを削除しました")).toBeVisible();
-    expect(await active.list()).toBeUndefined();
-    expect(await active.items()).toEqual([]);
+    // 削除中にした後は待たずに一覧へ戻り、消し終えるのはその後（ADR 0011）。
+    await expect.poll(() => active.list()).toBeUndefined();
+    await expect.poll(() => active.items()).toEqual([]);
 
     await expect(other).toHaveURL(/\/lists$/);
     await expect(other.getByText("このリストは削除されました")).toBeVisible();
@@ -307,7 +308,12 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
     [{ name: "パン", assigneeUid: a.uid }],
     "closed",
   );
-  await page.goto(`/lists/${closed.listId}`);
+  // 履歴から開いたリストは、戻ると履歴のタブに戻る。
+  await page.goto("/lists?tab=closed");
+  await page.getByRole("button", { name: new RegExp(LIST_NAME) }).click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
+  await expect(page).toHaveURL(/\/lists\?tab=closed$/);
+  await page.getByRole("button", { name: new RegExp(LIST_NAME) }).click();
   await (
     await openMore(page)
   )
@@ -317,11 +323,108 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
     .getByRole("dialog", { name: `『${LIST_NAME}』を削除しますか` })
     .getByRole("button", { name: "履歴を削除" })
     .click();
-  await expect(page).toHaveURL(/\/lists$/);
-  expect(await closed.list()).toBeUndefined();
-  expect(await closed.items()).toEqual([]);
-  await page.getByRole("button", { name: /^履歴/ }).click();
+  await expect(page).toHaveURL(/\/lists\?tab=closed$/);
   await expect(page.getByText("履歴なし")).toBeVisible();
+  await expect.poll(() => closed.list()).toBeUndefined();
+  await expect.poll(() => closed.items()).toEqual([]);
+});
+
+test("削除中にした後に通じなくなっても、待たずに一覧へ戻り、相手の削除として知らせない", async ({
+  page,
+  context,
+}) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+
+  // 削除中にするトランザクションは通し、商品を消すまとめた書き込み（Write の stream）だけを止める。
+  await context.route("**/Write/channel**", (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await (
+    await openMore(page)
+  )
+    .getByRole("button", { name: "リストを削除" })
+    .click();
+  await page
+    .getByRole("dialog", { name: `『${LIST_NAME}』を削除しますか` })
+    .getByRole("button", { name: "リストを削除" })
+    .click();
+  await expect(page).toHaveURL(/\/lists$/);
+  await expect(page.getByText("リストを削除しました")).toBeVisible();
+  await expect(page.getByText("このリストは削除されました")).toHaveCount(0);
+  expect(await seeded.list()).toMatchObject({ status: "deleting" });
+
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect.poll(() => seeded.list()).toBeUndefined();
+  expect(await seeded.items()).toEqual([]);
+});
+
+test("終了を待つ間に画面を離れたら、終えた直後の表示を出さない", async ({
+  page,
+  context,
+}) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid, purchased: true },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(finishButton(page)).toBeVisible();
+
+  // トランザクションのコミットを止めておき、一覧へ戻った後に通す。
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await context.route("**/documents:commit**", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await finishButton(page).click();
+  await page
+    .getByRole("dialog", { name: "買い物を終えますか" })
+    .getByRole("button", { name: "買い物を終える" })
+    .click();
+  await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
+  await expect(page).toHaveURL(/\/lists$/);
+  release?.();
+  await expect.poll(async () => (await seeded.list())?.status).toBe("closed");
+  await page.waitForTimeout(500);
+  await expect(
+    page.getByRole("dialog", { name: "おつかれさまでした" }),
+  ).toHaveCount(0);
+  await expect(page).toHaveURL(/\/lists$/);
+});
+
+test("送信待ちのチェックを送り終えてから終える", async ({ page, context }) => {
+  const a = await signUp(page);
+  const seeded = await seedList(a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid, purchased: true },
+    { name: "卵", assigneeUid: a.uid },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "卵")).toBeVisible();
+
+  // ブラウザはオンラインと判定したまま、チェックを送信待ちにする。
+  await blockEmulator(context);
+  await check(page, "卵").click();
+  await finishButton(page).click();
+  await page
+    .getByRole("dialog", { name: "買い物を終えますか" })
+    .getByRole("button", { name: "買い物を終える" })
+    .click();
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+
+  await expect(
+    page.getByRole("dialog", { name: "おつかれさまでした" }),
+  ).toContainText("2 品", { timeout: 30_000 });
+  expect(await seeded.item("卵")).toMatchObject({ purchased: true });
+  expect(await seeded.list()).toMatchObject({ status: "closed" });
+  await expect(page.getByText(/件 反映されていません/)).toHaveCount(0);
 });
 
 test("途中で止まった削除は、一覧を開いた端末が消し終える（ADR 0011）", async ({

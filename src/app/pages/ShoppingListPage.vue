@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
@@ -19,6 +19,8 @@ import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import {
   acceptsChanges,
+  type ActiveList,
+  type ClosedList,
   type ListId,
   listProgress,
 } from "@/features/shopping-lists/domain/list";
@@ -71,6 +73,11 @@ let busy = false;
 // 自分の終了・削除を、相手の操作として知らせないため。
 let ownClose = false;
 let ownDelete = false;
+// 終了・削除を待つ間に画面を離れた・別のリストに移ったら、結果を画面に出さない。
+let epoch = 0;
+onBeforeUnmount(() => {
+  epoch++;
+});
 
 const offline = useOffline();
 const OFFLINE_REASON = "オフラインのため使えません";
@@ -86,6 +93,7 @@ const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
 watch(
   [listId, attempt],
   ([id], _, onCleanup) => {
+    epoch++;
     failed.value = false;
     ownClose = false;
     ownDelete = false;
@@ -174,12 +182,19 @@ watch(opened, (next, previous) => {
   if (next.type === "missing") {
     if (ownDelete) return;
     showToast("このリストは削除されました");
-    void router.push({ name: "lists" });
+    void router.push(listsRoute(previous.list));
     return;
   }
   if (acceptsChanges(previous.list) && !acceptsChanges(next.list) && !ownClose)
     showToast("このリストは終了しました");
 });
+
+/** 履歴から開いたリストは、履歴のタブへ戻す（ui.md S-10）。 */
+function listsRoute(list: ActiveList | ClosedList | undefined) {
+  return list && !acceptsChanges(list)
+    ? { name: "lists", query: { tab: "closed" } }
+    : { name: "lists" };
+}
 
 const partnerName = computed(() => {
   const uid = partnerOf(
@@ -263,8 +278,11 @@ async function finish() {
   if (busy || !list) return;
   busy = true;
   ownClose = true;
+  const mine = epoch;
+  let message = "買い物を終えられませんでした";
   try {
     const result = await closeList(services.lists, groupId, listId.value, list);
+    if (mine !== epoch) return;
     if (result.ok) {
       finished.value = {
         purchased: listProgress(items.value ?? []).purchased,
@@ -272,16 +290,17 @@ async function finish() {
       return;
     }
     ownClose = false;
-    if (result.error.code === "offline") {
-      showToast(OFFLINE_REASON);
-      return;
-    }
+    if (result.error.code === "offline") message = OFFLINE_REASON;
+    // 相手が先に終えた。
+    else if (result.error.code === "list-not-active")
+      message = "このリストは終了しました";
   } catch {
+    if (mine !== epoch) return;
     ownClose = false;
   } finally {
     busy = false;
   }
-  showToast("買い物を終えられませんでした");
+  showToast(message);
 }
 
 function closeSummary(open: boolean) {
@@ -300,22 +319,25 @@ function askDelete() {
 }
 
 async function remove() {
-  if (busy) return;
+  const list = readyList.value;
+  if (busy || !list) return;
   busy = true;
   ownDelete = true;
+  const mine = epoch;
   try {
     const result = await deleteList(services.lists, groupId, listId.value);
+    if (mine !== epoch) return;
     if (result.ok) {
       showToast("リストを削除しました");
-      void router.push({ name: "lists" });
+      void router.push(listsRoute(list));
       return;
     }
-    // 削除中にした後に通じなくなったら、次に一覧を開いた端末が消し終える（ADR 0011）。
-    if (opened.value?.type !== "missing") ownDelete = false;
+    ownDelete = false;
     showToast(OFFLINE_REASON);
     return;
   } catch {
-    if (opened.value?.type !== "missing") ownDelete = false;
+    if (mine !== epoch) return;
+    ownDelete = false;
   } finally {
     busy = false;
   }
@@ -359,7 +381,7 @@ async function changeStore(storeId: StoreId) {
     :viewer-uid="viewerUid"
     :view-key="viewKey"
     :unavailable-reason="unavailableReason"
-    @back="router.push({ name: 'lists' })"
+    @back="router.push(listsRoute(readyList))"
     @select="select"
     @toggle="toggle"
     @reload="attempt++"

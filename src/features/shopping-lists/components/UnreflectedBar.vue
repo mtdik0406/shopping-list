@@ -1,19 +1,28 @@
 <script setup lang="ts">
 import { CircleAlert } from "@lucide/vue";
-import { ref, watch } from "vue";
+import { ref, shallowRef } from "vue";
 import type { UnreflectedCheck } from "../domain/unreflected";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 
 const props = defineProps<{ checks: readonly UnreflectedCheck[] }>();
 
-const emit = defineEmits<{ acknowledge: [] }>();
+const emit = defineEmits<{
+  acknowledge: [checks: readonly UnreflectedCheck[]];
+}>();
 
 const open = ref(false);
+// 開いている間に増えたものは見ていないので、開いたときの一覧だけを示し、確認したものとする。
+const shown = shallowRef<readonly UnreflectedCheck[]>([]);
 
-// シートで商品と理由を見たら、確認したものとする。
-watch(open, (value, previous) => {
-  if (previous && !value) emit("acknowledge");
-});
+function show() {
+  shown.value = props.checks;
+  open.value = true;
+}
+
+function onOpenChange(value: boolean) {
+  open.value = value;
+  if (!value) emit("acknowledge", shown.value);
+}
 
 function reasonOf(check: UnreflectedCheck): string {
   switch (check.reason) {
@@ -34,17 +43,15 @@ function reasonOf(check: UnreflectedCheck): string {
     <span class="unreflected-text">
       {{ props.checks.length }}件 反映されていません
     </span>
-    <button type="button" class="unreflected-button" @click="open = true">
-      確認
-    </button>
+    <button type="button" class="unreflected-button" @click="show">確認</button>
   </div>
-  <BottomSheet v-model:open="open" title="反映されていません">
+  <BottomSheet
+    :open="open"
+    title="反映されていません"
+    @update:open="onOpenChange"
+  >
     <ul class="unreflected-items">
-      <li
-        v-for="(check, index) in props.checks"
-        :key="index"
-        class="unreflected-item"
-      >
+      <li v-for="(check, index) in shown" :key="index" class="unreflected-item">
         <b class="unreflected-name">{{ check.itemName }}</b>
         <span class="unreflected-reason">{{ reasonOf(check) }}</span>
       </li>
