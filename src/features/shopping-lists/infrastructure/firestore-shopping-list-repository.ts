@@ -26,6 +26,8 @@ export function firestoreShoppingListRepository(
       return onSnapshot(
         listRef(groupId, listId),
         (snapshot) => {
+          // 端末のキャッシュにないだけのときは、サーバーの結果を待つ。
+          if (!snapshot.exists() && snapshot.metadata.fromCache) return;
           const status = snapshot.get("status") as unknown;
           if (status !== "active" && status !== "closed") {
             observer.next({ type: "missing" });

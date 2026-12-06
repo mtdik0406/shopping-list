@@ -42,7 +42,8 @@ const attempt = ref(0);
 const failed = ref(false);
 const opened = ref<OpenedList | undefined>();
 const items = ref<readonly ListItem[] | undefined>();
-const members = ref<readonly Member[]>([]);
+// 呼び名が届く前に表示すると、担当がすべて以前のメンバーになるので、届くまで読み込み中にする。
+const members = ref<readonly Member[] | undefined>();
 const store = ref<StoreSummary | null>(null);
 
 const fail = () => {
@@ -55,6 +56,7 @@ watch(
     failed.value = false;
     opened.value = undefined;
     items.value = undefined;
+    members.value = undefined;
     const unsubscribes = [
       services.lists.observeList(groupId, id, {
         next: (value) => (opened.value = value),
@@ -99,7 +101,11 @@ watch(
 const state = computed((): ScreenState => {
   if (failed.value) return { type: "failed" };
   if (opened.value?.type === "missing") return { type: "missing" };
-  if (opened.value?.type !== "found" || items.value === undefined)
+  if (
+    opened.value?.type !== "found" ||
+    items.value === undefined ||
+    members.value === undefined
+  )
     return { type: "loading" };
   const { list, closedAt } = opened.value;
   return {
@@ -115,7 +121,7 @@ const viewKey = computed(() =>
   resolveViewKey(
     route.query.who,
     partnerOf(
-      members.value.map((m) => m.uid),
+      (members.value ?? []).map((m) => m.uid),
       viewerUid,
     ),
   ),
@@ -144,7 +150,7 @@ function toggle(item: ListItem) {
   <ShoppingScreen
     :state="state"
     :store-name="store?.name ?? null"
-    :members="members"
+    :members="members ?? []"
     :viewer-uid="viewerUid"
     :view-key="viewKey"
     @back="router.push({ name: 'lists' })"
