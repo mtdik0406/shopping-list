@@ -9,6 +9,7 @@ import {
 } from "../domain/usual-quantity";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
+import { nameTooLongMessage } from "@/shared/components/name-error";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import StoreChoice from "@/shared/components/StoreChoice.vue";
@@ -74,8 +75,7 @@ const canIncrease = computed(() => parseUsualQuantity(usualQty.value + 1).ok);
 const nameError = computed(() => {
   if (!checked.value || checked.value.ok) return undefined;
   const { error } = checked.value;
-  if (error.code === "name-too-long")
-    return `${String(error.max)}文字以内（いま${String(error.length)}文字）`;
+  if (error.code === "name-too-long") return nameTooLongMessage(error);
   if (error.code === "staple-duplicate")
     return `『${error.name}』と重複しています`;
   return undefined;

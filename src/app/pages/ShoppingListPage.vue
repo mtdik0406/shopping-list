@@ -59,6 +59,7 @@ import type { StapleEntry } from "@/features/staples/application/staple-reposito
 import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
+import { nameTooLongMessage } from "@/shared/components/name-error";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import {
   currentToast,
@@ -470,7 +471,7 @@ async function add(name: string, quantity: number | null) {
   if (!result.ok) {
     const { error } = result;
     if (error.code === "name-too-long")
-      addError.value = `${String(error.max)}文字以内（いま${String(error.length)}文字）`;
+      addError.value = nameTooLongMessage(error);
     else if (error.code === "total-exceeds-max")
       addError.value = `合計${String(error.total)}：${String(error.max)}を超えます`;
     else if (error.code !== "name-empty") showToast("追加できませんでした");
