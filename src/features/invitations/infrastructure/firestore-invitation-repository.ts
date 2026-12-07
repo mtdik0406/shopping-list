@@ -75,8 +75,9 @@ export function firestoreInvitationRepository(
       const created = doc(collection(group, "invitations"));
       // トランザクションの関数の中で書き換えるので、オブジェクトで持つ。
       const attempt = { erasing: false };
+      let result;
       try {
-        return await runTransaction(db, async (tx) => {
+        result = await runTransaction(db, async (tx) => {
           attempt.erasing = false;
           const current = await tx.get(group);
           if (
@@ -107,7 +108,7 @@ export function firestoreInvitationRepository(
             status: "active",
           });
           tx.update(group, { activeInvitationId: created.id });
-          return ok(created.id as InvitationId);
+          return ok(undefined);
         });
       } catch (error) {
         // 端末の時刻が進んでいて、サーバーの時刻では前の招待がまだ有効だった。
@@ -115,6 +116,12 @@ export function firestoreInvitationRepository(
           return err({ code: "invitation-exists" } as const);
         throw error;
       }
+      if (!result.ok) return result;
+      // トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
+      return ok({
+        id: created.id as InvitationId,
+        createdAt: createdAtOf(await getDoc(created)),
+      });
     },
 
     revoke(groupId, invitationId) {

@@ -160,7 +160,9 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
           });
         }
         tx.delete(doc(groupRef, "members", targetUid));
-        tx.update(groupRef, { memberUids: [adminUid] });
+        tx.update(groupRef, {
+          memberUids: memberUids.filter((uid) => uid !== targetUid),
+        });
         if (actorUid === targetUid)
           tx.update(doc(db, "users", targetUid), { currentGroupId: null });
       });

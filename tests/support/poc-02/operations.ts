@@ -215,7 +215,11 @@ export async function removeMember(
         });
       }
       tx.delete(doc(db, p.member(uid)));
-      tx.update(groupRef, { memberUids: [adminUid] });
+      tx.update(groupRef, {
+        memberUids: (group.get("memberUids") as string[]).filter(
+          (member) => member !== uid,
+        ),
+      });
       if (actorUid === uid)
         tx.update(doc(db, userPath(uid)), { currentGroupId: null });
     }),

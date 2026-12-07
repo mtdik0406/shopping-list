@@ -1,9 +1,9 @@
 import type {
+  CreatedInvitation,
   CreateInvitationError,
   InvitationRepository,
 } from "./invitation-repository";
 import {
-  type InvitationId,
   type InviteeEmailError,
   parseInviteeEmail,
 } from "../domain/invitation";
@@ -25,7 +25,7 @@ export async function createInvitation(
   input: string,
 ): Promise<
   Result<
-    InvitationId,
+    CreatedInvitation,
     InviteeEmailError | CreateInvitationError | { readonly code: "not-admin" }
   >
 > {
