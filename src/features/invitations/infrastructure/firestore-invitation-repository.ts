@@ -31,7 +31,6 @@ function isPermissionDenied(error: unknown): boolean {
   return error instanceof FirebaseError && error.code === "permission-denied";
 }
 
-// 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
 // トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
 // 招待はもうできているので、読み直せなくても失敗とは扱わず、端末の時刻で見積もる。
 async function serverCreatedAt(ref: DocumentReference): Promise<Date> {
@@ -42,6 +41,7 @@ async function serverCreatedAt(ref: DocumentReference): Promise<Date> {
   }
 }
 
+// 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
 function createdAtOf(snapshot: DocumentSnapshot): Date {
   const value = snapshot.get("createdAt", {
     serverTimestamps: "estimate",

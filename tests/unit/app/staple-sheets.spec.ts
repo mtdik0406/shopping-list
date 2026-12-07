@@ -83,7 +83,7 @@ describe("S-21 定番の追加・編集のシート", () => {
     ]);
   });
 
-  it("同じお店で正規化後に同じ名前は、重複を示して保存できない。お店を変えると保存できる", async () => {
+  it("同じお店で同じ名前は、重複を示して保存できない。お店を変えると保存できる", async () => {
     const wrapper = editSheet(null);
     await wrapper.get("input").setValue("目薬");
     expect(wrapper.text()).toContain("『目薬』と重複しています");
