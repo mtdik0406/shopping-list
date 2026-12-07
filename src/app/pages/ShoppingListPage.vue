@@ -122,6 +122,8 @@ const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
 const editingId = ref<ItemId | undefined>();
 const editOpen = ref(false);
 let saving = false;
+// 商品のシートを開くたびに進める。定番への登録を待つ間に、別の商品のシートを開いたことを見分ける。
+let itemSheetSeq = 0;
 // 送信中の追加の名前（正規化後）。確定するまで入力欄を空にしないので、同じ名前を続けて送ると合算してしまう。
 const adding = new Set<string>();
 
@@ -521,6 +523,7 @@ watch(editingItem, (item) => {
 });
 
 function openItem(item: ListItem) {
+  itemSheetSeq++;
   editingId.value = item.id;
   editOpen.value = true;
 }
@@ -607,10 +610,17 @@ function registerStaple() {
 }
 
 async function register(storeId: StoreId, name: string) {
+  const mine = epoch;
+  const sheet = itemSheetSeq;
+  // 待つ間に画面を離れた・別のリストや商品のシートに移ったら、結果をシートに反映しない。
+  const current = () => mine === epoch && sheet === itemSheetSeq;
   const done = await stapleActions.registerItem(storeId, name, () => {
+    // 選ばせたお店も見つからなかったときと、もう別の画面のときは、理由を知らせる。
+    if (choosingStoreFor.value !== undefined || !current()) return false;
     choosingStoreFor.value = name;
+    return true;
   });
-  if (!done) return;
+  if (!done || !current()) return;
   editOpen.value = false;
   choosingStoreFor.value = undefined;
 }

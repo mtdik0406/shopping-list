@@ -89,13 +89,14 @@ export function useStapleActions(staples: () => readonly StapleEntry[]) {
         failed: "削除できませんでした",
       }),
     /**
-     * リストの商品を定番に登録する（FR-036）。購入先がない異常データのときは、知らせずに
-     * onStoreMissing を呼ぶ（ui.md S-14：登録先を選ばせる）。
+     * リストの商品を定番に登録する（FR-036）。購入先がない異常データのときは onStoreMissing を呼ぶ
+     * （ui.md S-14：登録先を選ばせる）。登録先を選ばせられなかった（選ばせたお店もない）と false を返せば、
+     * ほかの失敗と同じく理由を出す。
      */
     registerItem: (
       storeId: StoreId,
       itemName: string,
-      onStoreMissing: () => void,
+      onStoreMissing: () => boolean,
     ) =>
       run(
         (groupId) =>
@@ -108,9 +109,7 @@ export function useStapleActions(staples: () => readonly StapleEntry[]) {
           ),
         { done: "定番に登録しました", failed: "定番に登録できませんでした" },
         (error) => {
-          if (error.code !== "store-not-found") return false;
-          onStoreMissing();
-          return true;
+          return error.code === "store-not-found" && onStoreMissing();
         },
       ),
   };

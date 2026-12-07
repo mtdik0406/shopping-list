@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { StapleEntry } from "@/features/staples/application/staple-repository";
 import type { StapleInput } from "@/features/staples/application/save-staple";
@@ -93,7 +93,15 @@ watch(editing, (staple) => {
   if (editingId.value !== null && staple === null) sheetOpen.value = false;
 });
 
+// シートを開くたびと画面を離れたときに進める。保存・削除を待つ間に、別のシートを開いた・画面を離れたら、
+// 結果をシートと URL に反映しない。
+let epoch = 0;
+onBeforeUnmount(() => {
+  epoch++;
+});
+
 function openAdd() {
+  epoch++;
   editingId.value = null;
   sheetOpen.value = true;
 }
@@ -103,15 +111,17 @@ function openEdit(id: StapleId) {
     showToast(OFFLINE_REASON);
     return;
   }
+  epoch++;
   editingId.value = id;
   sheetOpen.value = true;
 }
 
 async function save(input: StapleInput) {
   const id = editingId.value;
+  const mine = epoch;
   const done =
     id === null ? await actions.add(input) : await actions.edit(id, input);
-  if (!done) return;
+  if (!done || mine !== epoch) return;
   // 変更後の購入先を表示する。編集の ID は移した先の ID に変わるので、閉じてから更新する。
   sheetOpen.value = false;
   editingId.value = null;
@@ -119,7 +129,8 @@ async function save(input: StapleInput) {
 }
 
 async function remove(id: StapleId) {
-  if (await actions.remove(id)) sheetOpen.value = false;
+  const mine = epoch;
+  if ((await actions.remove(id)) && mine === epoch) sheetOpen.value = false;
 }
 </script>
 
