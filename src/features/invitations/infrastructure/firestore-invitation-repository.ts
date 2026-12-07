@@ -73,10 +73,12 @@ export function firestoreInvitationRepository(
     async create(groupId, inviteeEmail) {
       const group = groupRef(groupId);
       const created = doc(collection(group, "invitations"));
-      // トランザクションの関数の中で書き換えるので、オブジェクトで持つ。
+      // 前の招待の宛先を消そうとした試みが拒否されたかを catch で見分ける。let だと、関数の中での書き換えを
+      // 型の検査が追えず、catch では常に false とみなされるので、オブジェクトで持つ。
       const attempt = { erasing: false };
       try {
         return await runTransaction(db, async (tx) => {
+          // 競合すると SDK がこの関数を実行し直すので、試みごとに戻す。
           attempt.erasing = false;
           const current = await tx.get(group);
           if (

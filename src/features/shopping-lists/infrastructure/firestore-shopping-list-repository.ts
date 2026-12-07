@@ -290,7 +290,6 @@ export function firestoreShoppingListRepository(
       });
     },
 
-    // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
     newListId(groupId) {
       return doc(lists(groupId)).id as ListId;
     },
@@ -318,6 +317,7 @@ export function firestoreShoppingListRepository(
           return err({ code: "store-not-found" } as const);
         tx.set(list, newList(name, storeId));
         tx.update(store, { revision: increment(1) });
+        // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
         items.forEach((item, i) => {
           tx.set(doc(list, "items", itemIds[i] as string), {
             name: item.name,

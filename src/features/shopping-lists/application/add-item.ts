@@ -28,7 +28,7 @@ export interface AddedToList {
 
 /**
  * 入力欄・定番の候補から商品を追加する。同じ商品があれば合算する（FR-015・018〜021）。
- * 入力は画面で確かめ、合算するかと合算後の上限は、トランザクションで読んだサーバーの商品で決める。
+ * 入力はここで確かめ、合算するかと合算後の上限は、トランザクションで読んだサーバーの商品で決める。
  */
 export async function addToList(
   lists: ShoppingListRepository,
