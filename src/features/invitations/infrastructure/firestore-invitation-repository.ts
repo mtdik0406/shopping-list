@@ -4,6 +4,7 @@ import {
   collection,
   deleteField,
   doc,
+  type DocumentReference,
   type DocumentSnapshot,
   type Firestore,
   getDoc,
@@ -31,6 +32,16 @@ function isPermissionDenied(error: unknown): boolean {
 }
 
 // 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
+// トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
+// 招待はもうできているので、読み直せなくても失敗とは扱わず、端末の時刻で見積もる。
+async function serverCreatedAt(ref: DocumentReference): Promise<Date> {
+  try {
+    return createdAtOf(await getDoc(ref));
+  } catch {
+    return new Date();
+  }
+}
+
 function createdAtOf(snapshot: DocumentSnapshot): Date {
   const value = snapshot.get("createdAt", {
     serverTimestamps: "estimate",
@@ -117,10 +128,9 @@ export function firestoreInvitationRepository(
         throw error;
       }
       if (!result.ok) return result;
-      // トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
       return ok({
         id: created.id as InvitationId,
-        createdAt: createdAtOf(await getDoc(created)),
+        createdAt: await serverCreatedAt(created),
       });
     },
 
