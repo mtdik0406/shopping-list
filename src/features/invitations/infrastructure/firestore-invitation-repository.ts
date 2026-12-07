@@ -88,11 +88,12 @@ export function firestoreInvitationRepository(
           if (previousId !== null) {
             const previousRef = invitationRef(groupId, previousId);
             const previous = await tx.get(previousRef);
-            if (previous.get("inviteeEmail") !== undefined) {
-              if (
+            const hasInvitee = previous.get("inviteeEmail") !== undefined;
+            if (hasInvitee) {
+              const stillValid =
                 previous.get("status") === "active" &&
-                isInvitationUnexpired(createdAtOf(previous), new Date())
-              )
+                isInvitationUnexpired(createdAtOf(previous), new Date());
+              if (stillValid)
                 return err({ code: "invitation-exists" } as const);
               // 期限切れの判定はサーバーの時刻による。期限内なら Rules が拒否する（FR-006）。
               attempt.erasing = true;

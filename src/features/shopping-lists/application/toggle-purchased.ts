@@ -52,13 +52,15 @@ export function togglePurchased(
         newOpId(target.viewerUid, unique),
       );
       if (written.ok) return { type: "confirmed" };
-      // 理由は拒否の後にリストを読んで決める（ADR 0016）。読めなくても拒否は確定しているので知らせる。
+      // 理由は拒否の後にリストを読んで決める（ADR 0016）。読めなくても拒否は確定しているので、理由なしで知らせる。
       const state = await lists
         .readServerState(target.groupId, target.listId)
-        .catch(() => "active" as const);
-      return state === "no-access"
-        ? { type: "no-access" }
-        : { type: "unreflected", reason: unreflectedReason(state) };
+        .catch(() => undefined);
+      if (state === "no-access") return { type: "no-access" };
+      return {
+        type: "unreflected",
+        reason: state === undefined ? "unknown" : unreflectedReason(state),
+      };
     })(),
   );
 }

@@ -147,7 +147,7 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
     delete(groupId, storeId) {
       const store = storeRef(groupId, storeId);
       // 削除中のリストは数えないので、件数を絞らずに読んで、表示と同じ判定で数える。
-      const referenced = async (name: "lists" | "staples") =>
+      const hasReferenceIn = async (name: "lists" | "staples") =>
         (
           await getDocsFromServer(
             query(
@@ -159,11 +159,12 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
       return transact(db, async (tx) => {
         const current = await tx.get(store);
         if (!current.exists()) return ok(undefined);
-        const [lists, staples] = await Promise.all([
-          referenced("lists"),
-          referenced("staples"),
+        const [referencedByList, referencedByStaple] = await Promise.all([
+          hasReferenceIn("lists"),
+          hasReferenceIn("staples"),
         ]);
-        if (lists || staples) return err({ code: "store-in-use" } as const);
+        if (referencedByList || referencedByStaple)
+          return err({ code: "store-in-use" } as const);
         tx.delete(store);
         tx.delete(await nameRef(groupId, current.get("name") as string));
         return ok(undefined);

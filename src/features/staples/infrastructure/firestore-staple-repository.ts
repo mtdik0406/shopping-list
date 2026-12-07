@@ -117,12 +117,13 @@ export function firestoreStapleRepository(db: Firestore): StapleRepository {
 
     async update(groupId, stapleId, staple) {
       const id = await stapleIdOf(staple.storeId, staple.name);
+      const staysInSameDocument = id === stapleId;
       const current = stapleRef(groupId, stapleId);
       return online(() =>
         transact(db, async (tx) => {
           if (!(await tx.get(current)).exists())
             return err({ code: "staple-not-found" } as const);
-          if (id === stapleId) {
+          if (staysInSameDocument) {
             tx.update(current, {
               name: staple.name,
               usualQty: staple.usualQty,

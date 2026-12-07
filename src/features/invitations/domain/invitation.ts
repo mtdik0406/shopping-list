@@ -85,10 +85,12 @@ export function invitationPanel(
   stillValid = false,
 ): InvitationPanel {
   if (isGroupFull(roster)) return { type: "hidden" };
-  if (invitation?.status !== "active" || invitation.inviteeEmail === null)
-    return { type: "can-invite", eraseExpired: null };
-  if (!stillValid && !isInvitationUnexpired(invitation.createdAt, now))
-    return { type: "can-invite", eraseExpired: invitation.id };
+  const hasActiveInvitee =
+    invitation?.status === "active" && invitation.inviteeEmail !== null;
+  if (!hasActiveInvitee) return { type: "can-invite", eraseExpired: null };
+  const expired =
+    !stillValid && !isInvitationUnexpired(invitation.createdAt, now);
+  if (expired) return { type: "can-invite", eraseExpired: invitation.id };
   return {
     type: "active",
     id: invitation.id,
@@ -146,8 +148,8 @@ export function joinScreen(
 ): JoinScreen {
   if (invitation.type === "unreadable" || invitation.status !== "active")
     return { type: "unavailable", reason: "unreadable" };
-  if (!isInvitationUnexpired(invitation.createdAt, now))
-    return { type: "unavailable", reason: "expired" };
+  const expired = !isInvitationUnexpired(invitation.createdAt, now);
+  if (expired) return { type: "unavailable", reason: "expired" };
   return {
     type: "joinable",
     expiresAt: invitationExpiresAt(invitation.createdAt),

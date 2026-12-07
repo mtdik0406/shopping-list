@@ -40,7 +40,8 @@ export async function editListItem(
   if (!acceptsChanges(list)) return err({ code: "list-not-active" });
   const edit = checkItemEdit(items, item, changes, memberUids);
   if (!edit.ok) return edit;
-  if (Object.keys(edit.value).length === 0) return ok(item.id);
+  const nothingChanged = Object.keys(edit.value).length === 0;
+  if (nothingChanged) return ok(item.id);
   return lists.editItem(
     target.groupId,
     target.listId,
