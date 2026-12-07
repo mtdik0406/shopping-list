@@ -22,11 +22,13 @@ export function paths(groupId: string) {
   const list = (listId: string) => `${group}/lists/${listId}`;
   return {
     group,
+    members: `${group}/members`,
     member: (uid: string) => `${group}/members/${uid}`,
     invitations: `${group}/invitations`,
     invitation: (id: string) => `${group}/invitations/${id}`,
     stores: `${group}/stores`,
     store: (id: string) => `${group}/stores/${id}`,
+    storeNames: `${group}/storeNames`,
     storeName: (key: string) => `${group}/storeNames/${key}`,
     staples: `${group}/staples`,
     staple: (id: string) => `${group}/staples/${id}`,
