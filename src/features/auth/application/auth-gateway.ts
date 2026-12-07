@@ -4,6 +4,8 @@ interface SignedInUser {
   readonly uid: UserUid;
   /** Google アカウントの表示名。呼び名の初期値に使う（FR-002）。 */
   readonly displayName: string | null;
+  /** Google アカウントのメールアドレス。自分を招待の宛先にしないために使う（FR-004）。 */
+  readonly email: string | null;
 }
 
 /** signInFailed は、Google のログインから戻ったが、ログインできなかったこと。 */
@@ -16,6 +18,11 @@ export interface AuthGateway {
   currentState(): Promise<AuthState>;
   /** Google のログインの画面へ移る。戻ると、アプリは最初から起動し直す。 */
   signInWithGoogle(): Promise<void>;
+  /**
+   * 端末に保存した共有データを消してログアウトする（ui.md S-36）。
+   * 失敗しても Firestore は止まっているので、成否にかかわらずアプリを読み込み直す。
+   */
+  signOut(): Promise<void>;
 }
 
 export interface UserRegistry {

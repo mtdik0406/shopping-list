@@ -5,6 +5,7 @@ import {
   type RouteRecordRaw,
 } from "vue-router";
 import { type Access, redirectFor, type SessionState } from "./access";
+import { rememberJoin, takeRememberedJoin } from "./join-return";
 import { useSessionStore } from "../providers/session";
 
 declare module "vue-router" {
@@ -51,15 +52,26 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/settings",
     name: "settings",
-    component: () => import("../pages/PlaceholderPage.vue"),
-    props: { title: "設定" },
+    component: () => import("../pages/SettingsPage.vue"),
     meta: { access: "member", tabBar: true },
+  },
+  {
+    path: "/settings/members",
+    name: "members",
+    component: () => import("../pages/MembersPage.vue"),
+    meta: { access: "member" },
   },
   {
     path: "/settings/stores",
     name: "stores",
     component: () => import("../pages/StoresPage.vue"),
     meta: { access: "member" },
+  },
+  {
+    path: "/join/:groupId/:invitationId",
+    name: "join",
+    component: () => import("../pages/JoinPage.vue"),
+    meta: { access: "invited" },
   },
   {
     path: "/removed",
@@ -92,6 +104,16 @@ function installSessionGuard(router: Router) {
             }
           : { phase: "ready", signedIn: false };
     const home = redirectFor(to.meta.access, state);
+    if (home === "login" && to.meta.access === "invited")
+      rememberJoin(to.fullPath);
+    if (
+      state.phase === "ready" &&
+      state.signedIn &&
+      to.meta.access !== "invited"
+    ) {
+      const join = takeRememberedJoin();
+      if (join !== null) return { path: join, replace: true };
+    }
     return home === undefined ? true : { name: home, replace: true };
   });
 }

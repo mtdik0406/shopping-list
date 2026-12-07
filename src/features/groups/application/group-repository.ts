@@ -25,4 +25,15 @@ export interface GroupRepository {
     uid: UserUid,
     nickname: Nickname,
   ): Promise<Result<GroupId, CreateGroupError>>;
+  /** 利用中のリストで、その人が担当する商品の数。除外の確認に示す（ui.md S-31）。 */
+  countActiveAssignments(groupId: GroupId, uid: UserUid): Promise<number>;
+  /**
+   * 脱退（本人）・除外（管理者）。利用中のリストの担当を管理者へ付け替え、終了済みのリストは変えない。
+   * 本人の脱退では、同じトランザクションで所属の印も消す（FR-007、ADR 0010）。
+   */
+  removeMember(
+    groupId: GroupId,
+    actorUid: UserUid,
+    targetUid: UserUid,
+  ): Promise<void>;
 }
