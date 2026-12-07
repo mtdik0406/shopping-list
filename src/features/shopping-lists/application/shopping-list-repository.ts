@@ -33,6 +33,10 @@ export type ListEntry =
 
 export type CreateListError = { readonly code: "store-not-found" };
 
+/** 引き継ぐ元のリストが、削除された・削除中になった（FR-026・037）。 */
+export type CarryOverListError =
+  CreateListError | { readonly code: "source-missing" };
+
 export type ChangeListStoreError =
   { readonly code: "list-not-active" } | { readonly code: "store-not-found" };
 
@@ -124,6 +128,18 @@ export interface ShoppingListRepository {
     groupId: GroupId,
     list: { readonly name: ListName; readonly storeId: StoreId },
   ): Promise<Result<ListId, CreateListError>>;
+  /**
+   * 引き継ぎ（FR-027・028）：元のリストが削除・削除中でなければ、新しいリストと商品を同じ書き込みで作る。
+   * 商品はすべて同じ操作 ID を最後の操作にする。操作 ID の記録は作らない（取り消しの対象ではない）。
+   * オンラインでだけ成立する。
+   */
+  createWithItems(
+    groupId: GroupId,
+    sourceListId: ListId,
+    list: { readonly name: ListName; readonly storeId: StoreId },
+    items: readonly ValidNewItem[],
+    opId: OpId,
+  ): Promise<Result<ListId, CarryOverListError>>;
   /**
    * 追加・合算（FR-018〜021）。サーバーの商品を読んで決め、同じ書き込みで操作 ID を記録する（ADR 0012・0014）。
    * オンラインでだけ成立する。

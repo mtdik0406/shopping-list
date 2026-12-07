@@ -20,6 +20,7 @@ import {
   resolveListTab,
 } from "@/features/shopping-lists/domain/list";
 import { unreflectedReason } from "@/features/shopping-lists/domain/unreflected";
+import { err, ok } from "@/shared/utils/result";
 
 describe("リスト名の初期値（FR-016）", () => {
   const date = { year: 2026, month: 11, day: 24 };
@@ -110,21 +111,50 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
         [uid("a"), uid("b")],
         uid("b"),
       ),
-    ).toEqual({
-      storeId: storeId("st1"),
-      items: [
-        { name: "牛乳", quantity: 2, assigneeUid: uid("a"), purchased: false },
-      ],
-    });
+    ).toEqual(
+      ok({
+        storeId: storeId("st1"),
+        items: [
+          {
+            name: "牛乳",
+            quantity: 2,
+            assigneeUid: uid("a"),
+            purchased: false,
+          },
+        ],
+      }),
+    );
   });
 
   it("以前のメンバーの担当は操作者にする", () => {
     expect(
-      carryOver(source, new Set([itemId("i3")]), [uid("a"), uid("b")], uid("b"))
-        .items,
-    ).toEqual([
-      { name: "豆腐", quantity: 2, assigneeUid: uid("b"), purchased: false },
-    ]);
+      carryOver(
+        source,
+        new Set([itemId("i3")]),
+        [uid("a"), uid("b")],
+        uid("b"),
+      ),
+    ).toMatchObject(
+      ok({
+        items: [
+          {
+            name: "豆腐",
+            quantity: 2,
+            assigneeUid: uid("b"),
+            purchased: false,
+          },
+        ],
+      }),
+    );
+  });
+
+  it("未購入を1つも選んでいなければ作らない", () => {
+    expect(
+      carryOver(source, new Set([itemId("i2")]), [uid("a")], uid("a")),
+    ).toEqual(err({ code: "nothing-selected" }));
+    expect(carryOver(source, new Set(), [uid("a")], uid("a"))).toEqual(
+      err({ code: "nothing-selected" }),
+    );
   });
 });
 

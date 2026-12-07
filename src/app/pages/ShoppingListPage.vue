@@ -44,6 +44,7 @@ import {
   type ListId,
   listProgress,
 } from "@/features/shopping-lists/domain/list";
+import { carryOverCandidates } from "@/features/shopping-lists/domain/carry-over";
 import { DEFAULT_QUANTITY } from "@/features/shopping-lists/domain/quantity";
 import {
   inView,
@@ -97,7 +98,7 @@ const changingStore = ref(false);
 const confirmingFinish = ref(false);
 const confirmingDelete = ref(false);
 // 終えた直後の表示（ui.md S-12）。閉じると一覧へ戻る（F6）。
-const finished = ref<{ purchased: number } | undefined>();
+const finished = ref<{ purchased: number; remaining: number } | undefined>();
 let changing = false;
 let busy = false;
 // 自分の終了・削除を、相手の操作として知らせないため。
@@ -350,9 +351,8 @@ async function finish() {
     if (result.ok) {
       // 終えたリストへの追加は取り消せないので、取り消しのトーストを残さない。
       if (currentToast.value) dismissToast(currentToast.value.id);
-      finished.value = {
-        purchased: listProgress(items.value ?? []).purchased,
-      };
+      const { purchased, remaining } = listProgress(items.value ?? []);
+      finished.value = { purchased, remaining };
       return;
     }
     ownClose = false;
@@ -370,9 +370,23 @@ async function finish() {
 }
 
 function closeSummary(open: boolean) {
-  if (open) return;
+  if (open || !finished.value) return;
   finished.value = undefined;
   void router.push({ name: "lists" });
+}
+
+function carryOverRemaining() {
+  finished.value = undefined;
+  void router.push({ name: "carry-over", params: { listId: listId.value } });
+}
+
+function openCarryOver() {
+  actionsOpen.value = false;
+  if (carryOverCandidates(items.value ?? []).length === 0) {
+    showToast("未購入の商品がありません");
+    return;
+  }
+  void router.push({ name: "carry-over", params: { listId: listId.value } });
 }
 
 function askDelete() {
@@ -676,6 +690,7 @@ async function changeStore(storeId: StoreId) {
       :list="readyList"
       :unavailable-reason="unavailableReason"
       @change-store="openChangeStore"
+      @carry-over="openCarryOver"
       @finish="askFinish"
       @delete="askDelete"
     />
@@ -707,6 +722,8 @@ async function changeStore(storeId: StoreId) {
     v-if="finished"
     :open="true"
     :purchased="finished.purchased"
+    :remaining="finished.remaining"
     @update:open="closeSummary"
+    @carry-over="carryOverRemaining"
   />
 </template>

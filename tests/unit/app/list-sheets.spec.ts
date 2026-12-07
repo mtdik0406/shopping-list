@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { storeId } from "../domain/ids";
+import { itemId, storeId, uid } from "../domain/ids";
+import CarryOverScreen from "@/features/shopping-lists/components/CarryOverScreen.vue";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
 import CreateListSheet from "@/features/shopping-lists/components/CreateListSheet.vue";
 import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
@@ -318,23 +319,25 @@ describe("S-15 その他", () => {
   const labels = (wrapper: ReturnType<typeof mount>) =>
     wrapper.findAll("button.action").map((b) => b.text());
 
-  it("利用中は購入先の変更・買い物を終える・リストを削除", async () => {
+  it("利用中は購入先の変更・未購入の引き継ぎ・買い物を終える・リストを削除", async () => {
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
       props: { open: true, list: active },
     });
     expect(labels(wrapper)).toEqual([
       "購入先を変更",
+      "未購入を新しいリストへ",
       "買い物を終える",
       "リストを削除",
     ]);
-    await wrapper.findAll("button.action")[1]?.trigger("click");
-    await wrapper.findAll("button.action")[2]?.trigger("click");
+    for (const button of wrapper.findAll("button.action").slice(1))
+      await button.trigger("click");
+    expect(wrapper.emitted("carryOver")).toHaveLength(1);
     expect(wrapper.emitted("finish")).toHaveLength(1);
     expect(wrapper.emitted("delete")).toHaveLength(1);
   });
 
-  it("終了済みは履歴を削除だけ", () => {
+  it("終了済みは未購入の引き継ぎと履歴の削除だけ", () => {
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
       props: {
@@ -342,7 +345,7 @@ describe("S-15 その他", () => {
         list: { ...active, status: "closed", storeNameAtClose: "店" },
       },
     });
-    expect(labels(wrapper)).toEqual(["履歴を削除"]);
+    expect(labels(wrapper)).toEqual(["未購入を新しいリストへ", "履歴を削除"]);
   });
 
   it("オフラインでは灰色にし、押しても操作しない", async () => {
@@ -351,7 +354,7 @@ describe("S-15 その他", () => {
       attachTo: document.body,
       props: { open: true, list: active, unavailableReason: "使えません" },
     });
-    const finish = wrapper.findAll("button.action")[1];
+    const finish = wrapper.findAll("button.action")[2];
     expect(finish?.attributes("aria-disabled")).toBe("true");
     await finish?.trigger("click");
     expect(wrapper.emitted("finish")).toBeUndefined();
@@ -405,5 +408,81 @@ describe("反映されていません（ui.md 6.1）", () => {
   it("なければ帯を出さない", () => {
     const wrapper = mount(UnreflectedBar, { props: { checks: [] } });
     expect(wrapper.find("[role=status]").exists()).toBe(false);
+  });
+});
+
+describe("S-18 未購入を新しいリストへ", () => {
+  const base = {
+    quantity: 1,
+    assigneeUid: uid("a"),
+    purchased: false,
+    lastOpId: "a:op",
+  };
+  const items = [
+    { ...base, id: itemId("i2"), name: "豆腐", createdAt: new Date(2) },
+    { ...base, id: itemId("i1"), name: "牛乳", createdAt: new Date(1) },
+    {
+      ...base,
+      id: itemId("i3"),
+      name: "卵",
+      purchased: true,
+      createdAt: new Date(3),
+    },
+  ];
+
+  function screen() {
+    return mount(CarryOverScreen, {
+      attachTo: document.body,
+      props: {
+        state: {
+          type: "ready",
+          list: {
+            name: "11月23日（月）",
+            storeId: storeId("s1"),
+            status: "closed",
+            storeNameAtClose: "スーパー",
+          },
+          items,
+        },
+        storeName: null,
+        members: [{ uid: uid("a"), nickname: "太郎" }],
+        viewerUid: uid("a"),
+        today,
+      },
+    });
+  }
+
+  it("未購入だけを追加順に全選択で出し、外したものを除いて作成を求める", async () => {
+    const wrapper = screen();
+    const rows = wrapper.findAll("button.row");
+    expect(rows.map((r) => r.find(".name").text())).toEqual(["牛乳", "豆腐"]);
+    expect(rows.map((r) => r.attributes("aria-pressed"))).toEqual([
+      "true",
+      "true",
+    ]);
+    // 購入先がなければ、終了時の購入先名を出す。
+    expect(wrapper.find(".store").attributes("aria-label")).toBe(
+      "購入先 スーパー（変更不可）",
+    );
+    expect(wrapper.text()).toContain("11月24日（火）");
+
+    await rows[1]?.trigger("click");
+    expect(wrapper.text()).toContain("未購入 1/2");
+    await wrapper.find("button.app-button-primary").trigger("click");
+    expect(wrapper.emitted("create")).toEqual([
+      [{ selectedIds: new Set([itemId("i1")]), name: "" }],
+    ]);
+  });
+
+  it("1品も選んでいなければ作成を求めない", async () => {
+    document.documentElement.style.setProperty("--dur-toast", "3200ms");
+    const wrapper = screen();
+    for (const row of wrapper.findAll("button.row")) await row.trigger("click");
+    const create = wrapper.find("button.app-button-primary");
+    expect(create.text()).toBe("0品で新しいリストを作成");
+    expect(create.attributes("aria-disabled")).toBe("true");
+    await create.trigger("click");
+    expect(wrapper.emitted("create")).toBeUndefined();
+    document.documentElement.style.removeProperty("--dur-toast");
   });
 });

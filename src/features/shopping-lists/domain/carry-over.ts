@@ -1,6 +1,7 @@
 import type { ItemId, ListItem, NewItem } from "./item";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
+import { err, ok, type Result } from "@/shared/utils/result";
 
 interface SourceList {
   readonly storeId: StoreId;
@@ -11,6 +12,8 @@ interface CarryOver {
   readonly storeId: StoreId;
   readonly items: readonly NewItem[];
 }
+
+export type CarryOverError = { readonly code: "nothing-selected" };
 
 /** 引き継ぎの候補（FR-027）。 */
 export function carryOverCandidates(items: readonly ListItem[]): ListItem[] {
@@ -23,7 +26,7 @@ export function carryOver(
   selectedIds: ReadonlySet<ItemId>,
   memberUids: readonly UserUid[],
   operatorUid: UserUid,
-): CarryOver {
+): Result<CarryOver, CarryOverError> {
   const items = carryOverCandidates(source.items)
     .filter((item) => selectedIds.has(item.id))
     .map(({ name, quantity, assigneeUid }): NewItem => ({
@@ -33,5 +36,6 @@ export function carryOver(
       assigneeUid: memberUids.includes(assigneeUid) ? assigneeUid : operatorUid,
       purchased: false,
     }));
-  return { storeId: source.storeId, items };
+  if (items.length === 0) return err({ code: "nothing-selected" });
+  return ok({ storeId: source.storeId, items });
 }
