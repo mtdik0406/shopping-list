@@ -8,7 +8,7 @@ const count = ref(0);
  */
 export const pendingCheckCount = readonly(count);
 
-export function trackPendingCheck(write: Promise<void>): Promise<void> {
+export function trackPendingCheck<T>(write: Promise<T>): Promise<T> {
   count.value++;
   return write.finally(() => {
     count.value--;

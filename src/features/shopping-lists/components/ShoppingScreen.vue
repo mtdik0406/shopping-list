@@ -15,6 +15,7 @@ import {
   type ActiveList,
   type ClosedList,
   displayedStoreName,
+  finishPlacement,
 } from "../domain/list";
 import {
   availableViews,
@@ -46,6 +47,10 @@ const props = defineProps<{
   members: readonly Member[];
   viewerUid: UserUid;
   viewKey: ViewKey;
+  /** オンラインが要る操作を押せない理由（ui.md 第4章「オフライン」）。 */
+  unavailableReason?: string | undefined;
+  /** 画面の下に固定する部分（footer の slot と、全部そろったときの「買い物を終える」）を移す先。 */
+  footerTarget?: string | undefined;
   /** 追加・合算して光らせる行。seq が変わるたびに光らせ直す。 */
   flash?: { readonly itemId: ItemId; readonly seq: number } | undefined;
 }>();
@@ -59,6 +64,7 @@ const emit = defineEmits<{
   flashed: [];
   reload: [];
   more: [];
+  finish: [];
 }>();
 
 const ready = computed(() =>
@@ -111,6 +117,11 @@ const progress = computed(() => {
   return total === 0 ? undefined : { done, total };
 });
 
+// 「…」の中の「買い物を終える」は、ListActionsSheet が常に出す。
+const finish = computed(() =>
+  ready.value && !locked.value ? finishPlacement(ready.value.items) : "hidden",
+);
+
 function flashOf(item: ListItem) {
   return props.flash?.itemId === item.id ? props.flash.seq : undefined;
 }
@@ -138,9 +149,8 @@ function assigneeOf(item: ListItem) {
         <h1 class="list-name">{{ ready?.list.name ?? "" }}</h1>
         <span v-if="storeLine !== ''" class="store-name">{{ storeLine }}</span>
       </div>
-      <!-- 終了済みの項目（ui.md S-15）は担当の Issue で加えるまで出さない。 -->
       <button
-        v-if="ready && !locked"
+        v-if="ready"
         type="button"
         class="icon-button"
         aria-label="その他"
@@ -174,6 +184,7 @@ function assigneeOf(item: ListItem) {
 
     <template v-else>
       <div class="sticky">
+        <slot name="status" />
         <div v-if="ready?.closedOn" class="status-bar">
           <Lock :size="20" aria-hidden="true" />
           <span>{{ ready.closedOn }} 終了</span>
@@ -277,8 +288,36 @@ function assigneeOf(item: ListItem) {
             />
           </ul>
         </template>
+
+        <div v-if="finish === 'after-list'" class="finish-after-list">
+          <AppButton
+            variant="secondary"
+            :unavailable-reason="props.unavailableReason"
+            @click="emit('finish')"
+          >
+            買い物を終える
+          </AppButton>
+        </div>
       </template>
     </template>
+    <!-- 全部そろったときの「買い物を終える」は、入力欄（footer）の上に置く。 -->
+    <Teleport
+      defer
+      :to="props.footerTarget ?? 'body'"
+      :disabled="props.footerTarget === undefined"
+    >
+      <div v-if="finish === 'bottom'" class="finish-bottom">
+        <AppButton
+          variant="primary"
+          block
+          :unavailable-reason="props.unavailableReason"
+          @click="emit('finish')"
+        >
+          買い物を終える
+        </AppButton>
+      </div>
+      <slot name="footer" />
+    </Teleport>
   </main>
 </template>
 
@@ -493,6 +532,17 @@ function assigneeOf(item: ListItem) {
   font: var(--text-label);
   font-weight: 700;
   color: var(--color-text-secondary);
+}
+
+.finish-after-list {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-5);
+}
+
+.finish-bottom {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-bg);
 }
 
 .unavailable {
