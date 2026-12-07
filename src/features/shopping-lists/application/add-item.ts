@@ -4,7 +4,7 @@ import type {
   ShoppingListRepository,
   UndoError,
 } from "./shopping-list-repository";
-import type { ListTarget } from "./toggle-purchased";
+import type { ListTarget } from "./list-target";
 import {
   type AddItemError,
   type ItemValues,

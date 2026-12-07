@@ -1,25 +1,17 @@
+import type { ListTarget } from "./list-target";
 import type { ShoppingListRepository } from "./shopping-list-repository";
 import type { ListItem } from "../domain/item";
 import {
   acceptsChanges,
   type ActiveList,
   type ClosedList,
-  type ListId,
 } from "../domain/list";
 import { newOpId } from "../domain/op-id";
 import {
   type UnreflectedReason,
   unreflectedReason,
 } from "../domain/unreflected";
-import type { GroupId } from "@/features/groups/domain/group-id";
-import type { UserUid } from "@/features/groups/domain/user-uid";
 import { err, ok, type Result } from "@/shared/utils/result";
-
-export interface ListTarget {
-  readonly groupId: GroupId;
-  readonly listId: ListId;
-  readonly viewerUid: UserUid;
-}
 
 /**
  * confirmed：サーバーで確定した。unreflected：拒否された（ADR 0016）。

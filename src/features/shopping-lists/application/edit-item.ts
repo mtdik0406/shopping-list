@@ -4,7 +4,7 @@ import type {
   ListNotActive,
   ShoppingListRepository,
 } from "./shopping-list-repository";
-import type { ListTarget } from "./toggle-purchased";
+import type { ListTarget } from "./list-target";
 import {
   checkItemEdit,
   type ItemChanges,
