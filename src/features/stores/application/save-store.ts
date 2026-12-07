@@ -17,6 +17,14 @@ export interface StoreInput {
   readonly iconKey: string | null;
 }
 
+/** Repository の重複の拒否と同じ形にする。 */
+function toSaveError(
+  error:
+    NameError | { readonly code: "store-duplicate"; readonly name: string },
+): NameError | StoreDuplicate {
+  return error.code === "store-duplicate" ? { code: "store-duplicate" } : error;
+}
+
 /** 購入先を追加する（FR-011）。stores は表示中の購入先で、同時の追加の重複は Repository が拒否する。 */
 export function addStore(
   repository: StoreRepository,
@@ -25,12 +33,7 @@ export function addStore(
   input: StoreInput,
 ): Promise<Result<StoreId, NameError | StoreDuplicate>> {
   const name = checkStoreName(stores, null, input.name);
-  if (!name.ok)
-    return Promise.resolve(
-      name.error.code === "store-duplicate"
-        ? err({ code: "store-duplicate" })
-        : err(name.error),
-    );
+  if (!name.ok) return Promise.resolve(err(toSaveError(name.error)));
   return repository.create(groupId, {
     name: name.value,
     iconKey: input.iconKey,
@@ -46,12 +49,7 @@ export function editStore(
   input: StoreInput,
 ): Promise<Result<void, NameError | UpdateStoreError>> {
   const name = checkStoreName(stores, storeId, input.name);
-  if (!name.ok)
-    return Promise.resolve(
-      name.error.code === "store-duplicate"
-        ? err({ code: "store-duplicate" })
-        : err(name.error),
-    );
+  if (!name.ok) return Promise.resolve(err(toSaveError(name.error)));
   return repository.update(groupId, storeId, {
     name: name.value,
     iconKey: input.iconKey,
