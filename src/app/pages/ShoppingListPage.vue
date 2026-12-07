@@ -28,6 +28,7 @@ import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
 import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.vue";
+import { assigneeName } from "@/features/shopping-lists/components/assignee-name";
 import {
   defaultAssignee,
   labelAssignee,
@@ -436,17 +437,9 @@ function addedMessage({ outcome }: AddedToList): string {
   const merged = `${outcome.name} ×${String(outcome.quantity)}（合算）`;
   // 合算した行が今の担当の表示に出ないときだけ、担当を付ける（ui.md S-12）。
   if (inView(outcome, assigneeView.value)) return merged;
-  const label = labelAssignee(
-    outcome.assigneeUid,
-    viewerUid,
-    members.value ?? [],
+  const name = assigneeName(
+    labelAssignee(outcome.assigneeUid, viewerUid, members.value ?? []),
   );
-  const name =
-    label.type === "self"
-      ? "自分"
-      : label.type === "partner"
-        ? label.nickname
-        : "以前のメンバー";
   return `${merged}（担当 ${name}）`;
 }
 

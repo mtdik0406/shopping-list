@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Minus, Plus } from "@lucide/vue";
 import { computed, ref, shallowRef, watch } from "vue";
+import { assigneeName } from "./assignee-name";
 import { labelAssignee, type Member } from "../domain/assignee";
 import {
   checkItemEdit,
@@ -110,17 +111,9 @@ const unavailableReason = computed(() => {
 });
 
 const summary = computed(() => {
-  const label = labelAssignee(
-    props.item.assigneeUid,
-    props.viewerUid,
-    props.members,
+  const assignee = assigneeName(
+    labelAssignee(props.item.assigneeUid, props.viewerUid, props.members),
   );
-  const assignee =
-    label.type === "self"
-      ? "自分"
-      : label.type === "partner"
-        ? label.nickname
-        : "以前のメンバー";
   return `数量 ${String(props.item.quantity)} · 担当 ${assignee} · ${
     props.item.purchased ? "購入済み" : "未購入"
   }`;
