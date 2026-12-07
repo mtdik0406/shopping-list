@@ -3,8 +3,11 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { storeId } from "../domain/ids";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
 import CreateListSheet from "@/features/shopping-lists/components/CreateListSheet.vue";
+import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
 import ListCard from "@/features/shopping-lists/components/ListCard.vue";
 import ListOverview from "@/features/shopping-lists/components/ListOverview.vue";
+import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.vue";
+import type { ListId } from "@/features/shopping-lists/domain/list";
 import type {
   StoreId,
   StoreName,
@@ -215,7 +218,13 @@ describe("購入先を変更（ui.md S-15）", () => {
 describe("S-10 リストの一覧", () => {
   it("読み込めなければ、失敗と［再読み込み］を出す", async () => {
     const wrapper = mount(ListOverview, {
-      props: { today, lists: undefined, failed: true },
+      props: {
+        today,
+        tab: "active",
+        lists: undefined,
+        history: undefined,
+        failed: true,
+      },
       global: { stubs: { Teleport: true } },
     });
     expect(wrapper.text()).toContain("読み込めませんでした");
@@ -229,6 +238,54 @@ describe("S-10 リストの一覧", () => {
     await create.trigger("click");
     expect(wrapper.emitted("create")).toBeUndefined();
     document.documentElement.style.removeProperty("--dur-toast");
+  });
+
+  it("履歴は終えた月ごとの見出しで分け、行に進捗バーと残りの数を出さない", async () => {
+    const card = (id: string, name: string) => ({
+      id: id as ListId,
+      name,
+      storeName: "前の店",
+      iconKey: null,
+      progress: { total: 3, purchased: 2, remaining: 1 },
+    });
+    const wrapper = mount(ListOverview, {
+      props: {
+        today,
+        tab: "closed",
+        lists: [],
+        history: [
+          { year: 2026, month: 12, lists: [card("l2", "12月1日（火）")] },
+          { year: 2026, month: 11, lists: [card("l1", "11月23日（月）")] },
+        ],
+        failed: false,
+      },
+      global: { stubs: { Teleport: true } },
+    });
+    expect(wrapper.findAll(".list-overview-tab").map((t) => t.text())).toEqual([
+      "利用中 0",
+      "履歴 2",
+    ]);
+    expect(
+      wrapper.findAll(".list-overview-month").map((h) => h.text()),
+    ).toEqual(["2026年12月", "2026年11月"]);
+    expect(wrapper.findAll(".list-card-sub").map((s) => s.text())).toEqual([
+      "前の店 · 2/3 品",
+      "前の店 · 2/3 品",
+    ]);
+    expect(wrapper.find(".list-card-bar").exists()).toBe(false);
+    expect(wrapper.find(".list-card-remaining").exists()).toBe(false);
+
+    await wrapper.findAll(".list-overview-tab")[0]?.trigger("click");
+    expect(wrapper.emitted("selectTab")).toEqual([["active"]]);
+  });
+
+  it("履歴がなければ「履歴なし」", () => {
+    const wrapper = mount(ListOverview, {
+      props: { today, tab: "closed", lists: [], history: [], failed: false },
+      global: { stubs: { Teleport: true } },
+    });
+    expect(wrapper.text()).toContain("履歴なし");
+    expect(wrapper.text()).not.toContain("利用中のリストなし");
   });
 });
 
@@ -249,5 +306,104 @@ describe("S-10 リストのカード", () => {
     const remaining = wrapper.get(".list-card-remaining");
     expect(remaining.text()).toBe("4");
     expect(remaining.attributes("aria-label")).toBe("あと4品");
+  });
+});
+
+describe("S-15 その他", () => {
+  const active = {
+    name: "11月23日（月）",
+    storeId: storeId("s1"),
+    status: "active" as const,
+  };
+  const labels = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll("button.action").map((b) => b.text());
+
+  it("利用中は購入先の変更・買い物を終える・リストを削除", async () => {
+    const wrapper = mount(ListActionsSheet, {
+      attachTo: document.body,
+      props: { open: true, list: active },
+    });
+    expect(labels(wrapper)).toEqual([
+      "購入先を変更",
+      "買い物を終える",
+      "リストを削除",
+    ]);
+    await wrapper.findAll("button.action")[1]?.trigger("click");
+    await wrapper.findAll("button.action")[2]?.trigger("click");
+    expect(wrapper.emitted("finish")).toHaveLength(1);
+    expect(wrapper.emitted("delete")).toHaveLength(1);
+  });
+
+  it("終了済みは履歴を削除だけ", () => {
+    const wrapper = mount(ListActionsSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        list: { ...active, status: "closed", storeNameAtClose: "店" },
+      },
+    });
+    expect(labels(wrapper)).toEqual(["履歴を削除"]);
+  });
+
+  it("オフラインでは灰色にし、押しても操作しない", async () => {
+    document.documentElement.style.setProperty("--dur-toast", "3200ms");
+    const wrapper = mount(ListActionsSheet, {
+      attachTo: document.body,
+      props: { open: true, list: active, unavailableReason: "使えません" },
+    });
+    const finish = wrapper.findAll("button.action")[1];
+    expect(finish?.attributes("aria-disabled")).toBe("true");
+    await finish?.trigger("click");
+    expect(wrapper.emitted("finish")).toBeUndefined();
+    document.documentElement.style.removeProperty("--dur-toast");
+  });
+});
+
+describe("反映されていません（ui.md 6.1）", () => {
+  const checks = [
+    { listName: "11月23日（月）", itemName: "牛乳", reason: "closed" as const },
+    { listName: "週末", itemName: "卵", reason: "deleted" as const },
+  ];
+
+  it("件数を出し、［確認］で商品と理由を示し、閉じたら確認したものとする", async () => {
+    const wrapper = mount(UnreflectedBar, {
+      attachTo: document.body,
+      props: { checks },
+    });
+    expect(wrapper.get("[role=status]").text()).toMatch(
+      /^2件 反映されていません\s*確認$/,
+    );
+    await wrapper.get(".unreflected-button").trigger("click");
+    expect(
+      wrapper
+        .findAll(".unreflected-item")
+        .map((i) => [
+          i.get(".unreflected-name").text(),
+          i.get(".unreflected-reason").text(),
+        ]),
+    ).toEqual([
+      ["牛乳", "『11月23日（月）』は終了済み"],
+      ["卵", "『週末』は削除済み"],
+    ]);
+    expect(wrapper.emitted("acknowledge")).toBeUndefined();
+    await wrapper.get("button[aria-label='閉じる']").trigger("click");
+    expect(wrapper.emitted("acknowledge")).toEqual([[checks]]);
+  });
+
+  it("開いた後に増えたものは、閉じても確認したものにしない", async () => {
+    const wrapper = mount(UnreflectedBar, {
+      attachTo: document.body,
+      props: { checks: checks.slice(0, 1) },
+    });
+    await wrapper.get(".unreflected-button").trigger("click");
+    await wrapper.setProps({ checks });
+    expect(wrapper.findAll(".unreflected-item")).toHaveLength(1);
+    await wrapper.get("button[aria-label='閉じる']").trigger("click");
+    expect(wrapper.emitted("acknowledge")).toEqual([[checks.slice(0, 1)]]);
+  });
+
+  it("なければ帯を出さない", () => {
+    const wrapper = mount(UnreflectedBar, { props: { checks: [] } });
+    expect(wrapper.find("[role=status]").exists()).toBe(false);
   });
 });

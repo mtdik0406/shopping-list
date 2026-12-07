@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import { itemId, storeId, uid } from "../domain/ids";
 import ShoppingScreen, {
   type ScreenState,
@@ -43,7 +44,12 @@ function ready(items: ListItem[], closed = false): ScreenState {
   };
 }
 
-function screen(state: ScreenState, viewKey: ViewKey = "self", who = members) {
+function screen(
+  state: ScreenState,
+  viewKey: ViewKey = "self",
+  who = members,
+  unavailableReason?: string,
+) {
   return mount(ShoppingScreen, {
     props: {
       state,
@@ -51,6 +57,7 @@ function screen(state: ScreenState, viewKey: ViewKey = "self", who = members) {
       members: who,
       viewerUid: uid("a"),
       viewKey,
+      unavailableReason,
     },
   });
 }
@@ -155,5 +162,80 @@ describe("S-12 買い物画面", () => {
     const wrapper = screen({ type: "failed" });
     await wrapper.get("button.app-button").trigger("click");
     expect(wrapper.emitted("reload")).toHaveLength(1);
+  });
+
+  describe("買い物を終える（ui.md S-12）", () => {
+    const finishButtons = (wrapper: ReturnType<typeof screen>) =>
+      wrapper
+        .findAll("button.app-button")
+        .filter((b) => b.text() === "買い物を終える");
+
+    it("何もチェックしていない間は出さない", () => {
+      expect(finishButtons(screen(ready(items.slice(0, 3))))).toHaveLength(0);
+    });
+
+    it("1つ以上チェックしたら、リストの最後に枠線で出す", async () => {
+      const wrapper = screen(ready(items));
+      const [button, ...rest] = finishButtons(wrapper);
+      expect(rest).toHaveLength(0);
+      expect(button?.classes()).toContain("app-button-secondary");
+      expect(wrapper.find(".finish-after-list").exists()).toBe(true);
+      await button?.trigger("click");
+      expect(wrapper.emitted("finish")).toHaveLength(1);
+    });
+
+    it("全部そろったら、下に墨で出し、リストの最後のボタンは消す", () => {
+      const wrapper = screen(
+        ready([item("牛乳", "a", { purchased: true })]),
+        "partner",
+      );
+      const buttons = finishButtons(wrapper);
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0]?.classes()).toContain("app-button-primary");
+      expect(wrapper.find(".finish-bottom").exists()).toBe(true);
+    });
+
+    it("全部そろったときのボタンは、footer の上に置いて移す", async () => {
+      const target = document.createElement("div");
+      target.id = "footer-target";
+      document.body.append(target);
+      const wrapper = mount(ShoppingScreen, {
+        props: {
+          state: ready([item("牛乳", "a", { purchased: true })]),
+          storeName: "スーパー",
+          members,
+          viewerUid: uid("a"),
+          viewKey: "self",
+          footerTarget: "#footer-target",
+        },
+        slots: { footer: '<p class="footer-bar">入力欄</p>' },
+        attachTo: document.body,
+      });
+      await nextTick();
+      expect([...target.children].map((child) => child.className)).toEqual([
+        "finish-bottom",
+        "footer-bar",
+      ]);
+      wrapper.unmount();
+      target.remove();
+    });
+
+    it("オフラインでは灰色にし、押しても終えない", async () => {
+      const wrapper = screen(ready(items), "self", members, "使えません");
+      document.documentElement.style.setProperty("--dur-toast", "3200ms");
+      const [button] = finishButtons(wrapper);
+      expect(button?.attributes("aria-disabled")).toBe("true");
+      await button?.trigger("click");
+      expect(wrapper.emitted("finish")).toBeUndefined();
+      document.documentElement.style.removeProperty("--dur-toast");
+    });
+
+    it("終了済みでは出さず、「…」は出す", () => {
+      const wrapper = screen(
+        ready([item("牛乳", "a", { purchased: true })], true),
+      );
+      expect(finishButtons(wrapper)).toHaveLength(0);
+      expect(wrapper.find("[aria-label='その他']").exists()).toBe(true);
+    });
   });
 });

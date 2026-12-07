@@ -4,15 +4,23 @@ import {
   type DocumentReference,
   type DocumentSnapshot,
   type Firestore,
+  getDocFromServer,
+  getDocsFromServer,
   increment,
   onSnapshot,
+  query,
   runTransaction,
   serverTimestamp,
   Timestamp,
   type Transaction,
+  waitForPendingWrites,
+  where,
   writeBatch,
 } from "firebase/firestore";
-import type { ShoppingListRepository } from "../application/shopping-list-repository";
+import type {
+  ListEntry,
+  ShoppingListRepository,
+} from "../application/shopping-list-repository";
 import {
   checkItemRename,
   type ItemId,
@@ -28,6 +36,46 @@ import type { ActiveList, ClosedList, ListId } from "../domain/list";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
+
+const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
+
+/**
+ * Emulator は、トランザクションで読んだ文書が相手の書き込みで変わった後のコミットに、版の不一致ではなく
+ * Rules の拒否を返すことがある。拒否されたら読み直して数回まで試し直す（ADR 0011「影響」）。
+ */
+async function transact<T>(
+  db: Firestore,
+  body: (tx: Transaction) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await runTransaction(db, body);
+    } catch (error) {
+      if (codeOf(error) !== "permission-denied" || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+    }
+  }
+}
+
+/** トランザクションはオフラインでは unavailable で失敗し、送信待ちにならない（ADR 0016）。 */
+async function online<T>(
+  run: () => Promise<T>,
+): Promise<T | ReturnType<typeof offline>> {
+  try {
+    return await run();
+  } catch (error) {
+    if (codeOf(error) === "unavailable") return offline();
+    throw error;
+  }
+}
+
+const offline = () => err({ code: "offline" } as const);
+
+// PoC-01 で確かめた分け方（validation.md）。1回の書き込みの Rules の呼び出しが商品の数によらない。
+const DELETE_CHUNK = 10;
+
+// オフラインの終了のトランザクションが失敗するまでの時間（validation.md P01-07 の 7〜11 秒）と同じくらいにする。
+const PENDING_WRITES_TIMEOUT_MS = 10_000;
 
 /** 削除中など、利用中でも終了済みでもないリストは undefined。 */
 function toList(
@@ -49,6 +97,14 @@ function toList(
     default:
       return undefined;
   }
+}
+
+// 終了の直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
+function closedAtOf(snapshot: DocumentSnapshot): Date | null {
+  const value = snapshot.get("closedAt", {
+    serverTimestamps: "estimate",
+  }) as unknown;
+  return value instanceof Timestamp ? value.toDate() : null;
 }
 
 // 作成直後はサーバーの時刻が決まっていないので、端末の見積もりで並べる。
@@ -87,28 +143,6 @@ async function itemIdOf(name: string): Promise<ItemId> {
     .toUpperCase() as ItemId;
 }
 
-/**
- * トランザクションで読んだ文書が、コミットの前に相手の書き込みで変わる・消えると、版の不一致ではなく
- * Rules の拒否が返ることがある（validation.md PoC-01 の Emulator の挙動）。読み直して数回まで試し直す。
- */
-async function transact<T>(
-  db: Firestore,
-  body: (tx: Transaction) => Promise<T>,
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runTransaction(db, body);
-    } catch (error) {
-      if (
-        (error as { code?: unknown }).code !== "permission-denied" ||
-        attempt >= 5
-      )
-        throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-}
-
 // 版は読んだ値に1を足さず increment で進める。読んだ後に版が進んだときに、再試行できる失敗にするため。
 function bump(tx: Transaction, list: DocumentReference) {
   tx.update(list, { revision: increment(1), updatedAt: serverTimestamp() });
@@ -137,9 +171,14 @@ export function firestoreShoppingListRepository(
           observer.next(
             [...snapshot.docs]
               .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
-              .flatMap((d) => {
+              .flatMap((d): ListEntry[] => {
                 const list = toList(d);
-                return list ? [{ ...list, id: d.id as ListId }] : [];
+                const id = d.id as ListId;
+                if (list?.status === "active")
+                  return [{ ...list, id, closedAt: null }];
+                const closedAt = closedAtOf(d);
+                // 終了の時刻がない異常データは、履歴に並べられないので出さない。
+                return list && closedAt ? [{ ...list, id, closedAt }] : [];
               }),
           );
         },
@@ -164,17 +203,15 @@ export function firestoreShoppingListRepository(
             observer.next({ type: "found", list, closedAt: null });
             return;
           }
-          const closedAt = snapshot.get("closedAt", {
-            serverTimestamps: "estimate",
-          }) as unknown;
-          if (!(closedAt instanceof Timestamp)) {
+          const closedAt = closedAtOf(snapshot);
+          if (closedAt === null) {
             observer.error({
               code: "other",
               cause: new Error(`終了の時刻がない: ${snapshot.ref.path}`),
             });
             return;
           }
-          observer.next({ type: "found", list, closedAt: closedAt.toDate() });
+          observer.next({ type: "found", list, closedAt });
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -212,7 +249,26 @@ export function firestoreShoppingListRepository(
         revision: increment(1),
         updatedAt: serverTimestamp(),
       });
-      return batch.commit();
+      return batch.commit().then(
+        () => ok(undefined),
+        (error: unknown) => {
+          const code = codeOf(error);
+          if (code === "permission-denied" || code === "not-found")
+            return err({ code: "rejected" } as const);
+          throw error;
+        },
+      );
+    },
+
+    async readServerState(groupId, listId) {
+      try {
+        const snapshot = await getDocFromServer(listRef(groupId, listId));
+        const list = toList(snapshot);
+        return list?.status ?? "gone";
+      } catch (error) {
+        if (codeOf(error) === "permission-denied") return "no-access";
+        throw error;
+      }
     },
 
     // トランザクションはオフラインでは失敗するので、作成は送信待ちにならずオンラインでだけ成立する。
@@ -408,5 +464,104 @@ export function firestoreShoppingListRepository(
         return ok(undefined);
       });
     },
+
+    async close(groupId, listId) {
+      const list = listRef(groupId, listId);
+      // この端末の送信待ちの購入チェックより先に終了が確定すると、そのチェックが拒否されるので、先に送り終える。
+      // オフラインでは終わらないので、時間を区切ってオンラインが要るものとする。
+      const flushed = await Promise.race([
+        waitForPendingWrites(db).then(() => true),
+        new Promise<false>((resolve) =>
+          setTimeout(() => {
+            resolve(false);
+          }, PENDING_WRITES_TIMEOUT_MS),
+        ),
+      ]);
+      if (!flushed) return offline();
+      return online(() =>
+        transact(db, async (tx) => {
+          const current = await tx.get(list);
+          if (current.get("status") !== "active")
+            return err({ code: "list-not-active" } as const);
+          const store = await tx.get(
+            storeRef(groupId, current.get("storeId") as StoreId),
+          );
+          // Rules は購入先の今の名前と等しいことを確かめるので、購入先がないリストは終えられない。
+          if (!store.exists()) return err({ code: "store-not-found" } as const);
+          tx.update(list, {
+            status: "closed",
+            storeNameAtClose: store.get("name") as string,
+            closedAt: serverTimestamp(),
+            revision: increment(1),
+            updatedAt: serverTimestamp(),
+          });
+          return ok(undefined);
+        }),
+      );
+    },
+
+    // 削除中にする書き込みはトランザクションにする。まとめた書き込みだとオフラインで送信待ちになり、
+    // 確認した後しばらくしてから削除が始まる。
+    async delete(groupId, listId) {
+      const list = listRef(groupId, listId);
+      const started = await online(() =>
+        transact(db, async (tx) => {
+          const current = await tx.get(list);
+          if (current.exists() && current.get("status") !== "deleting")
+            tx.update(list, {
+              status: "deleting",
+              revision: increment(1),
+              updatedAt: serverTimestamp(),
+            });
+          return ok(undefined);
+        }),
+      );
+      if (!started.ok) return started;
+      // 消し終えるまでは待たない。まとめた書き込みはオフラインだと送信待ちのまま終わらない。
+      // 止まっても削除中のまま残り、一覧を開いた端末が続ける（ADR 0011）。
+      finishDeletingTolerantly(list).catch(() => undefined);
+      return ok(undefined);
+    },
+
+    async finishPendingDeletions(groupId) {
+      const pending = await getDocsFromServer(
+        query(lists(groupId), where("status", "==", "deleting")),
+      );
+      // 1件が失敗しても、ほかのリストは続ける。
+      const results = await Promise.allSettled(
+        pending.docs.map((list) => finishDeletingTolerantly(list.ref)),
+      );
+      const failed = results.find((r) => r.status === "rejected");
+      if (failed) throw failed.reason;
+    },
   };
+
+  // 相手の端末が同時に削除の続きを行い、先に消し終えると、こちらの書き込みは拒否される。
+  // リストがもうなければ、消し終えたものとする。
+  async function finishDeletingTolerantly(list: DocumentReference) {
+    try {
+      await finishDeleting(list);
+    } catch (error) {
+      if (
+        codeOf(error) !== "permission-denied" ||
+        (await getDocFromServer(list)).exists()
+      )
+        throw error;
+    }
+  }
+
+  async function finishDeleting(list: DocumentReference) {
+    for (const sub of ["items", "ops"]) {
+      const snapshot = await getDocsFromServer(collection(list, sub));
+      for (let i = 0; i < snapshot.docs.length; i += DELETE_CHUNK) {
+        const batch = writeBatch(db);
+        for (const d of snapshot.docs.slice(i, i + DELETE_CHUNK))
+          batch.delete(d.ref);
+        await batch.commit();
+      }
+    }
+    const batch = writeBatch(db);
+    batch.delete(list);
+    await batch.commit();
+  }
 }
