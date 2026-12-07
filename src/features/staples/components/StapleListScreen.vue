@@ -5,6 +5,7 @@ import type { StapleId } from "../domain/staple";
 import type { UsualQuantity } from "../domain/usual-quantity";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
+import { showsQuantity } from "@/shared/components/quantity-display";
 import StoreChoice from "@/shared/components/StoreChoice.vue";
 import { showToast } from "@/shared/components/toast";
 
@@ -78,7 +79,7 @@ function select(storeId: StoreId | null) {
             <button type="button" class="row" @click="emit('edit', staple.id)">
               <span class="row-name">{{ staple.name }}</span>
               <span
-                v-if="staple.usualQty >= 2"
+                v-if="showsQuantity(staple.usualQty)"
                 class="row-quantity"
                 :aria-label="`いつもの数量 ${String(staple.usualQty)}`"
               >

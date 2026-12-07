@@ -4,6 +4,7 @@ import { computed } from "vue";
 import MemberAvatar from "./MemberAvatar.vue";
 import type { AssigneeLabel } from "../domain/assignee";
 import type { ListItem } from "../domain/item";
+import { showsQuantity } from "@/shared/components/quantity-display";
 
 const props = defineProps<{
   item: ListItem;
@@ -21,7 +22,9 @@ const emit = defineEmits<{ toggle: []; open: []; flashed: [] }>();
 const checkLabel = computed(() =>
   [
     props.item.name,
-    ...(props.item.quantity >= 2 ? [`${String(props.item.quantity)}つ`] : []),
+    ...(showsQuantity(props.item.quantity)
+      ? [`${String(props.item.quantity)}つ`]
+      : []),
     props.item.purchased ? "購入済み。未購入に戻す" : "未購入。購入済みにする",
   ].join("、"),
 );
@@ -52,7 +55,11 @@ const checkLabel = computed(() =>
         <MemberAvatar :label="props.assignee" />
       </span>
     </button>
-    <span v-if="props.item.quantity >= 2" class="quantity" aria-hidden="true">
+    <span
+      v-if="showsQuantity(props.item.quantity)"
+      class="quantity"
+      aria-hidden="true"
+    >
       ×{{ props.item.quantity }}
     </span>
     <span

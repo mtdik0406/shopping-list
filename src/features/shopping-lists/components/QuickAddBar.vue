@@ -8,6 +8,7 @@ import {
   usualQuantityOf,
 } from "../domain/quick-add";
 import type { StoreId } from "@/features/stores/domain/store";
+import { showsQuantity } from "@/shared/components/quantity-display";
 import { isBlankName } from "@/shared/domain/name-policy";
 
 const text = defineModel<string>("text", { required: true });
@@ -39,7 +40,7 @@ const showPanel = computed(
 );
 
 function label(staple: StapleChoice) {
-  return staple.usualQty >= 2
+  return showsQuantity(staple.usualQty)
     ? `${staple.name} ×${String(staple.usualQty)}`
     : staple.name;
 }

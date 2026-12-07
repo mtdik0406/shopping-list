@@ -15,6 +15,7 @@ import {
 import { inAddedOrder } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import { showsQuantity } from "@/shared/components/quantity-display";
 import {
   type CalendarDate,
   formatCalendarDate,
@@ -185,7 +186,7 @@ function submit() {
             </span>
             <span class="name">{{ item.name }}</span>
             <MemberAvatar :label="assigneeOf(item)" />
-            <span v-if="item.quantity >= 2" class="quantity">
+            <span v-if="showsQuantity(item.quantity)" class="quantity">
               ×{{ item.quantity }}
             </span>
           </button>
