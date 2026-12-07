@@ -165,12 +165,12 @@ export function groupHistoryByMonth<T extends { readonly closedAt: Date }>(
   return months;
 }
 
-/** S-15 の項目。終了済みは削除だけ（FR-025・026）。未購入の引き継ぎ（FR-027）は S-18 で加える。 */
+/** S-15 の項目。終了済みは引き継ぎと削除だけ（FR-025〜027）。 */
 export type ListAction =
-  "changeStore" | "finish" | "deleteList" | "deleteHistory";
+  "changeStore" | "carryOver" | "finish" | "deleteList" | "deleteHistory";
 
 export function listActions(list: ActiveList | ClosedList): ListAction[] {
   return acceptsChanges(list)
-    ? ["changeStore", "finish", "deleteList"]
-    : ["deleteHistory"];
+    ? ["changeStore", "carryOver", "finish", "deleteList"]
+    : ["carryOver", "deleteHistory"];
 }

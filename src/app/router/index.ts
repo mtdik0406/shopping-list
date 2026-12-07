@@ -43,6 +43,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { access: "member" },
   },
   {
+    path: "/lists/:listId/carry-over",
+    name: "carry-over",
+    component: () => import("../pages/CarryOverPage.vue"),
+    meta: { access: "member" },
+  },
+  {
     path: "/staples",
     name: "staples",
     component: () => import("../pages/PlaceholderPage.vue"),

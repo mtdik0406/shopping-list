@@ -7,14 +7,16 @@ import { useModalDialog } from "@/shared/components/modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
 
-const props = defineProps<{ purchased: number }>();
+const props = defineProps<{ purchased: number; remaining: number }>();
+
+const emit = defineEmits<{ carryOver: [] }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 const { layer, onClose } = useModalDialog(dialog, open);
 const titleId = useId();
 </script>
 
-<!-- ui.md S-12「終えた直後」。残りを次のリストへ移す操作は S-18（#105）で加える。 -->
+<!-- ui.md S-12「終えた直後」。 -->
 <template>
   <dialog
     ref="dialog"
@@ -33,7 +35,19 @@ const titleId = useId();
     <p class="finish-summary-count">
       <b class="finish-summary-number">{{ props.purchased }}</b> 品
     </p>
-    <AppButton variant="primary" block @click="open = false">閉じる</AppButton>
+    <div class="finish-summary-actions">
+      <AppButton
+        v-if="props.remaining > 0"
+        variant="secondary"
+        block
+        @click="emit('carryOver')"
+      >
+        残り{{ props.remaining }}品を次のリストへ
+      </AppButton>
+      <AppButton variant="primary" block @click="open = false"
+        >閉じる</AppButton
+      >
+    </div>
     <AppToast v-if="layer > 0" :layer="layer" />
   </dialog>
 </template>
@@ -70,6 +84,12 @@ const titleId = useId();
 .finish-summary-count {
   margin: var(--space-2) 0 var(--space-5);
   font: var(--text-list-name);
+}
+
+.finish-summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
 .finish-summary-number {

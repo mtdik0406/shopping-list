@@ -78,6 +78,11 @@ function byAddedOrder(a: ListItem, b: ListItem): number {
   return collator.compare(a.name, b.name);
 }
 
+/** 追加順（ui.md S-12）に並べ替えた写し。 */
+export function inAddedOrder(items: readonly ListItem[]): ListItem[] {
+  return [...items].sort(byAddedOrder);
+}
+
 /** 行は追加順（ui.md S-12）。 */
 export function summarizeView(
   items: readonly ListItem[],
