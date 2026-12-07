@@ -5,6 +5,7 @@ import type { ListItem } from "../domain/item";
 import {
   quickAddCandidates,
   type StapleChoice,
+  staplesOfStore,
   usualQuantityOf,
 } from "../domain/quick-add";
 import type { StoreId } from "@/features/stores/domain/store";
@@ -32,8 +33,8 @@ const typed = computed(() => !isBlankName(text.value));
 const candidates = computed(() =>
   quickAddCandidates(props.staples, props.storeId, props.items, text.value),
 );
-const hasStaples = computed(() =>
-  props.staples.some((s) => s.storeId === props.storeId),
+const hasStaples = computed(
+  () => staplesOfStore(props.staples, props.storeId).length > 0,
 );
 const showPanel = computed(
   () => panelOpen.value && (hasStaples.value || typed.value),
