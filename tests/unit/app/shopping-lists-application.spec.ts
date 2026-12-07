@@ -10,6 +10,10 @@ import {
   deleteListItem,
   editListItem,
 } from "@/features/shopping-lists/application/edit-item";
+import {
+  carryOverToNewList,
+  newCarryOverAttempt,
+} from "@/features/shopping-lists/application/carry-over";
 import { createList } from "@/features/shopping-lists/application/create-list";
 import type {
   ListAccess,
@@ -54,6 +58,8 @@ function repository() {
       Promise.resolve("active"),
     ),
     create: vi.fn(() => Promise.resolve(ok(target.listId))),
+    newListId: vi.fn(() => "l2" as ListId),
+    createWithItems: vi.fn(() => Promise.resolve(ok("l2" as ListId))),
     changeStore: vi.fn(() => Promise.resolve(ok(undefined))),
     close: vi.fn(() => Promise.resolve(ok(undefined))),
     delete: vi.fn(() => Promise.resolve(ok(undefined))),
@@ -262,6 +268,125 @@ describe("リストの作成（FR-016）", () => {
     );
     expect(result).toEqual({ ok: false, error: { code: "date-past" } });
     expect(lists.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
+  const today = { year: 2026, month: 11, day: 23 };
+  const members = { uids: ["a", "b"] as UserUid[], operator: "a" as UserUid };
+  const egg = { ...item, id: itemId("i2"), name: "卵", purchased: true };
+  const tofu = { ...item, id: itemId("i3"), name: "豆腐", quantity: 1 };
+  const attempt = { listId: "l2" as ListId, unique: "u1" };
+  const source = {
+    id: target.listId,
+    list: {
+      ...base,
+      status: "closed" as const,
+      storeNameAtClose: "スーパー",
+    },
+    items: [item, egg, tofu],
+  };
+
+  it("選んだ未購入だけを、元と同じ購入先の新しいリストへ写す。名前が空なら明日の日付", async () => {
+    const lists = repository();
+    const result = await carryOverToNewList(
+      lists,
+      target.groupId,
+      source,
+      { selectedIds: new Set([item.id, egg.id]), name: "" },
+      members,
+      today,
+      { listId: "l2" as ListId, unique: "u1" },
+    );
+    expect(result).toEqual(ok("l2"));
+    expect(lists.createWithItems).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      { id: "l2", name: "11月24日（火）", storeId: "s1" },
+      [{ name: "牛乳", quantity: 2, assigneeUid: "b", purchased: false }],
+      "a:u1",
+    );
+  });
+
+  it("何も選んでいない・名前が長すぎるときは作らない", async () => {
+    const lists = repository();
+    expect(
+      await carryOverToNewList(
+        lists,
+        target.groupId,
+        source,
+        { selectedIds: new Set([egg.id]), name: "" },
+        members,
+        today,
+        attempt,
+      ),
+    ).toEqual(err({ code: "nothing-selected" }));
+    expect(
+      await carryOverToNewList(
+        lists,
+        target.groupId,
+        source,
+        { selectedIds: new Set([item.id]), name: "あ".repeat(51) },
+        members,
+        today,
+        attempt,
+      ),
+    ).toEqual(err({ code: "name-too-long", length: 51, max: 50 }));
+    expect(lists.createWithItems).not.toHaveBeenCalled();
+  });
+
+  it("今の規則に合わない以前の商品があれば作らない", async () => {
+    const lists = repository();
+    expect(
+      await carryOverToNewList(
+        lists,
+        target.groupId,
+        { ...source, items: [{ ...tofu, quantity: 99 }] },
+        { selectedIds: new Set([tofu.id]), name: "" },
+        members,
+        today,
+        attempt,
+      ),
+    ).toEqual(err({ code: "invalid-item", name: "豆腐" }));
+    expect(lists.createWithItems).not.toHaveBeenCalled();
+  });
+
+  it("押し直しても、画面を開いたときに決めたリストの ID と操作 ID で書く", async () => {
+    const lists = repository();
+    const fixed = newCarryOverAttempt(lists, target.groupId, "u7");
+    for (let i = 0; i < 2; i++)
+      await carryOverToNewList(
+        lists,
+        target.groupId,
+        source,
+        { selectedIds: new Set([item.id]), name: "" },
+        members,
+        today,
+        fixed,
+      );
+    expect(lists.newListId).toHaveBeenCalledTimes(1);
+    const calls = lists.createWithItems.mock.calls as unknown[][];
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[0]?.[2]).toMatchObject({ id: "l2" });
+    expect(calls[0]?.[4]).toBe("a:u7");
+  });
+
+  it("正規化後に同じ名前になる商品を2件選んだら作らない", async () => {
+    const lists = repository();
+    const twin = { ...item, id: itemId("i4"), name: "牛乳 " };
+    expect(
+      await carryOverToNewList(
+        lists,
+        target.groupId,
+        { ...source, items: [item, twin] },
+        { selectedIds: new Set([item.id, twin.id]), name: "" },
+        members,
+        today,
+        attempt,
+      ),
+    ).toEqual(err({ code: "duplicate-item", name: "牛乳 " }));
+    expect(lists.createWithItems).not.toHaveBeenCalled();
   });
 });
 

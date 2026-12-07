@@ -17,10 +17,16 @@ const props = defineProps<{
   unavailableReason?: string | undefined;
 }>();
 
-const emit = defineEmits<{ changeStore: []; finish: []; delete: [] }>();
+const emit = defineEmits<{
+  changeStore: [];
+  carryOver: [];
+  finish: [];
+  delete: [];
+}>();
 
 const LABELS: Record<ListAction, string> = {
   changeStore: "購入先を変更",
+  carryOver: "未購入を新しいリストへ",
   finish: "買い物を終える",
   deleteList: "リストを削除",
   deleteHistory: "履歴を削除",
@@ -44,6 +50,9 @@ function run(key: ListAction) {
     case "changeStore":
       emit("changeStore");
       return;
+    case "carryOver":
+      emit("carryOver");
+      return;
     case "finish":
       emit("finish");
       return;
@@ -55,7 +64,7 @@ function run(key: ListAction) {
 }
 </script>
 
-<!-- S-15 その他（「…」）。「未購入を新しいリストへ」は S-18（#105）で加える。 -->
+<!-- S-15 その他（「…」）。 -->
 <template>
   <BottomSheet v-model:open="open" title="その他">
     <ul class="actions">

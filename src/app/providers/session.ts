@@ -6,6 +6,9 @@ import { resumeSession } from "@/features/auth/application/session";
 import { createGroup as createGroupUseCase } from "@/features/groups/application/create-group";
 import type { Membership } from "@/features/groups/application/group-repository";
 import { clearLostMembership } from "@/features/groups/application/membership";
+import type { GroupId } from "@/features/groups/domain/group-id";
+import { joinByInvitation as joinUseCase } from "@/features/invitations/application/join-by-invitation";
+import type { InvitationId } from "@/features/invitations/domain/invitation";
 
 // Firebase の SDK は大きいので、最初の画面の描画を待たせないよう別に読み込む。
 async function appServices(): Promise<Services> {
@@ -74,6 +77,42 @@ export const useSessionStore = defineStore("session", () => {
     );
   }
 
+  /** 招待による参加（FR-005）。 */
+  async function joinByInvitation(
+    groupId: GroupId,
+    invitationId: InvitationId,
+    nickname: string,
+  ) {
+    if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    const { invitations } = await appServices();
+    const result = await joinUseCase(
+      invitations,
+      auth.value.user.uid,
+      groupId,
+      invitationId,
+      nickname,
+    );
+    if (result.ok) membership.value = { type: "member", groupId };
+    return result;
+  }
+
+  /** 自分で脱退した後。脱退のトランザクションが所属の印も消す（ADR 0010）。 */
+  function leftGroup() {
+    membership.value = { type: "none" };
+  }
+
+  /**
+   * 端末の保存データを消してログアウトし、restartAt から読み込み直す。
+   * 途中で失敗しても Firestore は止まっているので、成否にかかわらず読み込み直す。
+   */
+  async function signOut(restartAt: string) {
+    try {
+      await (await appServices()).auth.signOut();
+    } finally {
+      window.location.replace(restartAt);
+    }
+  }
+
   return {
     phase,
     auth,
@@ -83,5 +122,8 @@ export const useSessionStore = defineStore("session", () => {
     createGroup,
     refreshMembership,
     leaveLostGroup,
+    joinByInvitation,
+    leftGroup,
+    signOut,
   };
 });

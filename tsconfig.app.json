@@ -8,7 +8,7 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "paths": { "@/*": ["./src/*"] },
-    "types": ["vite/client"]
+    "types": ["vite/client", "vite-plugin-pwa/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.vue", ".storybook/**/*.ts"],
   "exclude": [".storybook/main.ts"]

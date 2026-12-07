@@ -20,6 +20,7 @@ import {
   resolveListTab,
 } from "@/features/shopping-lists/domain/list";
 import { unreflectedReason } from "@/features/shopping-lists/domain/unreflected";
+import { err, ok } from "@/shared/utils/result";
 
 describe("リスト名の初期値（FR-016）", () => {
   const date = { year: 2026, month: 11, day: 24 };
@@ -110,21 +111,73 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
         [uid("a"), uid("b")],
         uid("b"),
       ),
-    ).toEqual({
-      storeId: storeId("st1"),
-      items: [
-        { name: "牛乳", quantity: 2, assigneeUid: uid("a"), purchased: false },
-      ],
-    });
+    ).toEqual(
+      ok({
+        storeId: storeId("st1"),
+        items: [
+          {
+            name: "牛乳",
+            quantity: 2,
+            assigneeUid: uid("a"),
+            purchased: false,
+          },
+        ],
+      }),
+    );
   });
 
   it("以前のメンバーの担当は操作者にする", () => {
     expect(
-      carryOver(source, new Set([itemId("i3")]), [uid("a"), uid("b")], uid("b"))
-        .items,
-    ).toEqual([
-      { name: "豆腐", quantity: 2, assigneeUid: uid("b"), purchased: false },
-    ]);
+      carryOver(
+        source,
+        new Set([itemId("i3")]),
+        [uid("a"), uid("b")],
+        uid("b"),
+      ),
+    ).toMatchObject(
+      ok({
+        items: [
+          {
+            name: "豆腐",
+            quantity: 2,
+            assigneeUid: uid("b"),
+            purchased: false,
+          },
+        ],
+      }),
+    );
+  });
+
+  it("正規化後に同じ名前になる商品を2件以上選んだら、合算せずに作らない", () => {
+    const fullWidth: ListItem = {
+      ...milk,
+      id: itemId("i4"),
+      name: "ＭＩＬＫ ",
+    };
+    const ascii: ListItem = { ...milk, id: itemId("i5"), name: "milk" };
+    const withDuplicates = { ...source, items: [ascii, fullWidth, tofu] };
+    expect(
+      carryOver(
+        withDuplicates,
+        new Set([itemId("i4"), itemId("i5"), itemId("i3")]),
+        [uid("a")],
+        uid("a"),
+      ),
+    ).toEqual(err({ code: "duplicate-item", name: "ＭＩＬＫ " }));
+    // 片方だけなら写せる。
+    expect(
+      carryOver(withDuplicates, new Set([itemId("i4")]), [uid("a")], uid("a"))
+        .ok,
+    ).toBe(true);
+  });
+
+  it("未購入を1つも選んでいなければ作らない", () => {
+    expect(
+      carryOver(source, new Set([itemId("i2")]), [uid("a")], uid("a")),
+    ).toEqual(err({ code: "nothing-selected" }));
+    expect(carryOver(source, new Set(), [uid("a")], uid("a"))).toEqual(
+      err({ code: "nothing-selected" }),
+    );
   });
 });
 

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import DateChooser from "./DateChooser.vue";
+import ListNameField from "./ListNameField.vue";
 import { isSelectablePurchaseDate, resolveListName } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import StoreChoice from "@/shared/components/StoreChoice.vue";
-import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import {
   type CalendarDate,
@@ -30,7 +30,6 @@ const emit = defineEmits<{
 /** 「＋ 購入先」で追加した購入先を、呼び出し元が選ぶ。 */
 const storeId = defineModel<StoreId | null>("storeId", { default: null });
 const purchaseDate = ref<CalendarDate>(nextDay(props.today));
-const nameOpen = ref(false);
 const name = ref("");
 
 // 開くたびに初期の状態に戻す。
@@ -40,7 +39,6 @@ watch(
     if (!value) return;
     storeId.value = props.stores[0]?.id ?? null;
     purchaseDate.value = nextDay(props.today);
-    nameOpen.value = false;
     name.value = "";
   },
   { immediate: true },
@@ -111,19 +109,7 @@ function submit() {
         <h3 class="field-label">いつ買う？</h3>
         <DateChooser v-model="purchaseDate" :today="props.today" />
       </section>
-      <AppTextField
-        v-if="nameOpen"
-        v-model="name"
-        label="名前"
-        :placeholder="dateName"
-        :error="nameError"
-        autocomplete="off"
-      />
-      <div v-else class="name-row">
-        <span class="name-key">名前</span>
-        <span class="name-value">{{ dateName }}</span>
-        <AppButton variant="ghost" @click="nameOpen = true">変更</AppButton>
-      </div>
+      <ListNameField v-model="name" :date-name="dateName" :error="nameError" />
       <AppButton
         variant="primary"
         type="submit"
@@ -169,24 +155,5 @@ function submit() {
 .add-store:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
-}
-
-.name-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1) var(--space-3);
-}
-
-.name-key {
-  font: var(--text-label);
-  color: var(--color-text-secondary);
-}
-
-.name-value {
-  flex: 1 1 auto;
-  min-width: 0;
-  font: var(--text-list-name);
-  overflow-wrap: anywhere;
 }
 </style>

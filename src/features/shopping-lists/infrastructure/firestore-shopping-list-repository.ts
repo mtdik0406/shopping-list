@@ -136,6 +136,19 @@ async function itemIdOf(name: string): Promise<ItemId> {
   return (await sha256Hex(toNameKey(name))) as ItemId;
 }
 
+function newList(name: string, storeId: StoreId) {
+  return {
+    name,
+    storeId,
+    status: "active",
+    storeNameAtClose: null,
+    closedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    revision: 0,
+  };
+}
+
 // 版は読んだ値に1を足さず increment で進める。読んだ後に版が進んだときに、再試行できる失敗にするため。
 function bump(tx: Transaction, list: DocumentReference) {
   tx.update(list, { revision: increment(1), updatedAt: serverTimestamp() });
@@ -271,18 +284,53 @@ export function firestoreShoppingListRepository(
       return runTransaction(db, async (tx) => {
         if (!(await tx.get(store)).exists())
           return err({ code: "store-not-found" } as const);
-        tx.set(list, {
-          name,
-          storeId,
-          status: "active",
-          storeNameAtClose: null,
-          closedAt: null,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          revision: 0,
-        });
+        tx.set(list, newList(name, storeId));
         tx.update(store, { revision: increment(1) });
         return ok(list.id as ListId);
+      });
+    },
+
+    // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
+    newListId(groupId) {
+      return doc(lists(groupId)).id as ListId;
+    },
+
+    async createWithItems(
+      groupId,
+      sourceListId,
+      { id, name, storeId },
+      items,
+      opId,
+    ) {
+      const source = listRef(groupId, sourceListId);
+      const list = listRef(groupId, id);
+      const store = storeRef(groupId, storeId);
+      const itemIds = await Promise.all(
+        items.map((item) => itemIdOf(item.name)),
+      );
+      return transact(db, async (tx) => {
+        // 応答が届かなかった前の試みが確定していた。
+        if ((await tx.get(list)).exists()) return ok(id);
+        const status = (await tx.get(source)).get("status") as unknown;
+        if (status !== "active" && status !== "closed")
+          return err({ code: "source-missing" } as const);
+        if (!(await tx.get(store)).exists())
+          return err({ code: "store-not-found" } as const);
+        tx.set(list, newList(name, storeId));
+        tx.update(store, { revision: increment(1) });
+        items.forEach((item, i) => {
+          tx.set(doc(list, "items", itemIds[i] as string), {
+            name: item.name,
+            nameKey: toNameKey(item.name),
+            quantity: item.quantity,
+            assigneeUid: item.assigneeUid,
+            purchased: false,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+            lastOpId: opId,
+          });
+        });
+        return ok(id);
       });
     },
 

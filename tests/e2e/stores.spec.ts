@@ -175,6 +175,20 @@ test("AC-06 表示の後に参照が作られても、削除は参照を見て�
   expect(await readAsAdmin(env, p.store(id))).toBeDefined();
 });
 
+test("設定の購入先の行に件数を出し、押すと購入先の画面を開く", async ({
+  page,
+}) => {
+  const p = await signInToGroup(page);
+  await seedStore(p, "スーパー");
+  await seedStore(p, "パン屋");
+  await page.goto("/settings");
+  const row = page.getByRole("button", { name: /^購入先/ });
+  await expect(row).toContainText("2件");
+  await row.click();
+  await expect(page).toHaveURL(/\/settings\/stores$/);
+  await expect(rows(page)).toHaveCount(2);
+});
+
 test("F1 購入先がなければ、リストの作成のシートで追加して選び、そのまま作成できる", async ({
   page,
 }) => {

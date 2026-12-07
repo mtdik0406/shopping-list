@@ -263,7 +263,8 @@ describe("P01-05 終了（FR-025・026・033・034）", () => {
       updateDoc(list, {
         ...close,
         storeNameAtClose: "スーパー",
-        closedAt: Timestamp.now(),
+        // 端末の時計を読むと request.time と同じミリ秒になりうるので、固定の時刻にする。
+        closedAt: Timestamp.fromDate(new Date("2000-01-01T00:00:00Z")),
       }),
     );
     await assertSucceeds(

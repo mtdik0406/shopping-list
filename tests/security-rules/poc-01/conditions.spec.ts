@@ -406,8 +406,8 @@ describe("商品の追加の時刻（createdAt、ui.md S-12 の追加順）", ()
 
   it("作成では、時刻なし・過去・未来の時刻を拒否する", async () => {
     const s = await sharedList(env);
-    const past = Timestamp.fromMillis(Date.now() - 60_000);
-    const future = Timestamp.fromMillis(Date.now() + 60_000);
+    const past = Timestamp.fromDate(new Date("2000-01-01T00:00:00Z"));
+    const future = Timestamp.fromDate(new Date("2100-01-01T00:00:00Z"));
     await assertFails(create(s, null));
     await assertFails(create(s, past));
     await assertFails(create(s, future));
