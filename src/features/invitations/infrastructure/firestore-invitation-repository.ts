@@ -1,4 +1,3 @@
-import { FirebaseError } from "firebase/app";
 import {
   arrayUnion,
   collection,
@@ -23,12 +22,9 @@ import {
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { isGroupFull } from "@/features/groups/domain/group-roster";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { isPermissionDenied } from "@/shared/firebase/error-code";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
-
-function isPermissionDenied(error: unknown): boolean {
-  return error instanceof FirebaseError && error.code === "permission-denied";
-}
 
 // 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
 function createdAtOf(snapshot: DocumentSnapshot): Date {

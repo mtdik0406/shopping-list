@@ -1,4 +1,3 @@
-import { FirebaseError } from "firebase/app";
 import {
   collection,
   doc,
@@ -15,6 +14,7 @@ import {
 import type { GroupRepository } from "../application/group-repository";
 import type { GroupId } from "../domain/group-id";
 import type { UserUid } from "../domain/user-uid";
+import { isPermissionDenied } from "@/shared/firebase/error-code";
 import { err, ok } from "@/shared/utils/result";
 
 // 操作 ID は書き込んだ本人の UID で始める（ADR 0014。firestore.rules の ownOpId）。
@@ -32,11 +32,7 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
       try {
         await getDoc(doc(db, "groups", groupId));
       } catch (error) {
-        if (
-          error instanceof FirebaseError &&
-          error.code === "permission-denied"
-        )
-          return { type: "lost" };
+        if (isPermissionDenied(error)) return { type: "lost" };
         throw error;
       }
       return { type: "member", groupId: groupId as GroupId };
@@ -73,11 +69,7 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
           return ok(groupRef.id as GroupId);
         });
       } catch (error) {
-        if (
-          !(error instanceof FirebaseError) ||
-          error.code !== "permission-denied"
-        )
-          throw error;
+        if (!isPermissionDenied(error)) throw error;
         // 所属済みは読んだ印で先に返し、印が変われば SDK が読み直すので、拒否は許可リストにいないとき。
         return err({ code: "not-allowed" } as const);
       }

@@ -33,44 +33,12 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { ActiveList, ClosedList, ListId } from "../domain/list";
+import { errorCodeOf, isPermissionDenied } from "@/shared/firebase/error-code";
 import { toObserveError } from "@/shared/firebase/observe-error";
+import { online, transact } from "@/shared/firebase/transaction";
 import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
-
-const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
-
-/**
- * Emulator は、トランザクションで読んだ文書が相手の書き込みで変わった後のコミットに、版の不一致ではなく
- * Rules の拒否を返すことがある。拒否されたら読み直して数回まで試し直す（ADR 0011「影響」）。
- */
-async function transact<T>(
-  db: Firestore,
-  body: (tx: Transaction) => Promise<T>,
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runTransaction(db, body);
-    } catch (error) {
-      if (codeOf(error) !== "permission-denied" || attempt >= 5) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-}
-
-/** トランザクションはオフラインでは unavailable で失敗し、送信待ちにならない（ADR 0016）。 */
-async function online<T>(
-  run: () => Promise<T>,
-): Promise<T | ReturnType<typeof offline>> {
-  try {
-    return await run();
-  } catch (error) {
-    if (codeOf(error) === "unavailable") return offline();
-    throw error;
-  }
-}
-
-const offline = () => err({ code: "offline" } as const);
 
 // PoC-01 で確かめた分け方（validation.md）。1回の書き込みの Rules の呼び出しが商品の数によらない。
 const DELETE_CHUNK = 10;
@@ -258,7 +226,7 @@ export function firestoreShoppingListRepository(
       return batch.commit().then(
         () => ok(undefined),
         (error: unknown) => {
-          const code = codeOf(error);
+          const code = errorCodeOf(error);
           if (code === "permission-denied" || code === "not-found")
             return err({ code: "rejected" } as const);
           throw error;
@@ -272,7 +240,7 @@ export function firestoreShoppingListRepository(
         const list = toList(snapshot);
         return list?.status ?? "gone";
       } catch (error) {
-        if (codeOf(error) === "permission-denied") return "no-access";
+        if (isPermissionDenied(error)) return "no-access";
         throw error;
       }
     },
@@ -518,7 +486,7 @@ export function firestoreShoppingListRepository(
           }, PENDING_WRITES_TIMEOUT_MS),
         ),
       ]);
-      if (!flushed) return offline();
+      if (!flushed) return err({ code: "offline" } as const);
       return online(() =>
         transact(db, async (tx) => {
           const current = await tx.get(list);
@@ -583,10 +551,7 @@ export function firestoreShoppingListRepository(
     try {
       await finishDeleting(list);
     } catch (error) {
-      if (
-        codeOf(error) !== "permission-denied" ||
-        (await getDocFromServer(list)).exists()
-      )
+      if (!isPermissionDenied(error) || (await getDocFromServer(list)).exists())
         throw error;
     }
   }

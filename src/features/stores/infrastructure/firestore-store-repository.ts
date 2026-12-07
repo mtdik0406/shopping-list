@@ -3,12 +3,9 @@ import {
   doc,
   type DocumentSnapshot,
   type Firestore,
-  FirestoreError,
   getDocsFromServer,
   onSnapshot,
   query,
-  runTransaction,
-  type Transaction,
   where,
 } from "firebase/firestore";
 import type { StoreRepository } from "../application/store-repository";
@@ -20,6 +17,7 @@ import {
 } from "../domain/store";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { toObserveError } from "@/shared/firebase/observe-error";
+import { transact } from "@/shared/firebase/transaction";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
 
@@ -45,31 +43,6 @@ function isReference(
     collectionName === "staples" ||
     isReferencingListStatus(snapshot.get("status"))
   );
-}
-
-const MAX_ATTEMPTS = 5;
-
-/**
- * 読んだ文書がコミットの前に相手の書き込みで変わると、版の不一致ではなく Rules の拒否が返ることがある
- * （ADR 0011）。拒否されたら読み直して試し直し、読み直した状態で成り立たなければその理由を返す。
- */
-async function transact<T>(
-  db: Firestore,
-  body: (tx: Transaction) => Promise<T>,
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runTransaction(db, body);
-    } catch (error) {
-      if (
-        !(error instanceof FirestoreError) ||
-        error.code !== "permission-denied" ||
-        attempt >= MAX_ATTEMPTS
-      )
-        throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
 }
 
 export function firestoreStoreRepository(db: Firestore): StoreRepository {
