@@ -83,7 +83,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 - 承認の仕組み：
   - PRのmerge（Dependabotによる開発用依存のパッチ版だけの更新を除く。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`）
   - GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）
-  - `AGENTS.md`・`.claude/`・`.mcp.json`の変更
+  - `AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`の変更
   - MCPサーバー・プラグインの追加
   - この節と「Pull Request運用」の変更
   - CI・lint・型検査・テスト・hookを弱める変更（テストの削除・skipを含む）
