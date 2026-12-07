@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref } from "vue";
+import { useRouter } from "vue-router";
+import type {
+  GroupOverview,
+  Member,
+} from "@/features/groups/application/member-directory";
+import { updateNickname } from "@/features/groups/application/update-nickname";
+import NicknameSheet from "@/features/groups/components/NicknameSheet.vue";
+import SettingsScreen from "@/features/groups/components/SettingsScreen.vue";
+import type { GroupId } from "@/features/groups/domain/group-id";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
+import { showToast } from "@/shared/components/toast";
+import { pendingCheckCount } from "../providers/pending-checks";
+import { useRemovalCheck } from "../providers/removal";
+import { appServices } from "../providers/services";
+import { useSessionStore } from "../providers/session";
+
+const session = useSessionStore();
+const router = useRouter();
+
+const overview = ref<GroupOverview>();
+const members = ref<readonly Member[]>();
+const storeCount = ref<number>();
+const editingNickname = ref(false);
+const confirmingLogout = ref(false);
+let busy = false;
+
+// ルートガードを通さずに描画したときは、何も購読しない。
+const viewer: { uid: UserUid; groupId: GroupId } | undefined =
+  session.auth.type === "signed-in" && session.membership.type === "member"
+    ? { uid: session.auth.user.uid, groupId: session.membership.groupId }
+    : undefined;
+
+if (viewer) {
+  const services = appServices();
+  const { fail, checkMembers } = useRemovalCheck(viewer.uid, () => {
+    showToast("読み込めませんでした");
+  });
+  const unsubscribes = [
+    services.members.observeMemberUids(viewer.groupId, {
+      next: (uids) => void checkMembers(uids),
+      error: (error) => void fail(error),
+    }),
+    services.members.observeGroup(viewer.groupId, {
+      next: (value) => (overview.value = value),
+      error: (error) => void fail(error),
+    }),
+    services.members.observeMembers(viewer.groupId, {
+      next: (value) => (members.value = value),
+      error: (error) => void fail(error),
+    }),
+    services.stores.observeAll(viewer.groupId, {
+      next: (value) => (storeCount.value = value.length),
+      error: (error) => void fail(error),
+    }),
+  ];
+  onBeforeUnmount(() => {
+    unsubscribes.forEach((unsubscribe) => {
+      unsubscribe();
+    });
+  });
+}
+
+const nickname = computed(
+  () => members.value?.find((m) => m.uid === viewer?.uid)?.nickname,
+);
+
+async function saveNickname(input: string) {
+  if (busy || !viewer) return;
+  busy = true;
+  try {
+    const result = await updateNickname(
+      appServices().members,
+      viewer.groupId,
+      viewer.uid,
+      input,
+    );
+    if (result.ok) {
+      editingNickname.value = false;
+      showToast("保存しました");
+      return;
+    }
+  } catch {
+    // 下で知らせる。
+  } finally {
+    busy = false;
+  }
+  showToast("保存できませんでした");
+}
+
+const logoutMessage = computed(() =>
+  pendingCheckCount.value > 0
+    ? `送信していないチェック ${String(pendingCheckCount.value)}件は失われます`
+    : undefined,
+);
+
+function logout() {
+  if (busy) return;
+  busy = true;
+  void session.signOut(router.resolve({ name: "login" }).href);
+}
+</script>
+
+<template>
+  <SettingsScreen
+    :member-count="overview?.roster.memberUids.length"
+    :store-count="storeCount"
+    :nickname="nickname"
+    @members="router.push({ name: 'members' })"
+    @stores="router.push({ name: 'stores' })"
+    @nickname="editingNickname = true"
+    @logout="confirmingLogout = true"
+  />
+  <NicknameSheet
+    v-model:open="editingNickname"
+    :current="nickname ?? ''"
+    @save="saveNickname"
+  />
+  <ConfirmDialog
+    v-model:open="confirmingLogout"
+    title="ログアウトしますか"
+    :message="logoutMessage"
+    confirm-label="ログアウト"
+    :danger="logoutMessage !== undefined"
+    @confirm="logout"
+  />
+</template>

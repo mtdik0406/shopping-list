@@ -68,6 +68,7 @@ import {
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
 import { useOffline } from "../providers/connectivity";
+import { trackPendingCheck } from "../providers/pending-checks";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
@@ -313,7 +314,7 @@ function toggle(item: ListItem) {
   );
   if (!result.ok) return;
   const listName = state.value.list.name;
-  result.value.then(
+  trackPendingCheck(result.value).then(
     (outcome) => {
       // 所属がないための拒否は、帯ではなく S-35 で伝える（ui.md 6.1）。
       if (outcome.type === "unreflected")

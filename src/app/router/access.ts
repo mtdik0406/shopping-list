@@ -1,6 +1,6 @@
-/** 画面を開ける状態（ui.md 3.3 起動時の振り分け）。 */
+/** 画面を開ける状態（ui.md 3.3 起動時の振り分け）。invited は招待のリンクで、ログインしていれば所属を問わない。 */
 export type Access =
-  "signed-out" | "no-group" | "member" | "removed" | "failed";
+  "signed-out" | "no-group" | "member" | "removed" | "failed" | "invited";
 
 export type SessionState =
   | { readonly phase: "failed" }
@@ -14,7 +14,7 @@ export type SessionState =
 export type HomeRoute =
   "login" | "welcome" | "lists" | "removed" | "unavailable";
 
-const HOME: Record<Access, HomeRoute> = {
+const HOME: Record<Exclude<Access, "invited">, HomeRoute> = {
   "signed-out": "login",
   "no-group": "welcome",
   member: "lists",
@@ -22,7 +22,7 @@ const HOME: Record<Access, HomeRoute> = {
   failed: "unavailable",
 };
 
-function accessOf(session: SessionState): Access {
+function accessOf(session: SessionState): Exclude<Access, "invited"> {
   if (session.phase === "failed") return "failed";
   if (!session.signedIn) return "signed-out";
   switch (session.membership) {
@@ -41,5 +41,9 @@ export function redirectFor(
   session: SessionState,
 ): HomeRoute | undefined {
   const access = accessOf(session);
+  if (required === "invited")
+    return access === "failed" || access === "signed-out"
+      ? HOME[access]
+      : undefined;
   return access === required ? undefined : HOME[access];
 }

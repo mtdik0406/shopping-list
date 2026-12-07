@@ -33,6 +33,7 @@ jobs:
       - run: pnpm run knip
       - run: pnpm run test
       - run: pnpm run build
+      - run: pnpm run check:pwa
       - run: pnpm run build-storybook
 
   security-rules:

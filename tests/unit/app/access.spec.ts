@@ -50,3 +50,17 @@ describe("起動時の振り分け（ui.md 3.3）", () => {
     expect(redirectFor(access, session)).toBe(home);
   });
 });
+
+describe("招待のリンク（ui.md 3.3）", () => {
+  it.each([noGroup, member, removed])(
+    "ログインしていれば、所属を問わず開く",
+    (session) => {
+      expect(redirectFor("invited", session)).toBeUndefined();
+    },
+  );
+
+  it("未ログインならログインへ、読み込めなければ再読み込みの案内へ", () => {
+    expect(redirectFor("invited", signedOut)).toBe("login");
+    expect(redirectFor("invited", failed)).toBe("unavailable");
+  });
+});

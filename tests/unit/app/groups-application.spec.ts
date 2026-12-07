@@ -4,7 +4,13 @@ import type {
   GroupRepository,
   Membership,
 } from "@/features/groups/application/group-repository";
+import {
+  leaveGroup,
+  removeMember,
+} from "@/features/groups/application/leave-or-remove";
+import type { MemberDirectory } from "@/features/groups/application/member-directory";
 import { clearLostMembership } from "@/features/groups/application/membership";
+import { updateNickname } from "@/features/groups/application/update-nickname";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { ok } from "@/shared/utils/result";
@@ -17,6 +23,8 @@ function repository(membership: Membership) {
     findMembership: vi.fn(() => Promise.resolve(membership)),
     clearMembership: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve(ok(groupId))),
+    countActiveAssignments: vi.fn(() => Promise.resolve(0)),
+    removeMember: vi.fn(() => Promise.resolve()),
   } satisfies GroupRepository;
 }
 
@@ -45,5 +53,75 @@ describe("グループの作成（FR-002）", () => {
       error,
     });
     expect(groups.create).not.toHaveBeenCalled();
+  });
+});
+
+const admin = "admin" as UserUid;
+const partner = "partner" as UserUid;
+const roster = { adminUid: admin, memberUids: [admin, partner] };
+
+describe("脱退・除外（FR-007・010）", () => {
+  it("一般メンバーは自分で脱退できる", async () => {
+    const groups = repository({ type: "member", groupId });
+    expect(await leaveGroup(groups, groupId, roster, partner)).toEqual(
+      ok(undefined),
+    );
+    expect(groups.removeMember).toHaveBeenCalledWith(groupId, partner, partner);
+  });
+
+  it("管理者は脱退できない（FR-008）", async () => {
+    const groups = repository({ type: "member", groupId });
+    expect(await leaveGroup(groups, groupId, roster, admin)).toEqual({
+      ok: false,
+      error: { code: "not-allowed" },
+    });
+    expect(groups.removeMember).not.toHaveBeenCalled();
+  });
+
+  it("管理者は一般メンバーを除外できる", async () => {
+    const groups = repository({ type: "member", groupId });
+    expect(await removeMember(groups, groupId, roster, admin, partner)).toEqual(
+      ok(undefined),
+    );
+    expect(groups.removeMember).toHaveBeenCalledWith(groupId, admin, partner);
+  });
+
+  it.each([
+    ["一般メンバーが管理者を", partner, admin],
+    ["管理者が自分を", admin, admin],
+  ])("%s除外することはできない", async (_label, viewer, target) => {
+    const groups = repository({ type: "member", groupId });
+    expect(await removeMember(groups, groupId, roster, viewer, target)).toEqual(
+      { ok: false, error: { code: "not-allowed" } },
+    );
+    expect(groups.removeMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("呼び名の変更（FR-002・005）", () => {
+  function directory() {
+    return {
+      observeMembers: vi.fn(() => () => undefined),
+      observeMemberUids: vi.fn(() => () => undefined),
+      observeGroup: vi.fn(() => () => undefined),
+      updateNickname: vi.fn(() => Promise.resolve()),
+    } satisfies MemberDirectory;
+  }
+
+  it("前後の空白を除いて保存する", async () => {
+    const members = directory();
+    expect(await updateNickname(members, groupId, uid, " 太郎 ")).toEqual(
+      ok(undefined),
+    );
+    expect(members.updateNickname).toHaveBeenCalledWith(groupId, uid, "太郎");
+  });
+
+  it("空白だけなら保存しない", async () => {
+    const members = directory();
+    expect(await updateNickname(members, groupId, uid, "　")).toEqual({
+      ok: false,
+      error: { code: "name-empty" },
+    });
+    expect(members.updateNickname).not.toHaveBeenCalled();
   });
 });
