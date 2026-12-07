@@ -56,11 +56,11 @@ describe("users の作成", () => {
     ["他人の UID", "users/F", {}],
     ["所属が null でない", "users/E", { currentGroupId: "g" }],
     ["項目の追加", "users/E", { email: "E@example.com" }],
-    // 端末の今の時刻は request.time と同じミリ秒になりうるので、確実にずれた時刻にする。
+    // 端末の時計を読むと request.time と同じミリ秒になりうるので、固定の時刻にする。
     [
       "端末の時刻",
       "users/E",
-      { createdAt: Timestamp.fromMillis(Date.now() - 60_000) },
+      { createdAt: Timestamp.fromDate(new Date("2000-01-01T00:00:00Z")) },
     ],
   ])("拒否する：%s", async (_label, path, overrides) => {
     await assertFails(
