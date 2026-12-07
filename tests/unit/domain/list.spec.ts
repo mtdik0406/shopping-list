@@ -171,6 +171,26 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     ).toBe(true);
   });
 
+  it("名前・数量が今の規則に合わない以前の商品を選んだら作らない", () => {
+    const tooMany: ListItem = { ...tofu, quantity: 10 };
+    expect(
+      carryOver(
+        { ...source, items: [milk, tooMany] },
+        new Set([milk.id, tooMany.id]),
+        [uid("a")],
+        uid("a"),
+      ),
+    ).toEqual(err({ code: "invalid-item", name: "豆腐" }));
+    expect(
+      carryOver(
+        { ...source, items: [{ ...tofu, quantity: 9 }] },
+        new Set([tofu.id]),
+        [uid("a")],
+        uid("a"),
+      ).ok,
+    ).toBe(true);
+  });
+
   it("未購入を1つも選んでいなければ作らない", () => {
     expect(
       carryOver(source, new Set([itemId("i2")]), [uid("a")], uid("a")),

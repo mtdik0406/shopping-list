@@ -1,4 +1,10 @@
-import type { ItemId, ListItem, NewItem } from "./item";
+import {
+  type ItemId,
+  type ListItem,
+  type NewItem,
+  parseNewItem,
+  type ValidNewItem,
+} from "./item";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
 import { toNameKey } from "@/shared/domain/product-name";
@@ -11,13 +17,15 @@ interface SourceList {
 
 interface CarryOver {
   readonly storeId: StoreId;
-  readonly items: readonly NewItem[];
+  readonly items: readonly ValidNewItem[];
 }
 
 export type CarryOverError =
   | { readonly code: "nothing-selected" }
   /** 正規化後に同じ名前になる商品を2件以上選んだ。新しいリストでは1件にしかならないので、写さない（合算しない）。 */
-  | { readonly code: "duplicate-item"; readonly name: string };
+  | { readonly code: "duplicate-item"; readonly name: string }
+  /** 名前・数量が今の規則に合わない以前の商品は、写さずに知らせる。 */
+  | { readonly code: "invalid-item"; readonly name: string };
 
 /** 引き継ぎの候補（FR-027）。 */
 export function carryOverCandidates(items: readonly ListItem[]): ListItem[] {
@@ -47,5 +55,11 @@ export function carryOver(
     if (keys.has(key)) return err({ code: "duplicate-item", name: item.name });
     keys.add(key);
   }
-  return ok({ storeId: source.storeId, items });
+  const valid: ValidNewItem[] = [];
+  for (const item of items) {
+    const parsed = parseNewItem(item, memberUids);
+    if (!parsed.ok) return err({ code: "invalid-item", name: item.name });
+    valid.push(parsed.value);
+  }
+  return ok({ storeId: source.storeId, items: valid });
 }
