@@ -1,12 +1,15 @@
-<script setup lang="ts">
-import type { StoreId, StoreOption } from "@/features/stores/domain/store";
-import StoreIcon from "@/shared/components/StoreIcon.vue";
+<script setup lang="ts" generic="Id extends string">
+import StoreIcon from "./StoreIcon.vue";
 
-const selected = defineModel<StoreId | null>({ required: true });
+const selected = defineModel<Id | null>({ required: true });
 
 const props = defineProps<{
   label: string;
-  stores: readonly StoreOption[];
+  stores: readonly {
+    readonly id: Id;
+    readonly name: string;
+    readonly iconKey: string | null;
+  }[];
 }>();
 </script>
 

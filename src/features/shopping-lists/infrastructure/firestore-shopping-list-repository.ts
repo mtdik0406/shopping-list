@@ -36,6 +36,7 @@ import type { ActiveList, ClosedList, ListId } from "../domain/list";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
+import { sha256Hex } from "@/shared/utils/sha256";
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
 
@@ -132,15 +133,7 @@ function toItem(snapshot: DocumentSnapshot): ListItem {
 
 /** 商品の文書 ID は nameKey の SHA-256 の大文字の16進（ADR 0012）。Rules も同じ値を確かめる。 */
 async function itemIdOf(name: string): Promise<ItemId> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(toNameKey(name)),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  )
-    .join("")
-    .toUpperCase() as ItemId;
+  return (await sha256Hex(toNameKey(name))) as ItemId;
 }
 
 function newList(name: string, storeId: StoreId) {

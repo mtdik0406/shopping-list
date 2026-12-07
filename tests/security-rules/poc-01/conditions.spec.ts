@@ -16,11 +16,13 @@ import {
   Timestamp,
   updateDoc,
   writeBatch,
+  type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { toNameKey } from "@/shared/domain/product-name";
 import {
   createEnv,
+  device,
   mergeAsAdmin,
   readAsAdmin,
   setAsAdmin,
@@ -170,19 +172,61 @@ describe("購入先名の索引", () => {
 });
 
 describe("定番", () => {
-  async function rawStaple(s: ListScenario, name: string, usualQty: number) {
-    const nameKey = toNameKey(name);
-    const batch = writeBatch(s.a);
+  async function rawStaple(
+    s: ListScenario,
+    name: string,
+    usualQty: number,
+    { db = s.a, extra = {} }: { db?: Firestore; extra?: object } = {},
+  ) {
+    const nameKey = toNameKey(name) || "key";
+    const batch = writeBatch(db);
     batch.set(
       doc(
-        s.a,
+        db,
         `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/${nameKey}`)}`,
       ),
-      stapleDoc({ storeId: s.storeId, name, nameKey, usualQty }),
+      {
+        ...stapleDoc({ storeId: s.storeId, name, nameKey, usualQty }),
+        ...extra,
+      },
     );
-    batch.update(doc(s.a, storePath(s)), { revision: increment(1) });
+    batch.update(doc(db, storePath(s)), { revision: increment(1) });
     return batch.commit();
   }
+
+  it("グループのメンバーでない利用者は、定番を読めず、作れず、変えられず、消せない", async () => {
+    const s = await sharedList(env);
+    const outsider = device(env, "E");
+    await assertSucceeds(rawStaple(s, "卵", 1));
+    const path = `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/卵`)}`;
+    await assertFails(getDoc(doc(outsider, path)));
+    await assertFails(rawStaple(s, "米", 1, { db: outsider }));
+    await assertFails(updateDoc(doc(outsider, path), { usualQty: 2 }));
+    await assertFails(deleteDoc(doc(outsider, path)));
+    await assertSucceeds(getDoc(doc(s.b, path)));
+    await assertSucceeds(updateDoc(doc(s.b, path), { usualQty: 2 }));
+    await assertSucceeds(deleteDoc(doc(s.b, path)));
+  });
+
+  it("決めた項目のほかは持てず、購入先の ID は文字列", async () => {
+    const s = await sharedList(env);
+    await assertFails(rawStaple(s, "卵", 1, { extra: { assigneeUid: "A" } }));
+    await assertFails(rawStaple(s, "卵", 1, { extra: { storeId: 1 } }));
+    await assertSucceeds(rawStaple(s, "卵", 1));
+  });
+
+  it("名前は空にできない。変更でも同じ", async () => {
+    const s = await sharedList(env);
+    await assertFails(rawStaple(s, "", 1));
+    await assertSucceeds(rawStaple(s, "卵", 1));
+    const ref = doc(
+      s.a,
+      `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/卵`)}`,
+    );
+    await assertFails(updateDoc(ref, { name: "" }));
+    await assertFails(updateDoc(ref, { usualQty: 10 }));
+    await assertSucceeds(updateDoc(ref, { name: "卵", usualQty: 9 }));
+  });
 
   it("いつもの数量は 1〜9 の整数だけ", async () => {
     const s = await sharedList(env);

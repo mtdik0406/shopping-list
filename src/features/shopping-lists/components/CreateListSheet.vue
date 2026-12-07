@@ -2,10 +2,10 @@
 import { computed, ref, watch } from "vue";
 import DateChooser from "./DateChooser.vue";
 import ListNameField from "./ListNameField.vue";
-import StoreChoice from "./StoreChoice.vue";
 import { isSelectablePurchaseDate, resolveListName } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
+import StoreChoice from "@/shared/components/StoreChoice.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import {
   type CalendarDate,

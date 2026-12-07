@@ -621,8 +621,13 @@ test("相手が終えたら、入力欄・編集シート・取り消しを出�
   await expect(input(page)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "取り消す" })).toHaveCount(0);
   await expect(check(page, "牛乳")).toBeDisabled();
-  // 閲覧のみの行は、押しても編集シートを開かない。
-  await page.getByText("牛乳", { exact: true }).click();
+  // 閲覧のみの行を押すと、編集ではなく、定番への登録だけを出すシートを開く（ui.md S-14）。
+  await page.getByRole("button", { name: "牛乳", exact: true }).click();
+  const readonly = page.getByRole("dialog", { name: "牛乳" });
+  await expect(
+    readonly.getByRole("button", { name: "定番に登録" }),
+  ).toBeVisible();
+  await expect(readonly.getByRole("textbox")).toHaveCount(0);
   await expect(sheet).toHaveCount(0);
   expect(await seeded.item("納豆")).toMatchObject({ quantity: 1 });
 });
