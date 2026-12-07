@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import DateChooser from "./DateChooser.vue";
-import StoreChoice from "./StoreChoice.vue";
 import { isSelectablePurchaseDate, resolveListName } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
+import StoreChoice from "@/shared/components/StoreChoice.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import {

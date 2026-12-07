@@ -9,7 +9,7 @@ const props = defineProps<{
   item: ListItem;
   /** 「すべて」のときだけ渡す（ui.md S-12）。 */
   assignee?: AssigneeLabel | undefined;
-  /** 終了済みのリスト。チェックを変えられない。 */
+  /** 終了済みのリスト。チェックを変えられない。本文は押せる（定番に登録するため、ui.md S-14）。 */
   locked: boolean;
   /** 追加・合算した行を光らせる。値が変わるたびに光らせ直す。 */
   flash?: number | undefined;
@@ -46,17 +46,12 @@ const checkLabel = computed(() =>
         />
       </span>
     </button>
-    <component
-      :is="props.locked ? 'div' : 'button'"
-      :type="props.locked ? undefined : 'button'"
-      class="body"
-      @click="props.locked || emit('open')"
-    >
+    <button type="button" class="body" @click="emit('open')">
       <span class="name">{{ props.item.name }}</span>
       <span v-if="props.assignee" class="meta">
         <MemberAvatar :label="props.assignee" />
       </span>
-    </component>
+    </button>
     <span v-if="props.item.quantity >= 2" class="quantity" aria-hidden="true">
       ×{{ props.item.quantity }}
     </span>
@@ -149,13 +144,10 @@ const checkLabel = computed(() =>
   color: inherit;
   font: inherit;
   text-align: left;
-}
-
-button.body {
   cursor: pointer;
 }
 
-button.body:focus-visible {
+.body:focus-visible {
   outline: var(--focus-ring);
   outline-offset: calc(-1 * var(--focus-offset));
 }

@@ -21,6 +21,7 @@ import {
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
+import { sha256Hex } from "@/shared/utils/sha256";
 
 function toStore(snapshot: DocumentSnapshot): StoreOption {
   return {
@@ -31,16 +32,8 @@ function toStore(snapshot: DocumentSnapshot): StoreOption {
 }
 
 /** 名前の索引の文書 ID。Rules の `hashing.sha256(name).toHexString()` と同じ大文字の16進（ADR 0013）。 */
-async function nameKey(name: string): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(name),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  )
-    .join("")
-    .toUpperCase();
+function nameKey(name: string): Promise<string> {
+  return sha256Hex(name);
 }
 
 /** 使用中の表示と削除の判定で、同じ文書を参照として数える（FR-012）。 */

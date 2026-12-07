@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Minus, Plus } from "@lucide/vue";
 import { computed, ref, shallowRef, watch } from "vue";
-import type { Member } from "../domain/assignee";
+import { labelAssignee, type Member } from "../domain/assignee";
 import {
   checkItemEdit,
   type ItemChanges,
@@ -21,12 +21,18 @@ const props = defineProps<{
   items: readonly ListItem[];
   members: readonly Member[];
   viewerUid: UserUid;
+  /** 終了済みのリスト。値を見せるだけにし、定番への登録だけを出す（ui.md S-14）。 */
+  readonly?: boolean;
+  /** 定番に登録を押せない理由（オフライン・処理中など）。 */
+  registerUnavailableReason?: string | undefined;
 }>();
 
 // 保存は開いた時の商品、削除は確かめた時の商品を渡す。その後に削除・追加し直された商品は変えない。
 const emit = defineEmits<{
   save: [changes: ItemChanges, opened: ItemIdentity];
   delete: [confirmed: ItemIdentity];
+  /** 商品の今の名前で定番に登録する（FR-036）。 */
+  register: [];
 }>();
 
 const name = ref("");
@@ -103,6 +109,23 @@ const unavailableReason = computed(() => {
   }
 });
 
+const summary = computed(() => {
+  const label = labelAssignee(
+    props.item.assigneeUid,
+    props.viewerUid,
+    props.members,
+  );
+  const assignee =
+    label.type === "self"
+      ? "自分"
+      : label.type === "partner"
+        ? label.nickname
+        : "以前のメンバー";
+  return `数量 ${String(props.item.quantity)} · 担当 ${assignee} · ${
+    props.item.purchased ? "購入済み" : "未購入"
+  }`;
+});
+
 function save() {
   if (checked.value.ok) emit("save", changes.value, opened.value);
 }
@@ -114,8 +137,22 @@ function confirmDelete() {
 </script>
 
 <template>
-  <BottomSheet v-model:open="open" title="商品を編集">
-    <form v-if="open" class="edit" @submit.prevent="save">
+  <BottomSheet
+    v-model:open="open"
+    :title="props.readonly ? props.item.name : '商品を編集'"
+  >
+    <div v-if="open && props.readonly" class="edit">
+      <p class="summary">{{ summary }}</p>
+      <AppButton
+        variant="primary"
+        block
+        :unavailable-reason="props.registerUnavailableReason"
+        @click="emit('register')"
+      >
+        定番に登録
+      </AppButton>
+    </div>
+    <form v-else-if="open" class="edit" @submit.prevent="save">
       <AppTextField
         v-model="name"
         label="商品名"
@@ -170,6 +207,14 @@ function confirmDelete() {
         >
           保存
         </AppButton>
+        <AppButton
+          variant="secondary"
+          block
+          :unavailable-reason="props.registerUnavailableReason"
+          @click="emit('register')"
+        >
+          定番に登録
+        </AppButton>
         <AppButton variant="ghost" block class="danger" @click="confirmDelete">
           商品を削除
         </AppButton>
@@ -206,6 +251,13 @@ function confirmDelete() {
 
 .label {
   font: var(--text-label);
+}
+
+.summary {
+  margin: 0;
+  font: var(--text-body);
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .stepper {

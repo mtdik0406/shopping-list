@@ -23,6 +23,7 @@ import FinishSummary from "@/features/shopping-lists/components/FinishSummary.vu
 import ItemEditSheet from "@/features/shopping-lists/components/ItemEditSheet.vue";
 import ListActionsSheet from "@/features/shopping-lists/components/ListActionsSheet.vue";
 import QuickAddBar from "@/features/shopping-lists/components/QuickAddBar.vue";
+import StapleStoreSheet from "@/features/shopping-lists/components/StapleStoreSheet.vue";
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
@@ -52,7 +53,7 @@ import {
   toAssigneeView,
   type ViewKey,
 } from "@/features/shopping-lists/domain/shopping-view";
-import type { StapleEntry } from "@/features/staples/application/staple-reader";
+import type { StapleEntry } from "@/features/staples/application/staple-repository";
 import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
@@ -66,10 +67,11 @@ import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
-import { useOffline } from "../providers/connectivity";
+import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
+import { useStapleActions } from "../providers/staple-actions";
 import { recordUnreflected, useUnreflected } from "../providers/unreflected";
 
 const route = useRoute();
@@ -110,7 +112,6 @@ onBeforeUnmount(() => {
 });
 
 const offline = useOffline();
-const OFFLINE_REASON = "オフラインのため使えません";
 const unavailableReason = computed(() =>
   offline.value ? OFFLINE_REASON : undefined,
 );
@@ -587,6 +588,42 @@ async function deleteItem(confirmed: ItemIdentity) {
   showToast("削除できませんでした");
 }
 
+const stapleActions = useStapleActions(() => staples.value);
+const registerUnavailableReason = computed(() => {
+  if (offline.value) return OFFLINE_REASON;
+  return stapleActions.busy.value ? "処理中です" : undefined;
+});
+// リストの購入先がない異常データのときに、登録先を選ばせる商品の名前（FR-036、ui.md S-14）。
+const choosingStoreFor = ref<string | undefined>();
+
+/**
+ * 商品の今の名前を、リストが今参照している購入先の定番に登録する（FR-036）。
+ * 購入先がないかは、キャッシュの一覧ではなく、登録のトランザクションで読んだ結果で決める。
+ */
+function registerStaple() {
+  const item = editingItem.value;
+  const list = readyList.value;
+  if (item && list) void register(list.storeId, item.name);
+}
+
+async function register(storeId: StoreId, name: string) {
+  const done = await stapleActions.registerItem(storeId, name, () => {
+    choosingStoreFor.value = name;
+  });
+  if (!done) return;
+  editOpen.value = false;
+  choosingStoreFor.value = undefined;
+}
+
+function registerToChosenStore(storeId: StoreId) {
+  if (choosingStoreFor.value !== undefined)
+    void register(storeId, choosingStoreFor.value);
+}
+
+function closeStoreChoice(open: boolean) {
+  if (!open) choosingStoreFor.value = undefined;
+}
+
 function openChangeStore() {
   actionsOpen.value = false;
   changingStore.value = true;
@@ -658,7 +695,7 @@ async function changeStore(storeId: StoreId) {
       />
     </template>
   </ShoppingScreen>
-  <template v-if="activeList && state.type === 'ready'">
+  <template v-if="readyList && state.type === 'ready'">
     <ItemEditSheet
       v-if="editingItem"
       v-model:open="editOpen"
@@ -666,8 +703,19 @@ async function changeStore(storeId: StoreId) {
       :items="state.items"
       :members="members ?? []"
       :viewer-uid="viewerUid"
+      :readonly="!activeList"
+      :register-unavailable-reason="registerUnavailableReason"
       @save="saveItem"
       @delete="deleteItem"
+      @register="registerStaple"
+    />
+    <StapleStoreSheet
+      :open="choosingStoreFor !== undefined"
+      :stores="stores"
+      :item-name="choosingStoreFor ?? ''"
+      :unavailable-reason="registerUnavailableReason"
+      @update:open="closeStoreChoice"
+      @register="registerToChosenStore"
     />
   </template>
   <template v-if="readyList">

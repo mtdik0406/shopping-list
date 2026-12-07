@@ -1,7 +1,15 @@
-import { parseUsualQuantity, type UsualQuantityError } from "./usual-quantity";
+import {
+  parseUsualQuantity,
+  type UsualQuantity,
+  type UsualQuantityError,
+} from "./usual-quantity";
 import type { StoreId } from "@/features/stores/domain/store";
 import type { NameError } from "@/shared/domain/name-policy";
-import { parseProductName, toNameKey } from "@/shared/domain/product-name";
+import {
+  type ProductName,
+  parseProductName,
+  toNameKey,
+} from "@/shared/domain/product-name";
 import type { Brand } from "@/shared/utils/brand";
 import { err, ok, type Result } from "@/shared/utils/result";
 
@@ -17,6 +25,20 @@ interface Staple extends StapleValues {
   readonly id: StapleId;
 }
 
+/** 確かめた後の定番の値。 */
+export interface StapleFields {
+  readonly storeId: StoreId;
+  readonly name: ProductName;
+  readonly usualQty: UsualQuantity;
+}
+
+interface StapleDuplicate {
+  readonly code: "staple-duplicate";
+  readonly name: string;
+}
+
+export type StapleError = NameError | UsualQuantityError | StapleDuplicate;
+
 /**
  * 登録・編集する定番商品を確かめる（FR-013）。名称変更と購入先変更の重複も拒否する。
  * 登録のときは editingId を null にする。
@@ -25,12 +47,7 @@ export function checkStaple(
   staples: readonly Staple[],
   editingId: StapleId | null,
   input: StapleValues,
-): Result<
-  StapleValues,
-  | NameError
-  | UsualQuantityError
-  | { readonly code: "staple-duplicate"; readonly name: string }
-> {
+): Result<StapleFields, StapleError> {
   const name = parseProductName(input.name);
   if (!name.ok) return name;
   const usualQty = parseUsualQuantity(input.usualQty);
@@ -50,4 +67,16 @@ export function checkStaple(
     name: name.value,
     usualQty: usualQty.value,
   });
+}
+
+/**
+ * リストの商品から登録する定番を確かめる（FR-036）。商品の数量・担当者・購入状態は使わず、いつもの数量は1にする。
+ * storeId はリストが今参照している購入先。
+ */
+export function checkStapleFromItem(
+  staples: readonly Staple[],
+  storeId: StoreId,
+  itemName: string,
+): Result<StapleFields, StapleError> {
+  return checkStaple(staples, null, { storeId, name: itemName, usualQty: 1 });
 }

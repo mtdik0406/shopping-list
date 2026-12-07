@@ -4,7 +4,10 @@ import {
   checkItemRename,
   type ListItem,
 } from "@/features/shopping-lists/domain/item";
-import { checkStaple } from "@/features/staples/domain/staple";
+import {
+  checkStaple,
+  checkStapleFromItem,
+} from "@/features/staples/domain/staple";
 import { checkStoreName } from "@/features/stores/domain/store";
 
 describe("T-INV-02 リスト商品の名称変更", () => {
@@ -112,6 +115,31 @@ describe("T-INV-02 定番商品の重複", () => {
       });
     },
   );
+});
+
+describe("FR-036 リストの商品からの定番", () => {
+  const staples = [
+    {
+      id: stapleId("s1"),
+      storeId: storeId("super"),
+      name: "Milk",
+      usualQty: 4,
+    },
+  ];
+
+  it("いつもの数量は1で、前後の空白を除いた名前で登録する", () => {
+    expect(checkStapleFromItem(staples, storeId("drug"), " Milk ")).toEqual({
+      ok: true,
+      value: { storeId: storeId("drug"), name: "Milk", usualQty: 1 },
+    });
+  });
+
+  it("同じ購入先で正規化後に同じ名前なら拒否する", () => {
+    expect(checkStapleFromItem(staples, storeId("super"), "ｍｉｌｋ")).toEqual({
+      ok: false,
+      error: { code: "staple-duplicate", name: "Milk" },
+    });
+  });
 });
 
 describe("T-INV-02 購入先名の重複", () => {
