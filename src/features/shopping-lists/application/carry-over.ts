@@ -35,6 +35,24 @@ export type InvalidItem = {
 };
 
 /**
+ * 押し直しても同じリスト・同じ操作 ID で書くよう、画面を開いている間は同じ値を渡す。
+ * 確定したか分からない失敗の後に押し直しても、リストを2つ作らない。
+ */
+export interface CarryOverAttempt {
+  readonly listId: ListId;
+  readonly unique: string;
+}
+
+/** 引き継ぎの画面を開いたときに、作るリストの ID と操作 ID を決める。 */
+export function newCarryOverAttempt(
+  lists: ShoppingListRepository,
+  groupId: GroupId,
+  unique: string = crypto.randomUUID(),
+): CarryOverAttempt {
+  return { listId: lists.newListId(groupId), unique };
+}
+
+/**
  * 選んだ未購入の商品を、元と同じ購入先の新しいリストへ写す（FR-027・028）。元のリストは変えない。
  * 商品は表示中の元のリストから写し、サーバーで読み直さない。
  */
@@ -49,7 +67,7 @@ export async function carryOverToNewList(
   input: CarryOverInput,
   members: { readonly uids: readonly UserUid[]; readonly operator: UserUid },
   today: CalendarDate,
-  unique: string = crypto.randomUUID(),
+  attempt: CarryOverAttempt,
 ): Promise<
   Result<ListId, CarryOverError | NameError | InvalidItem | CarryOverListError>
 > {
@@ -71,8 +89,8 @@ export async function carryOverToNewList(
   return lists.createWithItems(
     groupId,
     source.id,
-    { name: name.value, storeId: copied.value.storeId },
+    { id: attempt.listId, name: name.value, storeId: copied.value.storeId },
     items,
-    newOpId(members.operator, unique),
+    newOpId(members.operator, attempt.unique),
   );
 }

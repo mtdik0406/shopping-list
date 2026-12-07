@@ -4,6 +4,7 @@ import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createEnv,
+  deleteAsAdmin,
   listAsAdmin,
   mergeAsAdmin,
   readAsAdmin,
@@ -19,7 +20,7 @@ import { newOpId } from "@/features/shopping-lists/domain/op-id";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
 import type { StoreId } from "@/features/stores/domain/store";
 import { toNameKey } from "@/shared/domain/product-name";
-import { err } from "@/shared/utils/result";
+import { err, ok } from "@/shared/utils/result";
 
 let env: RulesTestEnvironment;
 
@@ -52,11 +53,17 @@ function newItems(count: number) {
   });
 }
 
-function carry(s: ListScenario, count: number) {
-  return firestoreShoppingListRepository(s.b).createWithItems(
-    s.groupId as GroupId,
+function carry(s: ListScenario, count: number, id?: ListId) {
+  const repo = firestoreShoppingListRepository(s.b);
+  const groupId = s.groupId as GroupId;
+  return repo.createWithItems(
+    groupId,
     s.listId as ListId,
-    { name: "12/6" as ListName, storeId: s.storeId as StoreId },
+    {
+      id: id ?? repo.newListId(groupId),
+      name: "12/6" as ListName,
+      storeId: s.storeId as StoreId,
+    },
     newItems(count),
     newOpId("B" as UserUid, "carry"),
   );
@@ -102,6 +109,23 @@ describe("引き継ぎ（FR-027・028）", () => {
     },
   );
 
+  it("同じ ID で押し直すと、前の試みで作ったリストを返し、2つ目を作らない", async () => {
+    const s = await sharedList(env);
+    const id = firestoreShoppingListRepository(s.b).newListId(
+      s.groupId as GroupId,
+    );
+    expect(await carry(s, 2, id)).toEqual(ok(id));
+    const storePath = `groups/${s.groupId}/stores/${s.storeId}`;
+    const storeBefore = await readAsAdmin(env, storePath);
+
+    expect(await carry(s, 5, id)).toEqual(ok(id));
+    expect(await listAsAdmin(env, `groups/${s.groupId}/lists`)).toHaveLength(2);
+    expect(
+      await listAsAdmin(env, `groups/${s.groupId}/lists/${id}/items`),
+    ).toHaveLength(2);
+    expect(await readAsAdmin(env, storePath)).toEqual(storeBefore);
+  });
+
   it("元のリストが削除中なら作らない（FR-026・037）", async () => {
     const s = await sharedList(env);
     await mergeAsAdmin(env, `groups/${s.groupId}/lists/${s.listId}`, {
@@ -109,5 +133,12 @@ describe("引き継ぎ（FR-027・028）", () => {
     });
     expect(await carry(s, 1)).toEqual(err({ code: "source-missing" }));
     expect(await listAsAdmin(env, `groups/${s.groupId}/lists`)).toHaveLength(1);
+  });
+
+  it("元のリストが消し終えられていたら作らない（FR-026・037）", async () => {
+    const s = await sharedList(env);
+    await deleteAsAdmin(env, `groups/${s.groupId}/lists/${s.listId}`);
+    expect(await carry(s, 1)).toEqual(err({ code: "source-missing" }));
+    expect(await listAsAdmin(env, `groups/${s.groupId}/lists`)).toEqual([]);
   });
 });

@@ -128,15 +128,22 @@ export interface ShoppingListRepository {
     groupId: GroupId,
     list: { readonly name: ListName; readonly storeId: StoreId },
   ): Promise<Result<ListId, CreateListError>>;
+  /** 作る前のリストの ID。押し直しても同じリストに書くため、作る前に決める。 */
+  newListId(groupId: GroupId): ListId;
   /**
    * 引き継ぎ（FR-027・028）：元のリストが削除・削除中でなければ、新しいリストと商品を同じ書き込みで作る。
+   * 同じ ID のリストが既にあれば、前の試みが確定していたものとして何も書かずに成功とする。
    * 商品はすべて同じ操作 ID を最後の操作にする。操作 ID の記録は作らない（取り消しの対象ではない）。
    * オンラインでだけ成立する。
    */
   createWithItems(
     groupId: GroupId,
     sourceListId: ListId,
-    list: { readonly name: ListName; readonly storeId: StoreId },
+    list: {
+      readonly id: ListId;
+      readonly name: ListName;
+      readonly storeId: StoreId;
+    },
     items: readonly ValidNewItem[],
     opId: OpId,
   ): Promise<Result<ListId, CarryOverListError>>;

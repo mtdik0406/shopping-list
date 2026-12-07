@@ -148,6 +148,29 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
     );
   });
 
+  it("正規化後に同じ名前になる商品を2件以上選んだら、合算せずに作らない", () => {
+    const fullWidth: ListItem = {
+      ...milk,
+      id: itemId("i4"),
+      name: "ＭＩＬＫ ",
+    };
+    const ascii: ListItem = { ...milk, id: itemId("i5"), name: "milk" };
+    const withDuplicates = { ...source, items: [ascii, fullWidth, tofu] };
+    expect(
+      carryOver(
+        withDuplicates,
+        new Set([itemId("i4"), itemId("i5"), itemId("i3")]),
+        [uid("a")],
+        uid("a"),
+      ),
+    ).toEqual(err({ code: "duplicate-item", name: "ＭＩＬＫ " }));
+    // 片方だけなら写せる。
+    expect(
+      carryOver(withDuplicates, new Set([itemId("i4")]), [uid("a")], uid("a"))
+        .ok,
+    ).toBe(true);
+  });
+
   it("未購入を1つも選んでいなければ作らない", () => {
     expect(
       carryOver(source, new Set([itemId("i2")]), [uid("a")], uid("a")),

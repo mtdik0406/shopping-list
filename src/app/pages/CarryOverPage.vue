@@ -7,6 +7,7 @@ import type { UserUid } from "@/features/groups/domain/user-uid";
 import {
   type CarryOverInput,
   carryOverToNewList,
+  newCarryOverAttempt,
 } from "@/features/shopping-lists/application/carry-over";
 import type { OpenedList } from "@/features/shopping-lists/application/shopping-list-repository";
 import CarryOverScreen, {
@@ -42,6 +43,7 @@ const members = ref<readonly Member[] | undefined>();
 const stores = ref<readonly StoreOption[]>([]);
 // 名前の日付（明日）は、開いた日で決める（ui.md S-18）。
 const today = calendarDateOf(new Date());
+const creation = newCarryOverAttempt(services.lists, groupId);
 let busy = false;
 let leaving = false;
 onBeforeUnmount(() => {
@@ -134,6 +136,7 @@ async function create(input: CarryOverInput) {
         operator: viewerUid,
       },
       today,
+      creation,
     );
     if (leaving) return;
     if (result.ok) {
@@ -144,7 +147,7 @@ async function create(input: CarryOverInput) {
     if (error.code === "store-not-found") message = "購入先が見つかりません";
     else if (error.code === "source-missing")
       message = "このリストは削除されました";
-    else if (error.code === "invalid-item")
+    else if (error.code === "invalid-item" || error.code === "duplicate-item")
       message = `『${error.name}』は引き継げません`;
   } catch {
     if (leaving) return;

@@ -298,20 +298,26 @@ export function firestoreShoppingListRepository(
     },
 
     // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
+    newListId(groupId) {
+      return doc(lists(groupId)).id as ListId;
+    },
+
     async createWithItems(
       groupId,
       sourceListId,
-      { name, storeId },
+      { id, name, storeId },
       items,
       opId,
     ) {
       const source = listRef(groupId, sourceListId);
-      const list = doc(lists(groupId));
+      const list = listRef(groupId, id);
       const store = storeRef(groupId, storeId);
       const itemIds = await Promise.all(
         items.map((item) => itemIdOf(item.name)),
       );
-      return runTransaction(db, async (tx) => {
+      return transact(db, async (tx) => {
+        // 応答が届かなかった前の試みが確定していた。
+        if ((await tx.get(list)).exists()) return ok(id);
         const status = (await tx.get(source)).get("status") as unknown;
         if (status !== "active" && status !== "closed")
           return err({ code: "source-missing" } as const);
@@ -331,7 +337,7 @@ export function firestoreShoppingListRepository(
             lastOpId: opId,
           });
         });
-        return ok(list.id as ListId);
+        return ok(id);
       });
     },
 
