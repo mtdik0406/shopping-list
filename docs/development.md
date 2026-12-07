@@ -106,6 +106,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 - mainへ直接コミットしない。feature branch → PR → CI → レビュー → Squash merge の順に進める。mergeは「承認ゲート」の区分1に当たる（例外は同じ節に書く）。
 - 自動でmergeするDependabotのPRには、Dependabot以外はpushしない。mainに追従させるときは `@dependabot rebase` とコメントする。ほかのコミットが入ると、自動のmergeは解除される。
+- PRを作る前に、差分を `/code-review` で確かめる。レビューの観点はルートの `REVIEW.md` に書く。
 - 次のPRは、作成者とは別のエージェントにレビューさせる。
   - 文書（`docs/`・`AGENTS.md`）を書き換えるPRは、会話の文脈を持たない別のClaudeエージェントにレビューさせる。元の文書と差分を渡し、作成者の方針・結論は渡さない。
   - Security RulesとPoCのPRは、Codexにレビューさせる。差分と、問題・制約を渡し、作成者の方針・結論は渡さない。
