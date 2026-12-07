@@ -10,6 +10,8 @@ const props = defineProps<{
   iconKey: string | null;
   /** 商品を読み込むまでは undefined。 */
   progress: ListProgress | undefined;
+  /** 履歴の行は進捗バーと残りの数を出さない（ui.md S-10）。 */
+  history?: boolean;
 }>();
 
 const emit = defineEmits<{ open: [] }>();
@@ -36,7 +38,7 @@ const percent = computed(() =>
         >
       </span>
       <span
-        v-if="props.progress"
+        v-if="props.progress && !props.history"
         class="list-card-bar"
         role="img"
         :aria-label="`${String(props.progress.total)}品中${String(props.progress.purchased)}品をカゴに入れた`"
@@ -45,7 +47,7 @@ const percent = computed(() =>
       </span>
     </span>
     <span
-      v-if="props.progress"
+      v-if="props.progress && !props.history"
       class="list-card-remaining"
       :aria-label="`あと${String(props.progress.remaining)}品`"
     >
