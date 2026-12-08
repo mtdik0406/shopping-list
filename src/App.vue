@@ -39,8 +39,9 @@ useRouter().afterEach((to, from, failure) => {
   padding: var(--space-4) var(--space-4) 0;
 }
 
+/* 空でもグリッドの1行目に残す。外すと、フッターが 1fr の行に入って画面の途中に出る。 */
 .app-error:empty {
-  display: none;
+  padding: 0;
 }
 
 .app-footer {
