@@ -1,34 +1,25 @@
 // アプリの E2E で、Rules を外して所属を読み書きする操作。
+import type { Page } from "@playwright/test";
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import {
-  listAsAdmin,
-  mergeAsAdmin,
-  readAsAdmin,
-  setAsAdmin,
-} from "../../support/env";
+import { mergeAsAdmin, readAsAdmin, setAsAdmin } from "../../support/env";
 import { memberDoc } from "../../support/firestore/documents";
-import { randomAutoId } from "../../support/firestore/paths";
+import { randomAutoId, userPath } from "../../support/firestore/paths";
+import { newAccount, signInAsMember } from "./session";
 
-/** 管理者の呼び名でグループを探す。 */
-export async function findGroupByAdminNickname(
+/** 新しいアカウントでグループを作り、所属の印からグループを読む。 */
+export async function signUp(
   env: RulesTestEnvironment,
-  nickname: string,
+  page: Page,
+  account = newAccount(),
 ) {
-  for (const group of await listAsAdmin(env, "groups")) {
-    const adminUid = group.adminUid as string;
-    const member = await readAsAdmin(
-      env,
-      `groups/${group.id as string}/members/${adminUid}`,
-    );
-    if (member?.nickname === nickname) return { group, member, adminUid };
-  }
-  throw new Error(`グループがない: ${nickname}`);
+  const { uid } = await signInAsMember(page, account);
+  const user = await readAsAdmin(env, userPath(uid));
+  const groupId = user?.currentGroupId;
+  if (typeof groupId !== "string") throw new Error(`所属がない: ${uid}`);
+  return { account, uid, nickname: account.displayName, groupId };
 }
 
-/**
- * 招待による参加の後と同じ所属にする。参加の画面（S-03）ができるまでの代わり。
- * 相手は登録済みの利用者で、開き直すと所属を読み直す。
- */
+/** 招待による参加の画面を通さずに、参加の後と同じ所属にする。相手は登録済みの利用者で、開き直すと所属を読み直す。 */
 export async function joinAsPartner(
   env: RulesTestEnvironment,
   groupId: string,

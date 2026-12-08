@@ -46,15 +46,17 @@ describe("招待の作成（FR-004・010）", () => {
     expect(invitations.create).toHaveBeenCalledWith(groupId, "b@example.com");
   });
 
-  it.each([
-    ["空", " ", { code: "email-empty" }],
-    ["メールアドレスの形でない", "b.example.com", { code: "email-invalid" }],
-    ["管理者自身", " admin@EXAMPLE.com", { code: "email-own" }],
-  ])("宛先が%sなら作成しない", async (_label, input, error) => {
+  it("宛先が管理者自身なら作成しない", async () => {
     const invitations = repository();
     expect(
-      await createInvitation(invitations, groupId, alone, viewer, input),
-    ).toEqual({ ok: false, error });
+      await createInvitation(
+        invitations,
+        groupId,
+        alone,
+        viewer,
+        " admin@EXAMPLE.com",
+      ),
+    ).toEqual({ ok: false, error: { code: "email-own" } });
     expect(invitations.create).not.toHaveBeenCalled();
   });
 

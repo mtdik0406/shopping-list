@@ -1,5 +1,5 @@
 // アプリの E2E で、Auth Emulator を通ってログインする操作。
-import { expect, type Page } from "@playwright/test";
+import { type Browser, expect, type Page } from "@playwright/test";
 import { demoProjectId } from "../../support/env";
 import { allowedCreatorPath } from "../../support/firestore/paths";
 
@@ -18,13 +18,26 @@ export function newAccount(
   } satisfies Account;
 }
 
-export async function openApp(page: Page) {
+export async function openApp(page: Page, path = "/") {
   // Auth Emulator のログインの画面が読み込む外部の CSS・フォントは、試験に要らない。
   await page.route(
     /^https:\/\/(unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//,
     (route) => route.abort(),
   );
-  await page.goto("/");
+  await page.goto(path);
+}
+
+/** 別の端末（ブラウザのコンテキスト）で操作し、終えたら閉じる。 */
+export async function inNewDevice(
+  browser: Browser,
+  body: (page: Page) => Promise<void>,
+) {
+  const context = await browser.newContext();
+  try {
+    await body(await context.newPage());
+  } finally {
+    await context.close();
+  }
 }
 
 /** S-01 から Auth Emulator の Google のログインの画面を通って戻る。 */
@@ -66,7 +79,7 @@ async function asOwner(url: string, method: string, body: unknown) {
   return (await response.json()) as unknown;
 }
 
-/** ログインした後に、利用者がコンソールで行う許可リストへの登録の代わりをする。 */
+/** ログインした後に、利用者がコンソールで行う許可リストへの登録の代わりをする。UID を返す。 */
 async function allowCreator(account: Account) {
   const projectId = demoProjectId();
   const found = (await asOwner(
@@ -81,26 +94,27 @@ async function allowCreator(account: Account) {
     "PATCH",
     { fields: {} },
   );
+  return uid;
 }
 
-/** 許可リストに載せてから、S-02 でグループを作成する。 */
+/** 許可リストに載せてから、S-02 でグループを作成する。作成者の UID を返す。 */
 export async function createGroup(
   page: Page,
   account: Account,
   nickname = account.displayName,
 ) {
   await expect(page).toHaveURL(/\/welcome$/);
-  await allowCreator(account);
+  const uid = await allowCreator(account);
   await page.getByLabel("呼び名").fill(nickname);
   await page.getByRole("button", { name: "グループを作成" }).click();
   await expect(page).toHaveURL(/\/lists$/);
+  return uid;
 }
 
 /** 新しいアカウントでログインし、グループを作って所属中の画面を開く。 */
-export async function signInAsMember(page: Page) {
-  const account = newAccount();
+export async function signInAsMember(page: Page, account = newAccount()) {
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account);
-  return account;
+  const uid = await createGroup(page, account);
+  return { account, uid };
 }

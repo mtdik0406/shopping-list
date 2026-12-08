@@ -1,21 +1,11 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { storeId } from "../domain/ids";
 import StoreEditSheet from "@/features/stores/components/StoreEditSheet.vue";
 import StoreListScreen from "@/features/stores/components/StoreListScreen.vue";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
 import { STORE_ICONS, storeIconOf } from "@/shared/components/store-icons";
 import { currentToast } from "@/shared/components/toast";
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-  document.documentElement.style.setProperty("--dur-toast", "3200ms");
-});
 
 afterEach(() => {
   document.body.innerHTML = "";

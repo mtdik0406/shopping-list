@@ -136,7 +136,7 @@ describe("リストの商品からの定番登録（FR-036）", () => {
     });
   });
 
-  it("同じ購入先に正規化後に同じ名前の定番があれば、書かずに拒否する", async () => {
+  it("同じ購入先に同じ名前の定番があれば、書かずに拒否する", async () => {
     const repo = repository();
     expect(
       await registerItemAsStaple(

@@ -1,20 +1,9 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
+import { getButton } from "../../get-button";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-
-// jsdom は showModal() を持たない。開閉の配線だけをここで確かめ、ブラウザでの振る舞いは画面で確かめる。
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    if (!this.open) return;
-    this.removeAttribute("open");
-    this.dispatchEvent(new Event("close"));
-  };
-});
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -61,7 +50,7 @@ describe("ConfirmDialog", () => {
     const { wrapper, opener } = mountConfirm();
     await wrapper.setProps({ open: true });
 
-    await wrapper.findAll("button")[0]?.trigger("click");
+    await getButton(wrapper, "買い物を終える").trigger("click");
     await nextTick();
 
     expect(wrapper.emitted("confirm")).toHaveLength(1);
@@ -76,7 +65,7 @@ describe("ConfirmDialog", () => {
     opener.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     await wrapper.setProps({ open: true });
 
-    await wrapper.findAll("button")[1]?.trigger("click");
+    await getButton(wrapper, "キャンセル").trigger("click");
     await nextTick();
 
     expect(document.activeElement).toBe(opener);
@@ -86,9 +75,7 @@ describe("ConfirmDialog", () => {
     const { wrapper } = mountConfirm();
     await wrapper.setProps({ open: true });
 
-    const cancel = wrapper.findAll("button")[1];
-    expect(cancel?.text()).toBe("キャンセル");
-    await cancel?.trigger("click");
+    await getButton(wrapper, "キャンセル").trigger("click");
 
     expect(wrapper.emitted("confirm")).toBeUndefined();
     expect(wrapper.props("open")).toBe(false);
@@ -111,7 +98,7 @@ describe("ConfirmDialog", () => {
     const dialog = wrapper.get("dialog");
     expect(dialog.find('[role="status"]').exists()).toBe(true);
 
-    await wrapper.findAll("button")[1]?.trigger("click");
+    await getButton(wrapper, "キャンセル").trigger("click");
     await nextTick();
 
     expect(dialog.find('[role="status"]').exists()).toBe(false);
