@@ -23,8 +23,8 @@ marker="$(git rev-parse --git-dir)/claude-check-passed"
 
 run() {
   local output
-  if ! output=$(pnpm run "$1" 2>&1); then
-    echo "pnpm run $1 が失敗した。直してから終えること。" >&2
+  if ! output=$(pnpm run "$@" 2>&1); then
+    echo "pnpm run $* が失敗した。直してから終えること。" >&2
     tail -n 60 <<<"$output" >&2
     exit 2
   fi
@@ -32,15 +32,17 @@ run() {
 
 run check
 
-# Rules の試験の結果を左右するファイル。分岐点が分からないときは、見逃さないよう試験を実行する。
-rules_paths='^(firestore\.rules|firebase\.json|vitest\.rules\.config\.ts|scripts/with-emulator\.mjs|tests/security-rules/.*|tests/support/.*|src/shared/domain/.*)$'
+# Rules の試験の結果を左右しうるファイル。どの試験を流すかは、Vitest が import のつながりから選ぶ（--changed）。
+# import されないファイルは vitest.rules.config.ts の forceRerunTriggers に書き、変えたら全件を流す。
+# 分岐点が分からないときは、見逃さないよう全件を流す。
+rules_paths='^(src/.*|tests/(security-rules|support)/.*|firestore\.rules|firebase\.json|vitest\.rules\.config\.ts|scripts/with-emulator\.mjs|package\.json|pnpm-lock\.yaml)$'
 if base=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null); then
   changed=$(
     git -c core.quotePath=false diff --no-renames --name-only "$base"
     git -c core.quotePath=false ls-files --others --exclude-standard
   )
   if grep -qE "$rules_paths" <<<"$changed"; then
-    run test:rules
+    run test:rules --changed "$base" --passWithNoTests
   fi
 else
   run test:rules
