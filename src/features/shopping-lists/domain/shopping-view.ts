@@ -1,5 +1,5 @@
 import type { AssigneeView } from "./assignee";
-import type { ListItem } from "./item";
+import type { ItemId, ListItem } from "./item";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 
 /** 担当の切替（ui.md S-12。URL の who）。 */
@@ -47,6 +47,30 @@ export function inView(
   view: AssigneeView,
 ): boolean {
   return view.type === "all" || item.assigneeUid === view.uid;
+}
+
+type AdditionOutcome =
+  | { readonly type: "added"; readonly itemId: ItemId }
+  | {
+      readonly type: "merged";
+      readonly itemId: ItemId;
+      readonly assigneeUid: UserUid;
+    }
+  | { readonly type: "already-applied" };
+
+/**
+ * 追加・合算した行のうち、光らせる行（ui.md S-12）。view は結果が届いた時点の表示。表示に出ない行を光らせると、
+ * 後で表示を切り替えたときに光るので、出る行だけにする。新しい行は追加した担当、合算は今の担当（FR-020）で決める。
+ */
+export function itemToFlash(
+  outcome: AdditionOutcome,
+  addedAssigneeUid: UserUid,
+  view: AssigneeView,
+): ItemId | undefined {
+  if (outcome.type === "already-applied") return undefined;
+  const assigneeUid =
+    outcome.type === "merged" ? outcome.assigneeUid : addedAssigneeUid;
+  return inView({ assigneeUid }, view) ? outcome.itemId : undefined;
 }
 
 /** 切替に出す件数は未購入の数（ui.md S-12）。 */
