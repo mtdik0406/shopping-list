@@ -15,17 +15,18 @@ import {
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { REPEAT } from "../../support/constants";
-import { bumpList, itemDoc } from "../../support/firestore/documents";
+import { createEnv, device } from "../../support/env";
+import {
+  bumpList,
+  groupDoc,
+  itemDoc,
+  memberDoc,
+  storeDoc,
+  storeNameDoc,
+} from "../../support/firestore/documents";
 import { sha256Hex } from "../../support/firestore/hash";
+import { paths, randomAutoId, userPath } from "../../support/firestore/paths";
 import {
-  createEnv,
-  device,
-  mergeAsAdmin,
-  readAsAdmin,
-} from "../../support/env";
-import { paths, userPath } from "../../support/firestore/paths";
-import {
-  addItem,
   createList,
   createStore,
   newOpId,
@@ -59,12 +60,45 @@ afterAll(async () => {
   await env.cleanup();
 });
 
+// 拒否を確かめる書き込みは読まずに書き、拒否が読み取りではなく書き込みの Rules によることを示す。
+
+async function blindAdd(
+  db: Firestore,
+  uid: string,
+  groupId: string,
+  listId: string,
+) {
+  const p = paths(groupId);
+  const batch = writeBatch(db);
+  batch.set(
+    doc(db, p.item(listId, await sha256Hex("egg"))),
+    itemDoc(
+      { name: "egg", nameKey: "egg", quantity: 1, assigneeUid: uid },
+      newOpId(uid),
+    ),
+  );
+  batch.update(doc(db, p.list(listId)), bumpList());
+  await batch.commit();
+}
+
+async function blindCreateStore(db: Firestore, groupId: string) {
+  const p = paths(groupId);
+  const storeId = randomAutoId();
+  const batch = writeBatch(db);
+  batch.set(doc(db, p.store(storeId)), storeDoc("八百屋"));
+  batch.set(
+    doc(db, p.storeName(await sha256Hex("八百屋"))),
+    storeNameDoc(storeId),
+  );
+  await batch.commit();
+}
+
 describe("グループの削除（FR-008）", () => {
   it.each([
     ["メンバーがいる", true],
     ["期限切れの招待に宛先が残っている", false],
   ])(
-    "%s グループを管理者が削除すると、配下の文書と所属の印が残らない",
+    "%s グループを管理者が削除すると、削除済みの印のほかに何も残らず、所属の印も残らない",
     async (_, member) => {
       const s = await populatedGroup(env, { member });
       await deleteGroup(s.db("A"), "A", s.groupId);
@@ -81,25 +115,20 @@ describe("グループの削除（FR-008）", () => {
 
     await assertFails(getDoc(doc(b, p.group)));
     await assertFails(getDocs(collection(b, p.lists)));
-    await assertFails(getDocs(collection(b, p.members)));
-    for (const db of [a, b]) {
-      await assertFails(createStore(db, s.groupId, "八百屋"));
-      await assertFails(
-        addItem(
-          db,
-          s.groupId,
-          s.activeListId,
-          { name: "パン", quantity: 1, assigneeUid: "A" },
-          newOpId(db === a ? "A" : "B"),
-        ),
-      );
+    await assertFails(getDocs(collection(b, p.stores)));
+    for (const [db, uid] of [
+      [a, "A"],
+      [b, "B"],
+    ] as const) {
+      await assertFails(blindCreateStore(db, s.groupId));
+      await assertFails(blindAdd(db, uid, s.groupId, s.activeListId));
     }
     await assertFails(
       updateDoc(doc(a, p.group), { status: "active", memberUids: ["A", "B"] }),
     );
     await assertSucceeds(getDoc(doc(a, p.group)));
     await assertSucceeds(getDocs(collection(a, p.items(s.activeListId))));
-    // 相手は、外された後に所属の印を消せる（Issue #110 のコメント、ui.md S-35）。
+    // 相手は、外された後に所属の印を消せる（ui.md S-35）。
     await assertSucceeds(clearMembership(b, "B"));
   });
 
@@ -110,10 +139,21 @@ describe("グループの削除（FR-008）", () => {
     await assertFails(
       getDoc(doc(b, paths(s.groupId).invitation(s.invitationId))),
     );
-    await assertFails(joinByInvitation(b, "B", s.groupId, s.invitationId, "B"));
-    expect(
-      await readAsAdmin(env, paths(s.groupId).invitation(s.invitationId)),
-    ).not.toHaveProperty("inviteeEmail");
+    await assertFails(rawJoin(b, "B", s.groupId, s.invitationId));
+  });
+
+  it("削除済みのグループの ID では、元の管理者もほかの作成者もグループを作り直せない", async () => {
+    const s = await groupWithInvitation(env);
+    await deleteGroup(s.db("A"), "A", s.groupId);
+    const p = paths(s.groupId);
+    for (const uid of ["A", "C"]) {
+      const db = s.db(uid);
+      const batch = writeBatch(db);
+      batch.set(doc(db, p.group), groupDoc(uid));
+      batch.set(doc(db, p.member(uid)), memberDoc(uid, uid, null));
+      batch.update(doc(db, userPath(uid)), { currentGroupId: s.groupId });
+      await assertFails(batch.commit());
+    }
   });
 });
 
@@ -132,13 +172,6 @@ describe("削除の中断と再開", () => {
         await batch.commit();
       },
     ],
-    [
-      "グループの文書を消した後、所属の印を消す前",
-      async (s) => {
-        await finishGroupDeletion(s.db("A"), "A", s.groupId);
-        await mergeAsAdmin(env, userPath("A"), { currentGroupId: s.groupId });
-      },
-    ],
   ])(
     "%s で止まっても、管理者が別の端末で開くと削除を終える",
     async (_, interrupt) => {
@@ -151,20 +184,6 @@ describe("削除の中断と再開", () => {
     },
   );
 });
-
-async function blindAdd(db: Firestore, groupId: string, listId: string) {
-  const p = paths(groupId);
-  const batch = writeBatch(db);
-  batch.set(
-    doc(db, p.item(listId, await sha256Hex("egg"))),
-    itemDoc(
-      { name: "egg", nameKey: "egg", quantity: 1, assigneeUid: "B" },
-      newOpId("B"),
-    ),
-  );
-  batch.update(doc(db, p.list(listId)), bumpList());
-  await batch.commit();
-}
 
 describe("削除の始まりと同時の操作", () => {
   // 読んでから書く参加では削除の始まりが、読まずに書く参加では参加が先に確定しやすいので、両方で試す。
@@ -214,7 +233,7 @@ describe("削除の始まりと同時の操作", () => {
         "グループの削除と相手の書き込み",
         [
           deleteGroup(s.db("A"), "A", s.groupId),
-          blindAdd(b, s.groupId, listId),
+          blindAdd(b, "B", s.groupId, listId),
           createStore(b, s.groupId, "八百屋"),
         ],
         { accept: SERVER_REJECTIONS },

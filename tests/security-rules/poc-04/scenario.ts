@@ -41,29 +41,40 @@ export async function populatedGroup(
     usualQty: 1,
   });
   const lists: string[] = [];
-  for (const name of ["利用中", "履歴"]) {
+  // 利用中のリストは、削除の1回の書き込みの上限（10件）まで商品を持たせ、Rules の呼び出しの上限を試す。
+  for (const [name, count] of [
+    ["利用中", 10],
+    ["履歴", 1],
+  ] as const) {
     const listId = await createList(a, s.groupId, store.storeId, name);
-    const added = await addItem(
-      a,
-      s.groupId,
-      listId,
-      { name: "卵", quantity: 1, assigneeUid: "A" },
-      newOpId("A"),
-    );
-    if (added.type !== "added") throw new Error(added.type);
+    for (let i = 0; i < count; i++) {
+      const added = await addItem(
+        a,
+        s.groupId,
+        listId,
+        { name: `卵${i.toString()}`, quantity: 1, assigneeUid: "A" },
+        newOpId("A"),
+      );
+      if (added.type !== "added") throw new Error(added.type);
+    }
     lists.push(listId);
   }
   await closeList(a, s.groupId, lists[1] ?? "");
   return { ...s, activeListId: lists[0] ?? "" };
 }
 
-/** グループの配下に何も残らず、指定した利用者の所属の印がない。 */
+/** グループは削除済みの印だけになり、配下に何も残らず、指定した利用者の所属の印がない。 */
 export async function expectGroupGone(
   env: RulesTestEnvironment,
   groupId: string,
   uids: readonly string[],
 ) {
-  expect(await remainingUnder(paths(groupId).group)).toEqual([]);
+  const group = paths(groupId).group;
+  expect(await remainingUnder(group)).toEqual([group]);
+  expect(await readAsAdmin(env, group)).toEqual({
+    status: "deleted",
+    memberUids: [],
+  });
   for (const uid of uids) {
     expect((await readAsAdmin(env, userPath(uid)))?.currentGroupId).toBeNull();
   }

@@ -97,6 +97,7 @@ describe("アカウントの削除のうち Authentication の部分（Auth Emul
           body: JSON.stringify({ localId: [user.uid] }),
         },
       );
+      expect(response.ok).toBe(true);
       expect(
         ((await response.json()) as { users?: unknown[] }).users,
       ).toBeUndefined();

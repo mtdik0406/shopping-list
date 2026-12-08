@@ -6,16 +6,23 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   deleteDoc,
-  deleteField,
   doc,
+  getDoc,
+  setDoc,
   writeBatch,
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { createEnv } from "../../support/env";
 import { paths, userPath } from "../../support/firestore/paths";
-import { joinByInvitation } from "../../support/poc-02/operations";
-import { startGroupDeletion } from "../../support/poc-04/operations";
+import {
+  clearMembership,
+  joinByInvitation,
+} from "../../support/poc-02/operations";
+import {
+  deleteUserData,
+  startGroupDeletion,
+} from "../../support/poc-04/operations";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
 
 let env: RulesTestEnvironment;
@@ -34,89 +41,155 @@ afterAll(async () => {
 
 interface RawStart {
   memberUids?: string[];
-  deleteMember?: boolean;
-  eraseInvitee?: boolean;
+  /** 消さずに残す文書。 */
+  keep?: "A" | "B" | "invitation";
+  /** グループに足す変更。 */
+  extra?: Record<string, unknown>;
 }
 
-/** 読まずに書く削除の始まり。既定は、B を外してメンバー文書を消し、招待には触れない。 */
+/** 読まずに書く削除の始まり。既定は、memberUids を管理者だけにし、A・B のメンバー文書と招待を消す。 */
 function rawStart(
   db: Firestore,
   s: Scenario,
-  {
-    memberUids = ["A"],
-    deleteMember = true,
-    eraseInvitee = false,
-  }: RawStart = {},
+  { memberUids = ["A"], keep, extra = {} }: RawStart = {},
 ) {
   const p = paths(s.groupId);
   const batch = writeBatch(db);
-  batch.update(doc(db, p.group), { status: "deleting", memberUids });
-  if (deleteMember) batch.delete(doc(db, p.member("B")));
-  if (eraseInvitee)
-    batch.update(doc(db, p.invitation(s.invitationId)), {
-      status: "revoked",
-      inviteeEmail: deleteField(),
-    });
+  batch.update(doc(db, p.group), { status: "deleting", memberUids, ...extra });
+  if (keep !== "A") batch.delete(doc(db, p.member("A")));
+  if (keep !== "B") batch.delete(doc(db, p.member("B")));
+  if (keep !== "invitation")
+    batch.delete(doc(db, p.invitation(s.invitationId)));
   return batch.commit();
 }
 
-describe("グループの削除の始まり（2人）", () => {
-  async function twoMembers() {
-    const s = await groupWithInvitation(env);
-    await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
-    return s;
-  }
+async function twoMembers() {
+  const s = await groupWithInvitation(env);
+  await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
+  return s;
+}
 
-  it("対照：管理者が相手を外し、相手のメンバー文書を消して始める", async () => {
+describe("グループの削除の始まり（2人）", () => {
+  // 参加で招待は使用済みになり、activeInvitationId は null。使用済みの招待は残してよい。
+  it("対照：管理者が相手を外し、全員のメンバー文書を消して始める", async () => {
     const s = await twoMembers();
-    await assertSucceeds(rawStart(s.db("A"), s));
+    await assertSucceeds(rawStart(s.db("A"), s, { keep: "invitation" }));
   });
 
   it("管理者でないメンバーは始められない", async () => {
     const s = await twoMembers();
-    await assertFails(rawStart(s.db("B"), s));
+    await assertFails(rawStart(s.db("B"), s, { keep: "invitation" }));
   });
 
   it("memberUids を管理者だけにしなければ始められない", async () => {
     const s = await twoMembers();
-    await assertFails(rawStart(s.db("A"), s, { memberUids: ["A", "C"] }));
+    await assertFails(
+      rawStart(s.db("A"), s, { keep: "invitation", memberUids: ["A", "C"] }),
+    );
   });
 
-  it("相手のメンバー文書（呼び名）を残せない", async () => {
+  it.each(["A", "B"] as const)(
+    "%s のメンバー文書（呼び名）を残せない",
+    async (uid) => {
+      const s = await twoMembers();
+      const p = paths(s.groupId);
+      const db = s.db("A");
+      const batch = writeBatch(db);
+      batch.update(doc(db, p.group), { status: "deleting", memberUids: ["A"] });
+      batch.delete(doc(db, p.member(uid === "A" ? "B" : "A")));
+      await assertFails(batch.commit());
+    },
+  );
+
+  it("ほかの項目を同時に変えられない", async () => {
     const s = await twoMembers();
-    await assertFails(rawStart(s.db("A"), s, { deleteMember: false }));
+    await assertFails(
+      rawStart(s.db("A"), s, { keep: "invitation", extra: { adminUid: "B" } }),
+    );
   });
 });
 
 describe("グループの削除の始まり（有効な招待がある）", () => {
-  it("対照：同じ書き込みで招待を取り消し、宛先を消す", async () => {
+  it("対照：同じ書き込みで、期限に関係なく招待を消す", async () => {
     const s = await groupWithInvitation(env);
-    await assertSucceeds(
-      rawStart(s.db("A"), s, { deleteMember: false, eraseInvitee: true }),
-    );
+    await assertSucceeds(rawStart(s.db("A"), s, { keep: "B" }));
   });
 
-  it("招待の宛先を残せない", async () => {
+  it("招待を残せない", async () => {
     const s = await groupWithInvitation(env);
-    await assertFails(rawStart(s.db("A"), s, { deleteMember: false }));
+    const p = paths(s.groupId);
+    const db = s.db("A");
+    const batch = writeBatch(db);
+    batch.update(doc(db, p.group), { status: "deleting", memberUids: ["A"] });
+    batch.delete(doc(db, p.member("A")));
+    await assertFails(batch.commit());
+  });
+
+  it("削除を始めずに、招待や自分のメンバー文書だけを消せない", async () => {
+    const s = await groupWithInvitation(env);
+    const p = paths(s.groupId);
+    await assertFails(deleteDoc(doc(s.db("A"), p.invitation(s.invitationId))));
+    await assertFails(deleteDoc(doc(s.db("A"), p.member("A"))));
   });
 });
 
-describe("グループの文書の削除", () => {
-  it("削除を始める前は、管理者でも消せない", async () => {
-    const s = await groupWithInvitation(env);
+describe("削除中のグループ", () => {
+  async function deleting() {
+    const s = await twoMembers();
+    await startGroupDeletion(s.db("A"), s.groupId);
+    return s;
+  }
+
+  it("管理者でも、グループの文書は消せない", async () => {
+    const s = await deleting();
     await assertFails(deleteDoc(doc(s.db("A"), paths(s.groupId).group)));
   });
 
-  it("削除中は、管理者だけが配下とグループの文書を消せる", async () => {
-    const s = await groupWithInvitation(env);
-    await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
-    await startGroupDeletion(s.db("A"), s.groupId);
-    const p = paths(s.groupId);
-    for (const path of [p.member("A"), p.group]) {
-      await assertFails(deleteDoc(doc(s.db("B"), path)));
-      await assertSucceeds(deleteDoc(doc(s.db("A"), path)));
+  it("配下は管理者だけが読んで消せる。相手と未認証の利用者はできない", async () => {
+    const s = await deleting();
+    const path = paths(s.groupId).invitation(s.invitationId);
+    const anonymous = env
+      .unauthenticatedContext()
+      .firestore() as unknown as Firestore;
+    for (const db of [s.db("B"), anonymous]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(deleteDoc(doc(db, path)));
     }
+    await assertSucceeds(getDoc(doc(s.db("A"), path)));
+    await assertSucceeds(deleteDoc(doc(s.db("A"), path)));
+  });
+
+  it("対照：管理者は、項目を状態と空の memberUids だけにした削除済みの印にできる", async () => {
+    const s = await deleting();
+    await assertSucceeds(
+      setDoc(doc(s.db("A"), paths(s.groupId).group), {
+        status: "deleted",
+        memberUids: [],
+      }),
+    );
+  });
+
+  it.each<[string, string, Record<string, unknown>]>([
+    ["相手", "B", { status: "deleted", memberUids: [] }],
+    [
+      "管理者が項目を残す",
+      "A",
+      { status: "deleted", memberUids: [], adminUid: "A" },
+    ],
+    [
+      "管理者が memberUids に残る",
+      "A",
+      { status: "deleted", memberUids: ["A"] },
+    ],
+  ])("%s の削除済みの印は拒否する", async (_, uid, data) => {
+    const s = await deleting();
+    await assertFails(setDoc(doc(s.db(uid), paths(s.groupId).group), data));
+  });
+
+  it("管理者は、削除済みの印にする前に所属の印と users を消せない", async () => {
+    const s = await deleting();
+    await assertFails(clearMembership(s.db("A"), "A"));
+    await assertFails(deleteUserData(s.db("A"), "A"));
   });
 });
 

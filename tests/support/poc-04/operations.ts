@@ -2,21 +2,19 @@
 import {
   collection,
   deleteDoc,
-  deleteField,
   doc,
   getDoc,
   getDocsFromServer,
   writeBatch,
   type Firestore,
-  type Timestamp,
 } from "firebase/firestore";
-import { INVITATION_TTL } from "../constants";
 import { paths, userPath } from "../firestore/paths";
 import { finishDeletingList, transact } from "../poc-01/operations";
 import { clearMembership } from "../poc-02/operations";
 
 /**
- * グループの削除の始まり（FR-008）。状態を deleting にし、管理者のほかのメンバーを外して、招待の宛先を消す。
+ * グループの削除の始まり（FR-008）。状態を deleting にし、管理者のほかのメンバーを外して、
+ * 全員のメンバー文書（呼び名）と最後に作った招待（宛先）を消す。
  * トランザクションなので、オフラインでは成立しない。参加と重なれば、参加が先なら読み直してその参加者も外す。
  */
 export async function startGroupDeletion(db: Firestore, groupId: string) {
@@ -24,32 +22,18 @@ export async function startGroupDeletion(db: Firestore, groupId: string) {
   const groupRef = doc(db, p.group);
   await transact(db, async (tx) => {
     const group = await tx.get(groupRef);
-    if (group.get("status") === "deleting") return;
+    if (group.get("status") !== "active") return;
     const adminUid = group.get("adminUid") as string;
     const invitationId = group.get("activeInvitationId") as string | null;
-    if (invitationId !== null) {
-      const invitationRef = doc(db, p.invitation(invitationId));
-      const invitation = await tx.get(invitationRef);
-      if (invitation.get("inviteeEmail") !== undefined) {
-        const expired =
-          (invitation.get("createdAt") as Timestamp).toMillis() +
-            INVITATION_TTL <=
-          Date.now();
-        tx.update(invitationRef, {
-          inviteeEmail: deleteField(),
-          ...(expired ? {} : { status: "revoked" }),
-        });
-      }
-    }
-    for (const uid of group.get("memberUids") as string[]) {
-      if (uid !== adminUid) tx.delete(doc(db, p.member(uid)));
-    }
+    if (invitationId !== null) tx.delete(doc(db, p.invitation(invitationId)));
+    for (const uid of group.get("memberUids") as string[])
+      tx.delete(doc(db, p.member(uid)));
     tx.update(groupRef, { status: "deleting", memberUids: [adminUid] });
   });
 }
 
 /**
- * 削除中のグループの配下を消し、最後にグループの文書と管理者の所属の印を消す。
+ * 削除中のグループの配下を消し、グループの文書を削除済みの印にして、管理者の所属の印を消す。
  * 配下が空になったことは Rules で確かめられないので、空になるまで読み直す。
  * リストは商品・操作 ID を先に消す（親を先に消すと、親のないサブコレクションが探せなくなる）。
  */
@@ -83,8 +67,10 @@ export async function finishGroupDeletion(
     }
     if (found === 0) break;
   }
-  await deleteDoc(doc(db, p.group));
-  await clearMembership(db, uid);
+  const batch = writeBatch(db);
+  batch.set(doc(db, p.group), { status: "deleted", memberUids: [] });
+  batch.update(doc(db, userPath(uid)), { currentGroupId: null });
+  await batch.commit();
 }
 
 export async function deleteGroup(db: Firestore, uid: string, groupId: string) {
@@ -94,7 +80,7 @@ export async function deleteGroup(db: Firestore, uid: string, groupId: string) {
 
 /**
  * 起動したときの続き（ui.md 3.3）。所属の印が指すグループが削除中なら、管理者は続きを消す。
- * グループを読めなければ（削除を終えた・外された）、所属の印を消す。
+ * グループを読めなければ（外された・削除済み）、所属の印を消す。
  */
 export async function resumeGroupDeletion(db: Firestore, uid: string) {
   const groupId = (await getDoc(doc(db, userPath(uid)))).get(

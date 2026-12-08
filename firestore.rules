@@ -170,29 +170,38 @@ service cloud.firestore {
         && request.resource.data.memberUids == [resource.data.adminUid]
         && !existsAfter(memberPath(groupId, resource.data.memberUids.removeAll([resource.data.adminUid])[0]));
 
-      // グループの削除（FR-008）の始まり：管理者のほかのメンバーと、招待の宛先を同じ書き込みで消す。
-      // 以後は通常の読み書き・参加をすべて拒否し、相手は所属の印を消せる。管理者が配下を消し終えるまでは、
-      // 管理者の所属の印が残るので、管理者が次に開いた端末が続きを消せる（validation.md PoC-04）。
+      // グループの削除（FR-008）の始まり：同じ書き込みで、全員のメンバー文書（呼び名）と最後に作った招待（宛先）を消す。
+      // 以後は通常の読み書き・参加をすべて拒否し、相手は所属の印を消せる。管理者の所属の印は消し終えるまで残るので、
+      // 管理者が次に開いた端末が続きを消せる（ADR 0021）。
       allow update: if isAdmin()
         && changedOnly(['status', 'memberUids'])
         && request.resource.data.status == 'deleting'
         && request.resource.data.memberUids == [resource.data.adminUid]
+        && !existsAfter(memberPath(groupId, resource.data.adminUid))
         && (resource.data.memberUids.size() == 1
           || !existsAfter(memberPath(groupId, resource.data.memberUids[1])))
         && (resource.data.activeInvitationId == null
-          || !('inviteeEmail' in getAfter(invitationPath(resource.data.activeInvitationId)).data));
+          || !existsAfter(invitationPath(resource.data.activeInvitationId)));
 
-      // 削除中は、管理者だけが配下を読んで消せる。配下が空になったかは Rules で確かめられないので、
-      // 管理者の端末が読み直して空を確かめてからグループの文書を消す。
-      function deletingByAdmin() {
-        return signedIn()
-          && group().status == 'deleting'
-          && group().adminUid == request.auth.uid;
+      function deletingAdmin(data) {
+        return signedIn() && data.status == 'deleting' && data.adminUid == request.auth.uid;
       }
 
-      allow get, delete: if deletingByAdmin();
+      function deletingByAdmin() {
+        return deletingAdmin(group());
+      }
 
-      match /{document=**} {
+      allow get: if deletingByAdmin();
+
+      // 配下を消し終えたら、グループの文書は消さずに削除済みの印にする。誰も読めず、同じ ID でグループを作り直せない。
+      // 配下が空になったかは Rules で確かめられないので、管理者の端末が読み直して空を確かめる。
+      allow update: if deletingByAdmin()
+        && request.resource.data.keys().hasOnly(['status', 'memberUids'])
+        && request.resource.data.status == 'deleted'
+        && request.resource.data.memberUids == [];
+
+      // 削除中は、管理者だけが配下を読んで消せる。グループの文書には当てはまらない。
+      match /{collection}/{document=**} {
         allow read, delete: if deletingByAdmin();
       }
 
@@ -231,6 +240,11 @@ service cloud.firestore {
           && uid != group().adminUid
           && (request.auth.uid == uid || isAdmin())
           && !(uid in groupAfter().memberUids);
+
+        // グループの削除の始まりで、管理者が自分のメンバー文書を消す。
+        allow delete: if isAdmin()
+          && request.auth.uid == uid
+          && groupAfter().status == 'deleting';
       }
 
       match /invitations/{invitationId} {
@@ -271,6 +285,10 @@ service cloud.firestore {
         allow update: if isAdmin()
           && erasingInvitee(['createdAt', 'status'], 'active')
           && !unexpired(resource.data);
+
+        // グループの削除の始まりで、管理者が期限に関係なく招待を消す（FR-006）。
+        allow delete: if isAdmin()
+          && groupAfter().status == 'deleting';
 
         // 参加（FR-006）：宛先の本人が使用済みにし、同じ書き込みで宛先を消す。
         allow update: if joiningByInvitation()
