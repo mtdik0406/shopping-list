@@ -200,6 +200,60 @@ test("AC-03 有効な招待は取り消せる。期限が切れた招待は出�
   await invite(page, email);
 });
 
+test("AC-03 期限切れ・取り消した招待のリンクでは、宛先の本人も参加できない", async ({
+  page,
+  browser,
+}) => {
+  const a = await signUp(env, page);
+  const b = newAccount();
+  const expiredId = randomAutoId();
+  await setAsAdmin(
+    env,
+    paths(a.groupId).invitation(expiredId),
+    invitationDoc(b.email, Timestamp.fromMillis(Date.now() - 25 * 3600_000)),
+  );
+  // 取り消した招待は宛先を消している（FR-006）。
+  const revokedId = randomAutoId();
+  await setAsAdmin(env, paths(a.groupId).invitation(revokedId), {
+    createdAt: Timestamp.now(),
+    status: "revoked",
+  });
+
+  await inNewDevice(browser, async (other) => {
+    await openInvitation(other, b, a.groupId, expiredId);
+    await expect(
+      other.getByText(
+        "招待の期限が切れています。新しい招待を管理者に依頼してください",
+      ),
+    ).toBeVisible();
+    await expect(other.getByRole("button", { name: "参加する" })).toHaveCount(
+      0,
+    );
+
+    await other.goto(`/join/${a.groupId}/${revokedId}`);
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText(
+      "この招待では参加できません",
+    );
+    await expect(other.getByRole("button", { name: "参加する" })).toHaveCount(
+      0,
+    );
+  });
+  expect((await readAsAdmin(env, paths(a.groupId).group))?.memberUids).toEqual([
+    a.uid,
+  ]);
+});
+
+test("AC-05 管理者のメンバーの画面には、グループから抜ける操作を出さない", async ({
+  page,
+}) => {
+  await signUp(env, page);
+  await openMembers(page);
+  await expect(page.getByLabel("宛先のメールアドレス")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "グループから抜ける" }),
+  ).toHaveCount(0);
+});
+
 /** A と B のグループ。利用中のリストに B の担当の商品が2件、終了済みのリストに1件ある。 */
 async function twoMembersWithLists(page: Page, browser: Browser) {
   const a = await signUp(env, page);

@@ -47,3 +47,27 @@ test("タブで画面を切り替え、選択中のタブを示す", async ({ pa
     "page",
   );
 });
+
+// ほかの画面の試験で確かめていない画面。
+const SCREENS = [
+  "/staples",
+  "/settings",
+  "/settings/members",
+  "/settings/data",
+  "/settings/account/delete",
+  "/settings/group/delete",
+];
+
+for (const width of [320, 375, 390, 414]) {
+  test(`AC-N04 画面幅 ${String(width)}px・文字200%で、定番・設定・メンバー・削除の画面に横スクロールがない`, async ({
+    page,
+  }) => {
+    for (const path of SCREENS) {
+      await page.goto(path);
+      await expect(page).toHaveURL(new RegExp(`${path}$`));
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await enlargeText(page, width);
+      await expectNoHorizontalScroll(page);
+    }
+  });
+}

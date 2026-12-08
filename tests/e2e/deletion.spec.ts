@@ -174,6 +174,75 @@ test("止まったグループの削除は、管理者が開き直すと続き�
   await expectGroupGone(a.groupId, a.uid);
 });
 
+/** 利用中のリスト・履歴があるグループを作り、S-33 で確認するところまで進める。 */
+async function prepareGroupDeletion(page: Page) {
+  const a = await signUp(env, page);
+  const active = await seedList(env, a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid },
+    { name: "卵", assigneeUid: a.uid },
+  ]);
+  await seedList(env, a.groupId, [{ name: "豆腐", assigneeUid: a.uid }], {
+    status: "closed",
+    storeId: active.storeId,
+  });
+  await page.goto("/settings/group/delete");
+  await expect(page.getByText("リスト 2件（履歴を含む）")).toBeVisible();
+  await page.getByLabel("元に戻せないことを確認").check();
+  return {
+    ...a,
+    activeItems: active.items,
+    start: () => page.getByRole("button", { name: "グループを削除" }).click(),
+    status: async () =>
+      (await readAsAdmin(env, paths(a.groupId).group))?.status,
+  };
+}
+
+test("PoC-04 削除を始めた後に通じなくなると、続きを削除できることを示し、通じると消し終える", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const a = await prepareGroupDeletion(page);
+  // 始まりのトランザクション（REST）は通し、配下を読む購読（Listen の stream）を止める。
+  await context.route("**/Listen/channel**", (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await a.start();
+
+  await expect(page.getByText("削除を終えられませんでした")).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(await a.status()).toBe("deleting");
+
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  await page.getByRole("button", { name: "続きを削除" }).click();
+  await expect(page).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  await expectGroupGone(a.groupId, a.uid);
+});
+
+test("PoC-04 削除の途中でページを閉じても、開き直すと続きを消し終える", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const a = await prepareGroupDeletion(page);
+  // 配下を消すまとめた書き込み（Write の stream）を止め、途中で止まった状態でページを閉じる。
+  await context.route("**/Write/channel**", (route) =>
+    route.abort("internetdisconnected"),
+  );
+  await a.start();
+  await expect(page.getByText("削除しています")).toBeVisible();
+  await expect.poll(a.status).toBe("deleting");
+  expect(await a.activeItems()).toHaveLength(2);
+  await page.close();
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+
+  const reopened = await context.newPage();
+  await reopened.goto("/");
+  await expect(reopened).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  await expectGroupGone(a.groupId, a.uid);
+});
+
 test("AC-05 所属のない利用者は、ログインし直してアカウントを削除できる", async ({
   page,
 }) => {
