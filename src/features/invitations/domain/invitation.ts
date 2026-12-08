@@ -63,6 +63,18 @@ export interface Invitation {
   readonly createdAt: Date;
 }
 
+/** 宛先があり、active で、期限内の招待。グループに1つだけ持てる（FR-004・FR-006）。 */
+export function isInvitationPending(
+  invitation: Pick<Invitation, "status" | "inviteeEmail" | "createdAt">,
+  now: Date,
+): boolean {
+  return (
+    invitation.status === "active" &&
+    invitation.inviteeEmail !== null &&
+    isInvitationUnexpired(invitation.createdAt, now)
+  );
+}
+
 /**
  * S-31 の招待の欄。期限が切れた招待は表示せず、宛先が残っていれば消す（FR-006、ui.md S-31）。
  * グループが2人の間は作成できない（FR-004）。
@@ -87,7 +99,8 @@ export function invitationPanel(
   if (isGroupFull(roster)) return { type: "hidden" };
   if (invitation?.status !== "active" || invitation.inviteeEmail === null)
     return { type: "can-invite", eraseExpired: null };
-  if (!stillValid && !isInvitationUnexpired(invitation.createdAt, now))
+  const treatAsExpired = !stillValid && !isInvitationPending(invitation, now);
+  if (treatAsExpired)
     return { type: "can-invite", eraseExpired: invitation.id };
   return {
     type: "active",
@@ -146,8 +159,8 @@ export function joinScreen(
 ): JoinScreen {
   if (invitation.type === "unreadable" || invitation.status !== "active")
     return { type: "unavailable", reason: "unreadable" };
-  if (!isInvitationUnexpired(invitation.createdAt, now))
-    return { type: "unavailable", reason: "expired" };
+  const expired = !isInvitationUnexpired(invitation.createdAt, now);
+  if (expired) return { type: "unavailable", reason: "expired" };
   return {
     type: "joinable",
     expiresAt: invitationExpiresAt(invitation.createdAt),

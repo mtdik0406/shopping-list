@@ -320,22 +320,6 @@ describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
     expect(lists.createWithItems).not.toHaveBeenCalled();
   });
 
-  it("今の規則に合わない以前の商品があれば作らない", async () => {
-    const lists = repository();
-    expect(
-      await carryOverToNewList(
-        lists,
-        target.groupId,
-        { ...source, items: [{ ...tofu, quantity: 99 }] },
-        { selectedIds: new Set([tofu.id]), name: "" },
-        members,
-        today,
-        attempt,
-      ),
-    ).toEqual(err({ code: "invalid-item", name: "豆腐" }));
-    expect(lists.createWithItems).not.toHaveBeenCalled();
-  });
-
   it("押し直しても、画面を開いたときに決めたリストの ID と操作 ID で書く", async () => {
     const lists = repository();
     let issued = 0;

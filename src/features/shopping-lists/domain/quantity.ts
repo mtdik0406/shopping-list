@@ -19,3 +19,8 @@ export function parseQuantity(input: number): Result<Quantity, QuantityError> {
     ? ok(input as Quantity)
     : err({ code: "quantity-invalid" });
 }
+
+/** 行の数量は2以上のときだけ「×2」の形で示す（ui.md 第4章「数量」）。 */
+export function showsQuantity(quantity: number): boolean {
+  return quantity >= 2;
+}

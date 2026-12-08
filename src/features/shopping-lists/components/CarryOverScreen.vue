@@ -2,6 +2,7 @@
 import { Check, ChevronLeft, Lock } from "@lucide/vue";
 import { computed, ref } from "vue";
 import ListNameField from "./ListNameField.vue";
+import { listNameError } from "./list-name-error";
 import MemberAvatar from "./MemberAvatar.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
 import { carryOverCandidates } from "../domain/carry-over";
@@ -15,6 +16,7 @@ import {
 import { inAddedOrder } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import { showsQuantity } from "../domain/quantity";
 import {
   type CalendarDate,
   formatCalendarDate,
@@ -76,6 +78,7 @@ function toggle(id: ItemId) {
   excluded.value = next;
 }
 
+// 引き継ぎ先は元と同じ購入先の新規リスト（FR-028）なので、購入先の今の名前を先に出す。購入先が消えていれば、終了済みのリストだけ終了時の名前を出す。
 const storeLine = computed(() =>
   ready.value
     ? (props.storeName ?? displayedStoreName(ready.value.list, ""))
@@ -84,12 +87,9 @@ const storeLine = computed(() =>
 
 const purchaseDate = computed(() => nextDay(props.today));
 const dateName = computed(() => formatCalendarDate(purchaseDate.value));
-const nameError = computed(() => {
-  const resolved = resolveListName(name.value, purchaseDate.value);
-  return !resolved.ok && resolved.error.code === "name-too-long"
-    ? `名前は${String(resolved.error.max)}文字以内`
-    : undefined;
-});
+const nameError = computed(() =>
+  listNameError(resolveListName(name.value, purchaseDate.value)),
+);
 const createUnavailable = computed(() => {
   if (props.unavailableReason !== undefined) return props.unavailableReason;
   if (selectedIds.value.size === 0) return "1品以上選んでください";
@@ -184,7 +184,7 @@ function submit() {
             </span>
             <span class="name">{{ item.name }}</span>
             <MemberAvatar :label="assigneeOf(item)" />
-            <span v-if="item.quantity >= 2" class="quantity">
+            <span v-if="showsQuantity(item.quantity)" class="quantity">
               ×{{ item.quantity }}
             </span>
           </button>

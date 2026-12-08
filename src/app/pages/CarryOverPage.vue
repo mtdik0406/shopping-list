@@ -18,7 +18,7 @@ import type { ListId } from "@/features/shopping-lists/domain/list";
 import type { StoreOption } from "@/features/stores/domain/store";
 import { showToast } from "@/shared/components/toast";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
-import { useOffline } from "../providers/connectivity";
+import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
@@ -51,7 +51,6 @@ onBeforeUnmount(() => {
 });
 
 const offline = useOffline();
-const OFFLINE_REASON = "オフラインのため使えません";
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;

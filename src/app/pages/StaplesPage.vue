@@ -5,7 +5,7 @@ import type { StapleEntry } from "@/features/staples/application/staple-reposito
 import type { StapleInput } from "@/features/staples/application/save-staple";
 import StapleEditSheet from "@/features/staples/components/StapleEditSheet.vue";
 import StapleListScreen from "@/features/staples/components/StapleListScreen.vue";
-import type { StapleId } from "@/features/staples/domain/staple";
+import { shownStoreId, type StapleId } from "@/features/staples/domain/staple";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import { showToast } from "@/shared/components/toast";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
@@ -68,12 +68,9 @@ if (session.auth.type === "signed-in" && session.membership.type === "member") {
   );
 }
 
-// 表示するお店は ?store= の購入先。指定がない・見つからないときは、並びの先頭のお店（ui.md S-20）。
-const storeId = computed((): StoreId | null => {
-  const list = stores.value ?? [];
-  const requested = route.query.store;
-  return list.find((s) => s.id === requested)?.id ?? list[0]?.id ?? null;
-});
+const storeId = computed(() =>
+  shownStoreId(stores.value ?? [], route.query.store),
+);
 
 const shown = computed(() =>
   staples.value === undefined

@@ -15,7 +15,7 @@ import { isGroupAdmin } from "@/features/groups/domain/group-roster";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { createInvitation } from "@/features/invitations/application/create-invitation";
 import InvitationPanel from "@/features/invitations/components/InvitationPanel.vue";
-import { formatExpiry } from "@/features/invitations/components/expiry";
+import { invitationMailto } from "@/features/invitations/components/invitation-mail";
 import {
   type Invitation,
   type InvitationId,
@@ -88,15 +88,19 @@ const isAdmin = computed(
     isGroupAdmin(overview.value.roster, viewer.uid),
 );
 
-// 招待は管理者だけが読める（architecture.md 第7章）。
+// 招待は管理者だけが読める（architecture.md 第7章）。管理者でなければ undefined、招待がなければ null。
+const readableInvitationId = computed((): InvitationId | null | undefined => {
+  if (!isAdmin.value) return undefined;
+  const id = overview.value?.activeInvitationId ?? null;
+  return id === null ? null : (id as InvitationId);
+});
 watch(
-  () =>
-    isAdmin.value ? (overview.value?.activeInvitationId ?? null) : undefined,
+  readableInvitationId,
   (id, _, onCleanup) => {
     invitation.value = id === null ? null : undefined;
-    if (id == null) return;
+    if (id === null || id === undefined) return;
     onCleanup(
-      services.invitations.observe(groupId, id as InvitationId, {
+      services.invitations.observe(groupId, id, {
         next: (value) => (invitation.value = value),
         error: (error) => void fail(error),
       }),
@@ -152,9 +156,7 @@ function invitationUrl(id: InvitationId): string {
 }
 
 function openMail(email: string, id: InvitationId, expiresAt: Date) {
-  const subject = "買い物リストへの招待";
-  const body = `次のリンクから参加してください（${formatExpiry(expiresAt)}まで）\n${invitationUrl(id)}`;
-  window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  window.location.href = invitationMailto(email, invitationUrl(id), expiresAt);
 }
 
 async function create(email: string) {

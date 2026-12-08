@@ -6,6 +6,7 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import type { MemberDirectory } from "../application/member-directory";
+import type { Nickname } from "../domain/nickname";
 import type { UserUid } from "../domain/user-uid";
 import { toObserveError } from "@/shared/firebase/observe-error";
 
@@ -18,7 +19,7 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
           observer.next(
             snapshot.docs.map((member) => ({
               uid: member.id as UserUid,
-              nickname: member.get("nickname") as string,
+              nickname: member.get("nickname") as Nickname,
             })),
           );
         },

@@ -48,11 +48,10 @@ export type ItemIdentity = Pick<ListItem, "id" | "createdAt" | "lastOpId">;
  * 自分の追加が確定する前に見た追加の時刻は端末の見積もりなので、最後の操作が同じなら同じ商品とする。
  */
 export function isSameItem(a: ItemIdentity, b: ItemIdentity): boolean {
-  return (
-    a.id === b.id &&
-    ((a.createdAt?.getTime() ?? null) === (b.createdAt?.getTime() ?? null) ||
-      a.lastOpId === b.lastOpId)
-  );
+  const sameCreatedAt =
+    (a.createdAt?.getTime() ?? null) === (b.createdAt?.getTime() ?? null);
+  const sameLastOp = a.lastOpId === b.lastOpId;
+  return a.id === b.id && (sameCreatedAt || sameLastOp);
 }
 
 /** 合算の取り消しで戻す値。 */
@@ -199,10 +198,10 @@ export function checkItemEdit(
     quantity = checked.value;
   }
   const assigneeUid = changes.assigneeUid ?? item.assigneeUid;
-  const keepsFormer =
+  const keepsAssigneeOnSameItem =
     assigneeUid === item.assigneeUid &&
     (name === undefined || toNameKey(name) === toNameKey(item.name));
-  if (!keepsFormer && !memberUids.includes(assigneeUid))
+  if (!keepsAssigneeOnSameItem && !memberUids.includes(assigneeUid))
     return err({ code: "assignee-not-member" });
   return ok({
     ...(name === undefined ? {} : { name }),

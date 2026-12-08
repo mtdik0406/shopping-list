@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { parseNickname } from "../domain/nickname";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
+import { nameTooLongMessage } from "@/shared/components/name-error";
 import ErrorBanner from "@/shared/components/ErrorBanner.vue";
 
 const props = defineProps<{
@@ -16,7 +17,7 @@ const nickname = ref(props.initialNickname);
 const parsed = computed(() => parseNickname(nickname.value));
 const lengthError = computed(() =>
   !parsed.value.ok && parsed.value.error.code === "name-too-long"
-    ? `${String(parsed.value.error.max)}文字以内（いま${String(parsed.value.error.length)}文字）`
+    ? nameTooLongMessage(parsed.value.error)
     : undefined,
 );
 const unavailableReason = computed(() =>

@@ -6,6 +6,7 @@ import {
   type InviteeEmail,
   invitationExpiresAt,
   invitationPanel,
+  isInvitationPending,
   isInvitationUnexpired,
   joinScreen,
   joinStart,
@@ -57,6 +58,32 @@ describe("期限（FR-004）", () => {
     expect(invitationExpiresAt(created)).toEqual(expires);
     expect(isInvitationUnexpired(created, justBefore)).toBe(true);
     expect(isInvitationUnexpired(created, expires)).toBe(false);
+  });
+});
+
+describe("有効な招待（FR-004・FR-006）", () => {
+  const pending = {
+    status: "active",
+    inviteeEmail: "b@example.com" as InviteeEmail,
+    createdAt: created,
+  } as const;
+
+  it("宛先があり、active で、期限内なら有効", () => {
+    expect(isInvitationPending(pending, justBefore)).toBe(true);
+  });
+
+  it("期限が切れたら有効でない", () => {
+    expect(isInvitationPending(pending, expires)).toBe(false);
+  });
+
+  it("宛先がなければ有効でない", () => {
+    expect(
+      isInvitationPending({ ...pending, inviteeEmail: null }, justBefore),
+    ).toBe(false);
+  });
+
+  it.each(["revoked", "consumed"] as const)("%s なら有効でない", (status) => {
+    expect(isInvitationPending({ ...pending, status }, justBefore)).toBe(false);
   });
 });
 

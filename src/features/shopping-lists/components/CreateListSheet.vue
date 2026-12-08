@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import DateChooser from "./DateChooser.vue";
 import ListNameField from "./ListNameField.vue";
+import { listNameError } from "./list-name-error";
 import { isSelectablePurchaseDate, resolveListName } from "../domain/list";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
@@ -65,13 +66,8 @@ watch(
 );
 
 const dateName = computed(() => formatCalendarDate(purchaseDate.value));
-const resolved = computed(() =>
-  resolveListName(name.value, purchaseDate.value),
-);
 const nameError = computed(() =>
-  !resolved.value.ok && resolved.value.error.code === "name-too-long"
-    ? `名前は${String(resolved.value.error.max)}文字以内`
-    : undefined,
+  listNameError(resolveListName(name.value, purchaseDate.value)),
 );
 const unavailableReason = computed(() => {
   if (storeId.value === null) return "購入先がありません";

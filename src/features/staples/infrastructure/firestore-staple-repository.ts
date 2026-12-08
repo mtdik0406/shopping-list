@@ -7,7 +7,6 @@ import {
   onSnapshot,
   type Query,
   query,
-  runTransaction,
   type Transaction,
   where,
 } from "firebase/firestore";
@@ -20,12 +19,11 @@ import type { UsualQuantity } from "../domain/usual-quantity";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { StoreId } from "@/features/stores/domain/store";
 import { toObserveError } from "@/shared/firebase/observe-error";
+import { online, transact } from "@/shared/firebase/transaction";
 import { type ProductName, toNameKey } from "@/shared/domain/product-name";
 import type { Observer } from "@/shared/utils/observer";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
-
-const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
 
 function toStaple(snapshot: DocumentSnapshot): StapleEntry {
   return {
@@ -39,29 +37,6 @@ function toStaple(snapshot: DocumentSnapshot): StapleEntry {
 /** 定番の文書 ID は `storeId + '/' + nameKey` の SHA-256（ADR 0012）。Rules も同じ値を確かめる。 */
 async function stapleIdOf(storeId: StoreId, name: string): Promise<StapleId> {
   return (await sha256Hex(`${storeId}/${toNameKey(name)}`)) as StapleId;
-}
-
-const MAX_ATTEMPTS = 5;
-
-/**
- * 読んだ文書がコミットの前に相手の書き込みで変わると、版の不一致ではなく Rules の拒否が返ることがある
- * （ADR 0011）。拒否されたら読み直して試し直し、読み直した状態で成り立たなければその理由を返す。
- * トランザクションはオフラインでは unavailable で失敗し、送信待ちにならない。
- */
-async function transact<T>(
-  db: Firestore,
-  body: (tx: Transaction) => Promise<T>,
-): Promise<T | { readonly ok: false; readonly error: { code: "offline" } }> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runTransaction(db, body);
-    } catch (error) {
-      if (codeOf(error) === "unavailable") return err({ code: "offline" });
-      if (codeOf(error) !== "permission-denied" || attempt >= MAX_ATTEMPTS)
-        throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
 }
 
 function observeSorted(
@@ -135,31 +110,41 @@ export function firestoreStapleRepository(db: Firestore): StapleRepository {
 
     async create(groupId, staple) {
       const id = await stapleIdOf(staple.storeId, staple.name);
-      return transact(db, (tx) => writeNew(tx, groupId, id, staple));
+      return online(() =>
+        transact(db, (tx) => writeNew(tx, groupId, id, staple)),
+      );
     },
 
     async update(groupId, stapleId, staple) {
       const id = await stapleIdOf(staple.storeId, staple.name);
+      const staysInSameDocument = id === stapleId;
       const current = stapleRef(groupId, stapleId);
-      return transact(db, async (tx) => {
-        if (!(await tx.get(current)).exists())
-          return err({ code: "staple-not-found" } as const);
-        if (id === stapleId) {
-          tx.update(current, { name: staple.name, usualQty: staple.usualQty });
-          return ok(id);
-        }
-        const written = await writeNew(tx, groupId, id, staple);
-        if (written.ok) tx.delete(current);
-        return written;
-      });
+      return online(() =>
+        transact(db, async (tx) => {
+          if (!(await tx.get(current)).exists())
+            return err({ code: "staple-not-found" } as const);
+          if (staysInSameDocument) {
+            tx.update(current, {
+              name: staple.name,
+              usualQty: staple.usualQty,
+            });
+            return ok(id);
+          }
+          const written = await writeNew(tx, groupId, id, staple);
+          if (written.ok) tx.delete(current);
+          return written;
+        }),
+      );
     },
 
     delete(groupId, stapleId) {
       const ref = stapleRef(groupId, stapleId);
-      return transact(db, async (tx) => {
-        if ((await tx.get(ref)).exists()) tx.delete(ref);
-        return ok(undefined);
-      });
+      return online(() =>
+        transact(db, async (tx) => {
+          if ((await tx.get(ref)).exists()) tx.delete(ref);
+          return ok(undefined);
+        }),
+      );
     },
   };
 }

@@ -10,6 +10,7 @@ import type {
   Member,
 } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import type { Nickname } from "@/features/groups/domain/nickname";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type {
   Invitation,
@@ -70,7 +71,7 @@ beforeEach(() => {
   );
   services.members.observeMembers.mockImplementation(
     (_: GroupId, observer: Observer<readonly Member[]>) => {
-      observer.next([{ uid: ADMIN, nickname: "管理者" }]);
+      observer.next([{ uid: ADMIN, nickname: "管理者" as Nickname }]);
       return () => undefined;
     },
   );

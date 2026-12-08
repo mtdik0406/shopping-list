@@ -5,6 +5,7 @@ import type { JoinScreen } from "../domain/invitation";
 import { parseNickname } from "@/features/groups/domain/nickname";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
+import { nameTooLongMessage } from "@/shared/components/name-error";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -18,7 +19,7 @@ const nickname = ref(props.initialNickname);
 const parsed = computed(() => parseNickname(nickname.value));
 const lengthError = computed(() =>
   !parsed.value.ok && parsed.value.error.code === "name-too-long"
-    ? `${String(parsed.value.error.max)}文字以内（いま${String(parsed.value.error.length)}文字）`
+    ? nameTooLongMessage(parsed.value.error)
     : undefined,
 );
 const unavailableReason = computed(() =>

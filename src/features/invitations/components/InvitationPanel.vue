@@ -40,10 +40,12 @@ function message(error: InviteeEmailError): string {
   }
 }
 
+function showsUnderField(error: InviteeEmailError): boolean {
+  return error.code === "email-too-long" || error.code === "email-own";
+}
+
 const fieldError = computed(() =>
-  !parsed.value.ok &&
-  (parsed.value.error.code === "email-too-long" ||
-    parsed.value.error.code === "email-own")
+  !parsed.value.ok && showsUnderField(parsed.value.error)
     ? message(parsed.value.error)
     : undefined,
 );

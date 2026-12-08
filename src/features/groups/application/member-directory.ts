@@ -6,7 +6,7 @@ import type { Observer, Unsubscribe } from "@/shared/utils/observer";
 
 export interface Member {
   readonly uid: UserUid;
-  readonly nickname: string;
+  readonly nickname: Nickname;
 }
 
 /** グループの文書。activeInvitationId は最後に作成した招待（ADR 0010）。 */
