@@ -104,7 +104,7 @@ export const useSessionStore = defineStore("session", () => {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
     const uid = auth.value.user.uid;
     await applyMembership(
-      await (await appServices()).groups.findMembership(uid),
+      await (await appServices()).groups.confirmMembership(uid),
       await deviceHoldsGroupData(uid),
     );
   }
