@@ -245,6 +245,10 @@ const state = computed((): ScreenState => {
   };
 });
 
+// 商品より先に届くので、戻る先は商品を待たずに決める。
+const openedList = computed(() =>
+  opened.value?.type === "found" ? opened.value.list : undefined,
+);
 const readyList = computed(() =>
   state.value.type === "ready" ? state.value.list : undefined,
 );
@@ -712,7 +716,7 @@ async function changeStore(storeId: StoreId) {
     :flash="flash"
     :unsent-ids="unsentIds"
     footer-target="#app-footer-bar"
-    @back="router.push(listsRoute(readyList))"
+    @back="router.push(listsRoute(openedList))"
     @select="select"
     @toggle="toggle"
     @open="openItem"
