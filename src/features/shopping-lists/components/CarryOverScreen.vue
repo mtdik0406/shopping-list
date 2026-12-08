@@ -77,7 +77,7 @@ function toggle(id: ItemId) {
   excluded.value = next;
 }
 
-// 新しいリストは元と同じ購入先を参照する（FR-028）ので、今の名前を先に出す。購入先が消えていれば、終了済みのリストだけ終了時の名前を出す。
+// 引き継ぎ先は元と同じ購入先の新規リスト（FR-028）なので、購入先の今の名前を先に出す。購入先が消えていれば、終了済みのリストだけ終了時の名前を出す。
 const storeLine = computed(() =>
   ready.value
     ? (props.storeName ?? displayedStoreName(ready.value.list, ""))
