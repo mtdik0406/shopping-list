@@ -27,6 +27,7 @@ import {
 } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 export type ScreenState =
   | { readonly type: "loading" }
@@ -186,6 +187,7 @@ function assigneeOf(item: ListItem) {
         </span>
       </button>
     </header>
+    <ErrorNotice :layer="0" />
 
     <div v-if="unavailable" class="unavailable">
       <p class="unavailable-text">{{ UNAVAILABLE_TEXT[unavailable] }}</p>

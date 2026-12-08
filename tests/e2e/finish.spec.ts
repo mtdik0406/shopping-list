@@ -414,7 +414,12 @@ test("P01-07 オフラインでは終了・削除せず、オンラインが要�
     .getByRole("dialog", { name: "買い物を終えますか" })
     .getByRole("button", { name: "買い物を終える" })
     .click();
-  await expect(page.getByText(OFFLINE)).toBeVisible({ timeout: 30_000 });
+  // 失敗は時間で消えない通知にし、焦点を移して読ませる。
+  const failure = page.locator(":focus");
+  await expect(failure).toContainText("買い物を終えられませんでした", {
+    timeout: 30_000,
+  });
+  await expect(failure).toContainText(OFFLINE);
   await expect(
     page.getByRole("dialog", { name: "おつかれさまでした" }),
   ).toHaveCount(0);

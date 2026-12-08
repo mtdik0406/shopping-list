@@ -8,7 +8,7 @@ import {
   accountDeletionPrerequisite,
 } from "@/features/groups/domain/group-roster";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-import { showToast } from "@/shared/components/toast";
+import { showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -32,7 +32,7 @@ if (membership.type === "member") {
   // 所属中は削除できないので、ログインし直して戻った印があっても使わずに捨てる。
   void session.takeReauthentication();
   const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした");
   });
   const stop = appServices().members.observeGroup(membership.groupId, {
     next: (overview) => {
@@ -57,7 +57,7 @@ async function continueAfterReauthentication() {
       await remove();
       return;
     case "notify-failed":
-      showToast("本人を確かめられませんでした");
+      showError("本人を確かめられませんでした");
       return;
     case "none":
       return;
@@ -68,7 +68,7 @@ async function reauthenticate() {
   try {
     await session.reauthenticate();
   } catch {
-    showToast("削除できませんでした");
+    showError("削除できませんでした");
   }
 }
 
@@ -78,7 +78,7 @@ async function remove() {
     await session.deleteAccount(router.resolve({ name: "login" }).href);
   } catch {
     deleting.value = false;
-    showToast("削除できませんでした");
+    showError("削除できませんでした");
   }
 }
 

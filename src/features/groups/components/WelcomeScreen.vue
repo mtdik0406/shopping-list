@@ -5,6 +5,7 @@ import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import { nameTooLongMessage } from "@/shared/components/name-error";
 import ErrorBanner from "@/shared/components/ErrorBanner.vue";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   initialNickname: string;
@@ -32,6 +33,7 @@ function submit() {
 <template>
   <main class="welcome">
     <h1 class="welcome-title">はじめに</h1>
+    <ErrorNotice :layer="0" />
     <ErrorBanner
       v-if="props.notAllowed"
       class="welcome-banner"

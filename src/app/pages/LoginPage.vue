@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import LoginScreen from "@/features/auth/components/LoginScreen.vue";
-import { showToast } from "@/shared/components/toast";
+import { showError } from "@/shared/components/error-notice";
 import { useSessionStore } from "../providers/session";
 
 const FAILED = "ログインできませんでした";
@@ -10,7 +10,7 @@ let busy = false;
 
 onMounted(() => {
   if (session.auth.type === "signed-out" && session.auth.signInFailed)
-    showToast(FAILED);
+    showError(FAILED);
 });
 
 async function signIn() {
@@ -19,7 +19,7 @@ async function signIn() {
   try {
     await session.signIn();
   } catch {
-    showToast(FAILED);
+    showError(FAILED);
     busy = false;
   }
 }

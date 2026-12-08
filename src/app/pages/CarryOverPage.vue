@@ -16,6 +16,7 @@ import CarryOverScreen, {
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ListId } from "@/features/shopping-lists/domain/list";
 import type { StoreOption } from "@/features/stores/domain/store";
+import { showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
@@ -123,7 +124,7 @@ async function create(input: CarryOverInput) {
   if (busy || state.value.type !== "ready") return;
   busy = true;
   const { list, items: sourceItems } = state.value;
-  let message = "リストを作成できませんでした";
+  let reason: string | undefined;
   try {
     const result = await carryOverToNewList(
       services.lists,
@@ -143,17 +144,17 @@ async function create(input: CarryOverInput) {
       return;
     }
     const { error } = result;
-    if (error.code === "store-not-found") message = "購入先が見つかりません";
+    if (error.code === "store-not-found") reason = "購入先が見つかりません";
     else if (error.code === "source-missing")
-      message = "このリストは削除されました";
+      reason = "このリストは削除されました";
     else if (error.code === "invalid-item" || error.code === "duplicate-item")
-      message = `『${error.name}』は引き継げません`;
+      reason = `『${error.name}』は引き継げません`;
   } catch {
     if (leaving) return;
   } finally {
     busy = false;
   }
-  showToast(message);
+  showError("リストを作成できませんでした", reason);
 }
 </script>
 

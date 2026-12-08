@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppButton from "@/shared/components/AppButton.vue";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 defineEmits<{ back: [] }>();
 </script>
@@ -7,6 +8,7 @@ defineEmits<{ back: [] }>();
 <template>
   <main class="removed">
     <h1 class="removed-title">グループから外れました</h1>
+    <ErrorNotice :layer="0" />
     <AppButton variant="primary" @click="$emit('back')">
       はじめに戻る
     </AppButton>

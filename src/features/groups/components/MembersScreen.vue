@@ -9,6 +9,7 @@ import {
 } from "../domain/group-roster";
 import type { UserUid } from "../domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -63,6 +64,7 @@ const canLeave = computed(
         {{ props.roster.memberUids.length }}/{{ MAX_GROUP_MEMBERS }}人
       </span>
     </header>
+    <ErrorNotice :layer="0" />
     <div v-if="props.failed" class="members-failed">
       <p class="members-text">読み込めませんでした</p>
       <AppButton variant="secondary" @click="emit('reload')">

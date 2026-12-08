@@ -2,6 +2,7 @@
 import { X } from "@lucide/vue";
 import { useId, useTemplateRef } from "vue";
 import AppToast from "./AppToast.vue";
+import ErrorNotice from "./ErrorNotice.vue";
 import { useModalDialog } from "./modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -33,6 +34,7 @@ const titleId = useId();
         <X :size="24" />
       </button>
     </div>
+    <ErrorNotice v-if="layer > 0" :layer="layer" />
     <slot />
     <AppToast v-if="layer > 0" :layer="layer" placement="top" />
   </dialog>

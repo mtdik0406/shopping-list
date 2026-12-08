@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppButton from "@/shared/components/AppButton.vue";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 defineEmits<{ signIn: [] }>();
 </script>
@@ -7,6 +8,7 @@ defineEmits<{ signIn: [] }>();
 <template>
   <main class="login">
     <h1 class="login-title">買い物リスト</h1>
+    <ErrorNotice :layer="0" />
     <AppButton variant="primary" @click="$emit('signIn')">
       Googleでログイン
     </AppButton>

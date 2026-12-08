@@ -22,6 +22,7 @@ import {
   formatCalendarDate,
   nextDay,
 } from "@/shared/utils/calendar-date";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 export type CarryOverState =
   | { readonly type: "loading" }
@@ -122,6 +123,7 @@ function submit() {
         <span v-if="ready" class="source">{{ ready.list.name }} から</span>
       </div>
     </header>
+    <ErrorNotice :layer="0" />
 
     <div
       v-if="props.state.type === 'missing' || props.state.type === 'failed'"

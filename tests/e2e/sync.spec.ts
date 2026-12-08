@@ -208,12 +208,15 @@ test("ui.md 6.2・S-12 オフラインでは入力欄と編集シートを灰色
   await expect(page.getByText("納豆 を追加")).toBeVisible();
   await goOffline(context);
   await page.getByRole("button", { name: "取り消す" }).click();
-  await expect(page.getByText(OFFLINE)).toBeVisible();
+  // 取り消せなかったことは、入力欄の上に消えずに残す。
+  await expect(page.getByRole("alert")).toHaveText(OFFLINE);
   expect(await seeded.item("納豆")).toMatchObject({ quantity: 1 });
 
   await expect(input(page)).toHaveAttribute("aria-disabled", "true");
   await input(page).click({ force: true });
-  await expect(page.getByText(OFFLINE)).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: OFFLINE }),
+  ).toBeVisible();
   await expect(page.getByRole("button", { name: "追加" })).toHaveAttribute(
     "aria-disabled",
     "true",

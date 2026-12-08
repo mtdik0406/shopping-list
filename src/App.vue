@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import "@fontsource/zen-maru-gothic/700.css";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import AppToast from "./shared/components/AppToast.vue";
+import { clearError } from "./shared/components/error-notice";
 import AppTabBar from "./app/components/AppTabBar.vue";
 
 const route = useRoute();
+// 失敗の通知は、出した画面を離れたら消す。
+useRouter().afterEach((to, from) => {
+  if (to.path !== from.path) clearError();
+});
 </script>
 
 <template>

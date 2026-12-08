@@ -16,7 +16,7 @@ const REASONS: Readonly<Record<string, string>> = {
   offline: OFFLINE_REASON,
 };
 
-/** 購入先の追加・編集・削除を呼び、結果をトーストで知らせる。成立しなければ undefined を返す。 */
+/** 購入先の追加・編集・削除を呼び、結果を知らせる（action-runner）。成立しなければ undefined を返す。 */
 export function useStoreActions(stores: () => readonly StoreOption[]) {
   const { busy, run } = useActionRunner<{ readonly code: string }>(
     (error) => REASONS[error.code],

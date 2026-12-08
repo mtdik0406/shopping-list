@@ -4,6 +4,7 @@ import { effectScope } from "vue";
 import { useActionRunner } from "@/app/providers/action-runner";
 import { useSessionStore } from "@/app/providers/session";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import { clearError, currentError } from "@/shared/components/error-notice";
 import { currentToast, dismissToast } from "@/shared/components/toast";
 import { err, ok } from "@/shared/utils/result";
 
@@ -31,6 +32,7 @@ beforeEach(() => {
   useSessionStore().membership = { type: "member", groupId: "g1" as GroupId };
   const toast = currentToast.value;
   if (toast) dismissToast(toast.id);
+  clearError();
 });
 
 describe("useActionRunner", () => {
@@ -46,18 +48,25 @@ describe("useActionRunner", () => {
     expect(currentToast.value?.message).toBe("保存しました");
   });
 
-  it("拒否されたら理由を知らせる", async () => {
+  it("拒否されたら、失敗と理由を時間で消えない通知で知らせる", async () => {
     const { run } = runner();
     expect(
       await run(() => Promise.resolve(err({ code: "known" })), messages),
     ).toBeUndefined();
-    expect(currentToast.value?.message).toBe("理由");
+    expect(currentError.value).toMatchObject({
+      title: "保存できませんでした",
+      description: "理由",
+    });
+    expect(currentToast.value).toBeNull();
   });
 
   it("拒否の理由がなければ失敗を知らせる", async () => {
     const { run } = runner();
     await run(() => Promise.resolve(err({ code: "unknown" })), messages);
-    expect(currentToast.value?.message).toBe("保存できませんでした");
+    expect(currentError.value).toMatchObject({
+      title: "保存できませんでした",
+      description: undefined,
+    });
   });
 
   it("呼び出し側が扱った拒否は知らせない", async () => {
@@ -68,12 +77,13 @@ describe("useActionRunner", () => {
       () => true,
     );
     expect(currentToast.value).toBeNull();
+    expect(currentError.value).toBeNull();
   });
 
   it("投げられたら失敗を知らせ、処理中を解く", async () => {
     const { run, busy } = runner();
     await run(() => Promise.reject(new Error("network")), messages);
-    expect(currentToast.value?.message).toBe("保存できませんでした");
+    expect(currentError.value?.title).toBe("保存できませんでした");
     expect(busy.value).toBe(false);
   });
 

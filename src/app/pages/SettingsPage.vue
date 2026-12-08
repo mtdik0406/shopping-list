@@ -11,6 +11,7 @@ import SettingsScreen from "@/features/groups/components/SettingsScreen.vue";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
+import { showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { openCheckCount } from "../providers/sync-checks";
 import { useRemovalCheck } from "../providers/removal";
@@ -36,7 +37,7 @@ const viewer: { uid: UserUid; groupId: GroupId } | undefined =
 if (viewer) {
   const services = appServices();
   const { fail, checkMembers } = useRemovalCheck(viewer.uid, () => {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした");
   });
   const unsubscribes = [
     services.members.observeMemberUids(viewer.groupId, {
@@ -87,7 +88,7 @@ async function saveNickname(input: string) {
   } finally {
     busy = false;
   }
-  showToast("保存できませんでした");
+  showError("保存できませんでした");
 }
 
 const logoutMessage = computed(() =>

@@ -6,8 +6,8 @@ import { onMounted, useTemplateRef } from "vue";
 const props = defineProps<{
   /** 何が起きたか。 */
   title: string;
-  /** どうすればよいか。 */
-  description: string;
+  /** なぜか、どうすればよいか。 */
+  description?: string | undefined;
 }>();
 
 const root = useTemplateRef("root");
@@ -19,7 +19,9 @@ onMounted(() => root.value?.focus());
     <CircleAlert :size="24" class="error-banner-icon" aria-hidden="true" />
     <div class="error-banner-body">
       <p class="error-banner-title">{{ props.title }}</p>
-      <p class="error-banner-description">{{ props.description }}</p>
+      <p v-if="props.description" class="error-banner-description">
+        {{ props.description }}
+      </p>
     </div>
   </div>
 </template>

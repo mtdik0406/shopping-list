@@ -223,9 +223,10 @@ test("P01-10 相手が後から変えた商品は取り消さず、理由を出�
     "true",
   );
   await page.getByRole("button", { name: "取り消す" }).click();
-  await expect(
-    page.getByText("相手が変更したため取り消せませんでした"),
-  ).toBeVisible();
+  // 失敗はトーストではなく、入力欄の上に出す。
+  await expect(page.getByRole("alert")).toHaveText(
+    "相手が変更したため取り消せませんでした",
+  );
   expect(await s.item("卵")).toMatchObject({ purchased: true });
 });
 
@@ -318,9 +319,9 @@ test("追加の後に自分が変えた商品は取り消さず、自分の変�
     "true",
   );
   await page.getByRole("button", { name: "取り消す" }).click();
-  await expect(
-    page.getByText("後から変更したため取り消せませんでした"),
-  ).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveText(
+    "後から変更したため取り消せませんでした",
+  );
   expect(await s.item("卵")).toBeDefined();
 });
 
@@ -373,17 +374,18 @@ test("削除して同じ名前で追加し直された商品には、前に開�
   await sheet.getByRole("button", { name: "数量を増やす" }).click();
   await readd("x1", Date.now() + 60_000);
   await sheet.getByRole("button", { name: "保存" }).click();
-  await expect(
-    page.getByText("商品が削除・追加し直されたため保存できませんでした"),
-  ).toBeVisible();
+  // 失敗はシートの中に時間で消えない通知で出し、焦点を移して読ませる。
+  await expect(sheet.locator(":focus")).toContainText(
+    "商品が削除・追加し直されたため保存できませんでした",
+  );
   expect(await s.item("卵")).toMatchObject({ quantity: 1 });
 
   await sheet.getByRole("button", { name: "商品を削除" }).click();
   await readd("x2", Date.now() + 120_000);
   await sheet.getByRole("button", { name: "削除する" }).click();
-  await expect(
-    page.getByText("商品が削除・追加し直されたため削除できませんでした"),
-  ).toBeVisible();
+  await expect(sheet.locator(":focus")).toContainText(
+    "商品が削除・追加し直されたため削除できませんでした",
+  );
   expect(await s.item("卵")).toMatchObject({
     lastOpId: `${PARTNER_UID}:x2`,
   });

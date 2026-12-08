@@ -5,6 +5,7 @@ import { isStoreInUse, type StoreId, type StoreOption } from "../domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { showToast } from "@/shared/components/toast";
+import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -50,6 +51,7 @@ function add() {
       </button>
       <h1 class="title">購入先</h1>
     </header>
+    <ErrorNotice :layer="0" />
     <div v-if="props.failed" class="failed">
       <p class="empty">読み込めませんでした</p>
       <AppButton variant="secondary" @click="emit('reload')">

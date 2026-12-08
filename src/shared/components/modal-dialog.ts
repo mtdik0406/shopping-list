@@ -51,6 +51,8 @@ export function useModalDialog(
       // 最初のボタンにフォーカスすると、Enter だけで取り消せない操作を確定できてしまう。
       el.focus();
     } else if (!value && el.open) {
+      // close イベントを待たずに層を下げる。待つ間に出した失敗が、閉じたモーダルの層に付いて消えないようにする。
+      release();
       el.close();
     }
   }

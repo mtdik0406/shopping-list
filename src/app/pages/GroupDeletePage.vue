@@ -13,7 +13,7 @@ import {
   canDeleteGroup,
   type GroupRoster,
 } from "@/features/groups/domain/group-roster";
-import { showToast } from "@/shared/components/toast";
+import { showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -46,7 +46,7 @@ let stopObserving: (() => void) | undefined;
 
 if (stage === "confirm") {
   const { fail } = useRemovalCheck(viewerUid, () => {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした");
   });
   stopObserving = services.members.observeGroup(groupId, {
     next: (overview) => {
@@ -54,8 +54,10 @@ if (stage === "confirm") {
         roster.value = overview.roster;
         return;
       }
-      showToast(NOT_ADMIN);
-      void router.replace({ name: "settings" });
+      // 移った先の画面に出す。画面を移ると通知は消える。
+      void router.replace({ name: "settings" }).then(() => {
+        showError(NOT_ADMIN);
+      });
     },
     error: (error) => void fail(error),
   });
@@ -84,8 +86,8 @@ async function run() {
         viewerUid,
       );
       if (!started.ok) {
-        showToast(NOT_ADMIN);
         await router.replace({ name: "settings" });
+        showError(NOT_ADMIN);
         return;
       }
       stopObserving?.();
@@ -113,7 +115,7 @@ async function recover() {
       return;
     case "not-started":
       state.value = "confirm";
-      showToast("削除できませんでした");
+      showError("削除できませんでした");
       return;
     case "unfinished":
       state.value = "failed";
