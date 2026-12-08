@@ -13,6 +13,8 @@ import type { Result } from "@/shared/utils/result";
 export type CreateInvitationError =
   { readonly code: "invitation-exists" } | { readonly code: "group-full" };
 
+export type CreatedInvitation = Pick<Invitation, "id" | "createdAt">;
+
 type RevokeInvitationError = { readonly code: "not-active" };
 
 export type JoinError =
@@ -31,12 +33,12 @@ export interface InvitationRepository {
   ): Unsubscribe;
   /**
    * グループの activeInvitationId と招待を1つのトランザクションで書く。期限が切れた前の招待の宛先も消す（FR-006）。
-   * サーバーの時刻で前の招待がまだ有効なら invitation-exists。
+   * サーバーの時刻で前の招待がまだ有効なら invitation-exists。作成時刻はサーバーの時刻。
    */
   create(
     groupId: GroupId,
     inviteeEmail: InviteeEmail,
-  ): Promise<Result<InvitationId, CreateInvitationError>>;
+  ): Promise<Result<CreatedInvitation, CreateInvitationError>>;
   /** 指定した招待だけを取り消し、宛先を消す（FR-004・006）。 */
   revoke(
     groupId: GroupId,
