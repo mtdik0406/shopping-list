@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.20
+- 版: v0.9.21
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -22,7 +22,7 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 | PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
 | 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証         |
 | DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
-| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | アカウント切替/権限剥奪時の消去はPoC                  |
+| キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | ログアウト（ADR 0022）・所属の喪失（第7章）で消す     |
 | デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
 | テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                          |
 | CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」         |
@@ -120,7 +120,7 @@ Googleログインは、モバイル向けにRedirectを第一候補とし、Hos
 
 Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。グループの文書は誰も消せない（ADR 0021）。管理者の操作はadminUidで判定する。グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。`users`の文書は、所属の印がない本人だけが消せる。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
-PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。端末内の永続データの削除と、権限の失効時の無効化は、保証できるか未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
+PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。所属がなくなったと分かったとき（除外・脱退・グループの削除）は、端末の操作記録と印を消し、Firestoreの永続キャッシュも消す。永続キャッシュはFirestoreを使っている間は消せないので、読み込み直し、次の起動でFirestoreを使う前に消す。消せなければ、起動のたびに消し直す。複数のタブを開いたままのときと実機で消えるかは未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
 ## 8. 削除・ライフサイクル
 
