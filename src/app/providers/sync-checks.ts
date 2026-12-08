@@ -31,8 +31,10 @@ const QUEUE_AFTER_MS = 3_000;
 
 const records = shallowRef<readonly SyncRecord[]>([]);
 let viewer: UserUid | undefined;
-// 端末に書けなかった後は、端末の記録が古いので、この起動の間はメモリの記録を正とする。
+// 端末に書けなかった後は、端末の記録が古いので、次に書けるまでメモリの記録を正とする。
 let stored = true;
+// 最後に確かめた、開いているタブ。ほかのタブの送信失敗は、そのタブが照合し直す。
+let lastLaunch: Launch | undefined;
 // この起動で送り、SDK の結果を待っているチェック。前の起動の記録と分けて照合する（ADR 0016）。
 const inFlight = new Set<string>();
 let reconciling: Promise<void> | undefined;
@@ -55,7 +57,8 @@ function reload() {
 
 async function currentLaunch(): Promise<Launch> {
   const { launches } = appServices();
-  return { id: launches.id, live: await launches.live() };
+  lastLaunch = { id: launches.id, live: await launches.live() };
+  return lastLaunch;
 }
 
 function settle(opId: OpId, result: CheckResult) {
@@ -87,7 +90,13 @@ function reconcile(): Promise<void> {
 function scheduleRetry() {
   if (retryTimer !== undefined) clearTimeout(retryTimer);
   retryTimer = undefined;
-  if (records.value.some((r) => r.state === "failed"))
+  const { id } = appServices().launches;
+  const launch = lastLaunch ?? { id, live: new Set([id]) };
+  if (
+    recordsToReconcile(records.value, launch, inFlight).some(
+      (r) => r.state === "failed",
+    )
+  )
     retryTimer = setTimeout(() => void reconcile(), RETRY_INTERVAL_MS);
 }
 

@@ -245,6 +245,31 @@ test("ui.md 6.2・S-12 オフラインでは入力欄と編集シートを灰色
   });
 });
 
+test("ADR 0022 開いているタブの起動は、ほかのタブから見え、閉じると見えなくなる", async ({
+  page,
+  context,
+}) => {
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/lists/${seeded.listId}`);
+  await expect(check(other, "牛乳")).toBeVisible();
+
+  // 照合する記録は、この起動のロックで決める（browser-launches.ts）。
+  const launches = () =>
+    other.evaluate(async () => {
+      const { held = [] } = await navigator.locks.query();
+      return held.filter(({ name }) =>
+        name?.startsWith("shopping-list:launch:"),
+      ).length;
+    });
+  await expect.poll(launches).toBe(2);
+  await page.close();
+  await expect.poll(launches).toBe(1);
+});
+
 test("ADR 0022 ほかのタブでログアウトすると、このタブの記録と印も消して読み込み直す", async ({
   page,
   context,

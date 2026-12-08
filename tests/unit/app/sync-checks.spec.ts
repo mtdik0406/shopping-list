@@ -145,6 +145,34 @@ describe("前の起動の記録の照合（ADR 0016）", () => {
   });
 });
 
+describe("自動の照合し直し（ui.md 6.1「送信失敗」）", () => {
+  it("送信失敗は30秒ごとに照合し直す", async () => {
+    stored.set(a, [{ ...previous("a:1"), state: "failed" }]);
+    services.lists.readCheckResult
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(readable("a:1", "active"));
+    const sync = await load();
+
+    sync.startSyncChecks(a);
+    await vi.waitFor(() => {
+      expect(services.lists.readCheckResult).toHaveBeenCalledTimes(1);
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(sync.syncState.value.failed).toBe(0);
+  });
+
+  it("開いているほかのタブの送信失敗は、そのタブに任せる", async () => {
+    stored.set(a, [{ ...previous("b:1"), launchId: "t2", state: "failed" }]);
+    services.launches.live.mockResolvedValue(new Set(["t1", "t2"]));
+    const sync = await load();
+
+    sync.startSyncChecks(a);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(services.lists.readCheckResult).not.toHaveBeenCalled();
+    expect(services.launches.live).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("利用者ごとの記録", () => {
   it("ほかの利用者の記録は、照合も確認もしない", async () => {
     const b = uid("b");
