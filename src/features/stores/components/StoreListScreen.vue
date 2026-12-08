@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeft, Plus } from "@lucide/vue";
+import { computed } from "vue";
 import { isStoreInUse, type StoreId, type StoreOption } from "../domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
@@ -11,6 +12,8 @@ const props = defineProps<{
   /** 読み込むまでは undefined で、使用中／未使用を出さない。 */
   referencedIds: ReadonlySet<StoreId> | undefined;
   failed: boolean;
+  /** 「＋ 購入先」を押せない理由（オフラインなど）。 */
+  unavailableReason?: string | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -20,9 +23,14 @@ const emit = defineEmits<{
   reload: [];
 }>();
 
+const addUnavailableReason = computed(() =>
+  props.failed ? "購入先を読み込めていません" : props.unavailableReason,
+);
+
+// AppButton と同じく、押せないときも押下を受けて理由を出す（ui.md 第7章）。
 function add() {
-  if (props.failed) {
-    showToast("購入先を読み込めていません");
+  if (addUnavailableReason.value !== undefined) {
+    showToast(addUnavailableReason.value);
     return;
   }
   emit("add");
@@ -66,8 +74,8 @@ function add() {
       <button
         type="button"
         class="add"
-        :class="{ 'add-unavailable': props.failed }"
-        :aria-disabled="props.failed ? 'true' : undefined"
+        :class="{ 'add-unavailable': addUnavailableReason !== undefined }"
+        :aria-disabled="addUnavailableReason !== undefined ? 'true' : undefined"
         @click="add"
       >
         <Plus :size="24" aria-hidden="true" />

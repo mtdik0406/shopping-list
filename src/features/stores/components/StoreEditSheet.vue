@@ -24,6 +24,8 @@ const props = defineProps<{
   inUse?: boolean;
   /** 保存・削除の処理中。 */
   busy?: boolean;
+  /** 保存・削除を押せない理由（オフラインなど）。 */
+  unavailableReason?: string | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -63,21 +65,23 @@ const nameError = computed(() => {
       return undefined;
   }
 });
-const unavailableReason = computed(() => {
+const saveUnavailableReason = computed(() => {
   if (props.busy) return BUSY;
+  if (props.unavailableReason !== undefined) return props.unavailableReason;
   return checked.value.ok
     ? undefined
     : (nameError.value ?? "名前を入れてください");
 });
 const deleteUnavailableReason = computed(() => {
   if (props.busy) return BUSY;
+  if (props.unavailableReason !== undefined) return props.unavailableReason;
   return props.inUse ? "使用中のため削除できません" : undefined;
 });
 
 const icons = Object.entries(STORE_ICONS);
 
 function submit() {
-  if (props.busy || !checked.value.ok) return;
+  if (saveUnavailableReason.value !== undefined || !checked.value.ok) return;
   emit("save", { name: name.value, iconKey: iconKey.value });
 }
 
@@ -122,7 +126,7 @@ function confirmDelete() {
           variant="primary"
           type="submit"
           block
-          :unavailable-reason="unavailableReason"
+          :unavailable-reason="saveUnavailableReason"
         >
           {{ props.editing ? "保存" : "追加" }}
         </AppButton>

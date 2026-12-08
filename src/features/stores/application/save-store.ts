@@ -1,5 +1,5 @@
 import type {
-  StoreDuplicate,
+  CreateStoreError,
   StoreRepository,
   UpdateStoreError,
 } from "./store-repository";
@@ -23,7 +23,7 @@ export function addStore(
   groupId: GroupId,
   stores: readonly StoreOption[],
   input: StoreInput,
-): Promise<Result<StoreId, NameError | StoreDuplicate>> {
+): Promise<Result<StoreId, NameError | CreateStoreError>> {
   const name = checkStoreName(stores, null, input.name);
   if (!name.ok)
     return Promise.resolve(

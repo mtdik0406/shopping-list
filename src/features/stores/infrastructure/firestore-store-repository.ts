@@ -3,7 +3,6 @@ import {
   doc,
   type DocumentSnapshot,
   type Firestore,
-  FirestoreError,
   getDocsFromServer,
   onSnapshot,
   query,
@@ -22,6 +21,8 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
+
+const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
 
 function toStore(snapshot: DocumentSnapshot): StoreOption {
   return {
@@ -52,20 +53,18 @@ const MAX_ATTEMPTS = 5;
 /**
  * 読んだ文書がコミットの前に相手の書き込みで変わると、版の不一致ではなく Rules の拒否が返ることがある
  * （ADR 0011）。拒否されたら読み直して試し直し、読み直した状態で成り立たなければその理由を返す。
+ * トランザクションはオフラインでは unavailable で失敗し、送信待ちにならない。
  */
 async function transact<T>(
   db: Firestore,
   body: (tx: Transaction) => Promise<T>,
-): Promise<T> {
+): Promise<T | { readonly ok: false; readonly error: { code: "offline" } }> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await runTransaction(db, body);
     } catch (error) {
-      if (
-        !(error instanceof FirestoreError) ||
-        error.code !== "permission-denied" ||
-        attempt >= MAX_ATTEMPTS
-      )
+      if (codeOf(error) === "unavailable") return err({ code: "offline" });
+      if (codeOf(error) !== "permission-denied" || attempt >= MAX_ATTEMPTS)
         throw error;
       await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
     }

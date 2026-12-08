@@ -147,6 +147,30 @@ describe("S-22 購入先のシートの処理中", () => {
   });
 });
 
+describe("S-22 購入先のシートのオフライン", () => {
+  it("オフラインでは保存・削除せず、理由を出す", async () => {
+    const wrapper = mount(StoreEditSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        stores,
+        editing: stores[1] ?? null,
+        unavailableReason: "オフラインのため使えません",
+      },
+    });
+    for (const label of ["保存", "購入先を削除"]) {
+      await wrapper
+        .findAll("button")
+        .find((b) => b.text() === label)
+        ?.trigger("click");
+      expect(currentToast.value?.message).toBe("オフラインのため使えません");
+    }
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("save")).toBeUndefined();
+    expect(wrapper.get(".confirm-dialog").attributes("open")).toBeUndefined();
+  });
+});
+
 describe("購入先のアイコン", () => {
   it("12種にない値は、Object のプロパティ名でも「お店」にする", () => {
     for (const key of ["constructor", "toString", "unknown", null])
@@ -201,5 +225,14 @@ describe("S-22 購入先の一覧", () => {
     expect(wrapper.text()).toContain("読み込めませんでした");
     await wrapper.get("button.add").trigger("click");
     expect(wrapper.emitted("add")).toBeUndefined();
+  });
+
+  it("オフラインでは追加を開かず、理由を出す", async () => {
+    const wrapper = screen({ unavailableReason: "オフラインのため使えません" });
+    const add = wrapper.get("button.add");
+    expect(add.attributes("aria-disabled")).toBe("true");
+    await add.trigger("click");
+    expect(wrapper.emitted("add")).toBeUndefined();
+    expect(currentToast.value?.message).toBe("オフラインのため使えません");
   });
 });

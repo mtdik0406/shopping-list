@@ -11,6 +11,8 @@ import {
   type StoreId,
   type StoreOption,
 } from "@/features/stores/domain/store";
+import { showToast } from "@/shared/components/toast";
+import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
@@ -36,6 +38,10 @@ const editingId = ref<StoreId | null>(null);
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
 });
+const offline = useOffline();
+const unavailableReason = computed(() =>
+  offline.value ? OFFLINE_REASON : undefined,
+);
 const actions = useStoreActions(() => stores.value ?? []);
 
 watch(
@@ -81,6 +87,10 @@ function openAdd() {
 }
 
 function openEdit(store: StoreOption) {
+  if (offline.value) {
+    showToast(OFFLINE_REASON);
+    return;
+  }
   editingId.value = store.id;
   sheetOpen.value = true;
 }
@@ -103,6 +113,7 @@ async function remove(storeId: StoreId) {
     :stores="stores"
     :referenced-ids="referencedIds"
     :failed="failed"
+    :unavailable-reason="unavailableReason"
     @back="router.push({ name: 'settings' })"
     @edit="openEdit"
     @add="openAdd"
@@ -118,6 +129,7 @@ async function remove(storeId: StoreId) {
       isStoreInUse(editing.id, referencedIds)
     "
     :busy="actions.busy.value"
+    :unavailable-reason="unavailableReason"
     @save="save"
     @delete="remove"
   />
