@@ -16,6 +16,7 @@ import {
 import {
   availableViews,
   countUnpurchased,
+  itemToFlash,
   partnerOf,
   resolveViewKey,
   summarizeView,
@@ -138,6 +139,32 @@ describe("表示中の担当の商品（FR-023・ui.md S-12）", () => {
       summarizeView([item("卵", "b", true)], { type: "member", uid: a })
         .completion,
     ).toBe("none");
+  });
+});
+
+describe("追加した行を光らせるか（ui.md S-12）", () => {
+  const self = { type: "member", uid: a } as const;
+  const id = itemId("牛乳");
+
+  it("新しく追加した行は、追加した担当が結果の届いた時点の表示に出るときだけ光らせる", () => {
+    const added = { type: "added", itemId: id } as const;
+    expect(itemToFlash(added, a, self)).toBe(id);
+    expect(itemToFlash(added, a, { type: "member", uid: b })).toBeUndefined();
+    expect(itemToFlash(added, b, { type: "all" })).toBe(id);
+  });
+
+  it("合算した行は、今の担当が表示に出るときだけ光らせる", () => {
+    const merged = (assignee: string) =>
+      ({ type: "merged", itemId: id, assigneeUid: uid(assignee) }) as const;
+    expect(itemToFlash(merged("a"), a, self)).toBe(id);
+    expect(itemToFlash(merged("b"), a, self)).toBeUndefined();
+    expect(itemToFlash(merged("b"), a, { type: "all" })).toBe(id);
+  });
+
+  it("すでに反映済みの追加は光らせない", () => {
+    expect(
+      itemToFlash({ type: "already-applied" }, a, { type: "all" }),
+    ).toBeUndefined();
   });
 });
 
