@@ -5,8 +5,10 @@ import type { ListItem } from "../domain/item";
 import {
   quickAddCandidates,
   type StapleChoice,
+  staplesOfStore,
   usualQuantityOf,
 } from "../domain/quick-add";
+import { showsUsualQuantity } from "@/features/staples/domain/usual-quantity";
 import type { StoreId } from "@/features/stores/domain/store";
 import { isBlankName } from "@/shared/domain/name-policy";
 
@@ -31,15 +33,15 @@ const typed = computed(() => !isBlankName(text.value));
 const candidates = computed(() =>
   quickAddCandidates(props.staples, props.storeId, props.items, text.value),
 );
-const hasStaples = computed(() =>
-  props.staples.some((s) => s.storeId === props.storeId),
+const hasStaples = computed(
+  () => staplesOfStore(props.staples, props.storeId).length > 0,
 );
 const showPanel = computed(
   () => panelOpen.value && (hasStaples.value || typed.value),
 );
 
 function label(staple: StapleChoice) {
-  return staple.usualQty >= 2
+  return showsUsualQuantity(staple.usualQty)
     ? `${staple.name} ×${String(staple.usualQty)}`
     : staple.name;
 }
@@ -212,8 +214,6 @@ function onFocusout(event: FocusEvent) {
   padding: var(--space-2) var(--space-3) var(--space-4);
 }
 
-/* 16px 未満だと iOS が入力時に拡大する（ui.md 第8章）。 */
-
 /* 入力欄の既定の幅で、狭い画面の横幅を広げないよう、幅は残りの分だけにする。 */
 .input {
   flex: 1 1 0;
@@ -225,6 +225,8 @@ function onFocusout(event: FocusEvent) {
   border-radius: var(--radius-full);
   background: var(--color-bg);
   color: var(--color-text);
+
+  /* 16px 未満だと iOS が入力時に拡大する（ui.md 第8章）。 */
   font: var(--text-body);
 }
 

@@ -1,4 +1,3 @@
-import { FirebaseError } from "firebase/app";
 import {
   arrayUnion,
   collection,
@@ -19,17 +18,14 @@ import {
   type InvitationId,
   type InvitationStatus,
   type InviteeEmail,
-  isInvitationUnexpired,
+  isInvitationPending,
 } from "../domain/invitation";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { isGroupFull } from "@/features/groups/domain/group-roster";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { isPermissionDenied } from "@/shared/firebase/error-code";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
-
-function isPermissionDenied(error: unknown): boolean {
-  return error instanceof FirebaseError && error.code === "permission-denied";
-}
 
 // トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
 // 招待はもうできているので、読み直せなくても失敗とは扱わず、端末の時刻で見積もる。
@@ -51,6 +47,17 @@ function createdAtOf(snapshot: DocumentSnapshot): Date {
   return value.toDate();
 }
 
+// 作成時刻は使うときに読む。宛先のない・active でない古い招待では、時刻が欠けていても作成を止めない。
+function invitationFields(snapshot: DocumentSnapshot) {
+  return {
+    status: snapshot.get("status") as InvitationStatus,
+    inviteeEmail: (snapshot.get("inviteeEmail") ?? null) as InviteeEmail | null,
+    get createdAt() {
+      return createdAtOf(snapshot);
+    },
+  };
+}
+
 export function firestoreInvitationRepository(
   db: Firestore,
 ): InvitationRepository {
@@ -67,13 +74,7 @@ export function firestoreInvitationRepository(
             observer.next(null);
             return;
           }
-          observer.next({
-            id: invitationId,
-            status: snapshot.get("status") as InvitationStatus,
-            inviteeEmail: (snapshot.get("inviteeEmail") ??
-              null) as InviteeEmail | null,
-            createdAt: createdAtOf(snapshot),
-          });
+          observer.next({ id: invitationId, ...invitationFields(snapshot) });
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -84,11 +85,13 @@ export function firestoreInvitationRepository(
     async create(groupId, inviteeEmail) {
       const group = groupRef(groupId);
       const created = doc(collection(group, "invitations"));
-      // トランザクションの関数の中で書き換えるので、オブジェクトで持つ。
+      // 前の招待の宛先を消そうとした試みが拒否されたかを catch で見分ける。let だと、関数の中での書き換えを
+      // 型の検査が追えず、catch では常に false とみなされるので、オブジェクトで持つ。
       const attempt = { erasing: false };
       let result;
       try {
         result = await runTransaction(db, async (tx) => {
+          // 競合すると SDK がこの関数を実行し直すので、試みごとに戻す。
           attempt.erasing = false;
           const current = await tx.get(group);
           if (
@@ -102,11 +105,9 @@ export function firestoreInvitationRepository(
           if (previousId !== null) {
             const previousRef = invitationRef(groupId, previousId);
             const previous = await tx.get(previousRef);
-            if (previous.get("inviteeEmail") !== undefined) {
-              if (
-                previous.get("status") === "active" &&
-                isInvitationUnexpired(createdAtOf(previous), new Date())
-              )
+            const fields = invitationFields(previous);
+            if (fields.inviteeEmail !== null) {
+              if (isInvitationPending(fields, new Date()))
                 return err({ code: "invitation-exists" } as const);
               // 期限切れの判定はサーバーの時刻による。期限内なら Rules が拒否する（FR-006）。
               attempt.erasing = true;

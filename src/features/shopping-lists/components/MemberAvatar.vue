@@ -1,17 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { assigneeName } from "./assignee-name";
 import type { AssigneeLabel } from "../domain/assignee";
 import { firstGrapheme } from "@/shared/utils/grapheme";
 
 const props = defineProps<{ label: AssigneeLabel }>();
 
-const name = computed(() =>
-  props.label.type === "self"
-    ? "自分"
-    : props.label.type === "partner"
-      ? props.label.nickname
-      : "以前のメンバー",
-);
+const name = computed(() => assigneeName(props.label));
 </script>
 
 <template>

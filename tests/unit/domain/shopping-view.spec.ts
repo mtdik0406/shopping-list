@@ -9,6 +9,7 @@ import {
 } from "@/features/shopping-lists/domain/op-id";
 import {
   quickAddCandidates,
+  staplesOfStore,
   usualQuantityOf,
 } from "@/features/shopping-lists/domain/quick-add";
 import {
@@ -185,6 +186,15 @@ describe("AC-08 入力欄の定番の候補（FR-015）", () => {
       quickAddCandidates(staples, s1, [], " tof ").map((s) => s.name),
     ).toEqual(["Tofu"]);
     expect(quickAddCandidates(staples, s1, [], "パン")).toEqual([]);
+  });
+
+  it("リストの購入先の定番だけを選ぶ", () => {
+    expect(staplesOfStore(staples, s1).map((s) => s.name)).toEqual([
+      "牛乳",
+      "ヨーグルト",
+      "Tofu",
+    ]);
+    expect(staplesOfStore(staples, storeId("s3"))).toEqual([]);
   });
 
   it("入力した名前が定番なら、いつもの数量で追加する", () => {

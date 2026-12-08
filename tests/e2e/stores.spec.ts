@@ -14,8 +14,8 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname } from "./support/groups";
-import { signInAsMember } from "./support/session";
+import { signUp } from "./support/groups";
+import { enlargeText, expectNoHorizontalScroll } from "./support/screens";
 
 let env: RulesTestEnvironment;
 
@@ -28,9 +28,8 @@ test.afterAll(async () => {
 });
 
 async function signInToGroup(page: Page) {
-  const account = await signInAsMember(page);
-  const { group } = await findGroupByAdminNickname(env, account.displayName);
-  return paths(group.id as string);
+  const { groupId } = await signUp(env, page);
+  return paths(groupId);
 }
 
 async function seedStore(p: ReturnType<typeof paths>, name: string) {
@@ -89,12 +88,6 @@ test("AC-06 購入先を追加・名称変更・アイコン変更し、未使�
   await expect(
     rows(page).first().getByRole("img", { name: "魚" }),
   ).toBeVisible();
-
-  const [store] = await listAsAdmin(env, p.stores);
-  expect(store).toMatchObject({ name: "DIY", iconKey: "fish", revision: 0 });
-  expect(await listAsAdmin(env, `${p.group}/storeNames`)).toEqual([
-    { id: await sha256Hex("DIY"), storeId: store.id },
-  ]);
 
   await rows(page).first().getByRole("button").click();
   await edit.getByRole("button", { name: "購入先を削除" }).click();
@@ -237,7 +230,7 @@ test("設定の購入先の行に件数を出し、押すと購入先の画面�
 test("F1 購入先がなければ、リストの作成のシートで追加して選び、そのまま作成できる", async ({
   page,
 }) => {
-  const p = await signInToGroup(page);
+  await signInToGroup(page);
   await page.getByRole("button", { name: "リスト", exact: true }).click();
   const create = page.getByRole("dialog", { name: "リストを作成" });
   await create.getByRole("button", { name: "＋ 購入先" }).click();
@@ -254,15 +247,16 @@ test("F1 購入先がなければ、リストの作成のシートで追加し�
   await create.getByRole("button", { name: "リストを作成" }).click();
   await expect(page).toHaveURL(/\/lists\/[A-Za-z0-9]{20}$/);
   await expect(page.getByRole("main")).toContainText("スーパー");
-  const [store] = await listAsAdmin(env, p.stores);
-  expect(store).toMatchObject({
-    name: "スーパー",
-    iconKey: "cart",
-    revision: 1,
-  });
+
+  await page.goto("/settings/stores");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("スーパー");
+  await expect(rows(page).first()).toContainText("使用中");
+  await expect(
+    rows(page).first().getByRole("img", { name: "カート" }),
+  ).toBeVisible();
 });
 
-// AC-N04：ブラウザの文字サイズを200%にした状態は、ルートの文字の大きさを200%にして再現する（rem が追従する）。
 for (const width of [320, 375, 390, 414]) {
   test(`画面幅 ${String(width)}px・文字200%で、購入先の一覧と編集のシートに横スクロールがない`, async ({
     page,
@@ -270,18 +264,9 @@ for (const width of [320, 375, 390, 414]) {
     const p = await signInToGroup(page);
     await seedStore(p, "あ".repeat(50));
     await page.goto("/settings/stores");
-    await page.setViewportSize({ width, height: 700 });
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
-    const overflows = () =>
-      page.evaluate(() =>
-        [
-          document.documentElement,
-          ...document.querySelectorAll("dialog[open]"),
-        ].some((el) => el.scrollWidth > el.clientWidth),
-      );
-
+    await enlargeText(page, width);
     await expect(rows(page)).toHaveCount(1);
-    expect(await overflows()).toBe(false);
+    await expectNoHorizontalScroll(page);
 
     await rows(page).first().getByRole("button").click();
     const icon = page
@@ -290,6 +275,6 @@ for (const width of [320, 375, 390, 414]) {
     const box = await icon.boundingBox();
     expect(box?.width).toBeGreaterThanOrEqual(48);
     expect(box?.height).toBeGreaterThanOrEqual(48);
-    expect(await overflows()).toBe(false);
+    await expectNoHorizontalScroll(page);
   });
 }

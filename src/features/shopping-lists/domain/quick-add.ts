@@ -9,6 +9,14 @@ export interface StapleChoice {
   readonly usualQty: number;
 }
 
+/** リストの購入先の定番（FR-015）。 */
+export function staplesOfStore<T extends StapleChoice>(
+  staples: readonly T[],
+  storeId: StoreId,
+): T[] {
+  return staples.filter((staple) => staple.storeId === storeId);
+}
+
 /**
  * 入力欄の候補は、リストの購入先の定番のうち、リストにないもの（FR-015、ui.md S-12）。
  * 入力した文字を、正規化後の名前に含むものに絞る。
@@ -21,8 +29,7 @@ export function quickAddCandidates<T extends StapleChoice>(
 ): T[] {
   const listed = new Set(items.map((item) => toNameKey(item.name)));
   const query = toNameKey(typed);
-  return staples.filter((staple) => {
-    if (staple.storeId !== storeId) return false;
+  return staplesOfStore(staples, storeId).filter((staple) => {
     const key = toNameKey(staple.name);
     return !listed.has(key) && key.includes(query);
   });
@@ -36,7 +43,7 @@ export function usualQuantityOf(
 ): number | null {
   const key = toNameKey(name.trim());
   return (
-    staples.find((s) => s.storeId === storeId && toNameKey(s.name) === key)
+    staplesOfStore(staples, storeId).find((s) => toNameKey(s.name) === key)
       ?.usualQty ?? null
   );
 }

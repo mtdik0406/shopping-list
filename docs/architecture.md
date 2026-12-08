@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.18
+- 版: v0.9.19
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -66,11 +66,11 @@ groups/{groupId}
     items/{itemId}
 ```
 
-`users`: currentGroupId(nullまたは1件)、createdAt。アカウント削除の状態の持ち方はPoC-04で決める。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない案を第一候補とする（アカウント削除時の消去対象）。`currentGroupId`は1利用者1グループを守るための印とする。グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
+`users`: currentGroupId(nullまたは1件)、createdAt。アカウントの削除では文書を消す（ADR 0021）。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない。脱退・グループの削除で消す（ADR 0021）。`currentGroupId`は1利用者1グループを守るための印とする。グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
 
 `allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。利用者がFirebaseコンソールで登録し、リポジトリにはUIDを書かない。
 
-`groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting)、createdAt（ADR 0010）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
+`groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
 `invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件以下に保つ（ADR 0010）。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
@@ -118,16 +118,16 @@ groups/{groupId}
 
 Googleログインは、モバイル向けにRedirectを第一候補とし、Hostingの認証ドメインとサードパーティストレージの制約を検証する。Authの永続化はLOCALが候補だが、別のアカウントで再ログインしたときのキャッシュの隔離と、再接続時の所属の検証を必須とする。
 
-Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。管理者の操作はadminUidで判定する。グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。所属の印（`users.currentGroupId`）は、指すグループの文書がないとき（グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
+Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。グループの文書は誰も消せない（ADR 0021）。管理者の操作はadminUidで判定する。グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。`users`の文書は、所属の印がない本人だけが消せる。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
 PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。端末内の永続データの削除と、権限の失効時の無効化は、保証できるか未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
 ## 8. 削除・ライフサイクル
 
 - Firestoreの親ドキュメントを削除しても、サブコレクションは消えない。Webクライアントでコレクションの削除を保証できるとは言わない。
-- 管理者のグループ削除：削除中のアクセスの遮断、配下の全データの消去、途中で中断した削除の再開と完了を検証する必要がある。Spark+Web-onlyでは、人がいなくても最後まで完了するかは未証明（PoC-04。FAILのときは`development.md`「承認ゲート」区分1）。
+- 管理者のグループ削除：管理者の端末が配下を消し、止まったら管理者が次に開いた端末が続きを消す。人がいなければ完了しない（ADR 0021、結果は`validation.md` PoC-04）。
 - 一般メンバーの脱退・除外：利用中のリストの担当を残るメンバーへ再割当し、履歴は保存する。サーバーへのアクセスは直ちに拒否し、キャッシュは再接続時に無効化する。
-- アプリアカウントの削除：所属を解消した後に通常のデータを削除し、認証によるアクセスを止める。Firebase Authentication側の再認証の要求と、バックアップ・ログの30日以内の消去の**目標**は、RISK-06で検証する。Googleアカウント自体は削除しない。
+- アプリアカウントの削除：所属を解消した後に、再認証 → 通常のデータの削除 → Authenticationのアカウントの削除の順に行う（ADR 0021）。Firebase Authentication側の再認証の要求は、本番で確かめる。バックアップ・ログの保持は`validation.md` PoC-04。Googleアカウント自体は削除しない。
 
 ## 9. 非機能・運用・費用
 
@@ -135,7 +135,7 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 - Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。Sparkの上限を超えたときにサービスが止まる条件を監視する。
 - 性能: NFR-002の目標を、`validation.md` PoC-03の暫定の条件で測る。
 - ロギング: 認証情報、メール、招待URL、買い物の商品の具体名を、必要なくログに残さない。エラーコード・相関ID・匿名化した状態を記録することを原則とする。
-- データ保持: 履歴は手動で削除するまで保持する。バックアップとログの保持期限は、公式の仕様で確かめる必要がある。
+- データ保持: 履歴は手動で削除するまで保持する。バックアップとログの保持期限は`validation.md` PoC-04。Data Access 監査ログとIdentity Platformの操作ログは有効にしない。
 
 ## 10. 品質・リリースゲート
 

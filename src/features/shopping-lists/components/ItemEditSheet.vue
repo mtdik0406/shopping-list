@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Minus, Plus } from "@lucide/vue";
 import { computed, ref, shallowRef, watch } from "vue";
+import { assigneeName } from "./assignee-name";
 import { labelAssignee, type Member } from "../domain/assignee";
 import {
   checkItemEdit,
@@ -10,6 +11,10 @@ import {
 } from "../domain/item";
 import { parseQuantity } from "../domain/quantity";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import {
+  duplicateNameMessage,
+  nameTooLongMessage,
+} from "@/shared/components/name-error";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
@@ -90,10 +95,8 @@ const canIncrease = computed(() => parseQuantity(quantity.value + 1).ok);
 const nameError = computed(() => {
   if (checked.value.ok) return undefined;
   const { error } = checked.value;
-  if (error.code === "name-too-long")
-    return `${String(error.max)}文字以内（いま${String(error.length)}文字）`;
-  if (error.code === "item-duplicate")
-    return `『${error.name}』と重複しています`;
+  if (error.code === "name-too-long") return nameTooLongMessage(error);
+  if (error.code === "item-duplicate") return duplicateNameMessage(error.name);
   return undefined;
 });
 
@@ -110,17 +113,9 @@ const unavailableReason = computed(() => {
 });
 
 const summary = computed(() => {
-  const label = labelAssignee(
-    props.item.assigneeUid,
-    props.viewerUid,
-    props.members,
+  const assignee = assigneeName(
+    labelAssignee(props.item.assigneeUid, props.viewerUid, props.members),
   );
-  const assignee =
-    label.type === "self"
-      ? "自分"
-      : label.type === "partner"
-        ? label.nickname
-        : "以前のメンバー";
   return `数量 ${String(props.item.quantity)} · 担当 ${assignee} · ${
     props.item.purchased ? "購入済み" : "未購入"
   }`;

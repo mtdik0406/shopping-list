@@ -91,11 +91,19 @@ export function summarizeView(
   const scoped = items.filter((item) => inView(item, view)).sort(byAddedOrder);
   const unpurchased = scoped.filter((item) => !item.purchased);
   const purchased = scoped.filter((item) => item.purchased);
-  const completion: Completion =
-    scoped.length === 0 || unpurchased.length > 0
-      ? "none"
-      : items.every((item) => item.purchased)
-        ? "list"
-        : "view";
-  return { unpurchased, purchased, completion };
+  return {
+    unpurchased,
+    purchased,
+    completion: completionOf(items, scoped, unpurchased),
+  };
+}
+
+function completionOf(
+  items: readonly ListItem[],
+  scoped: readonly ListItem[],
+  unpurchased: readonly ListItem[],
+): Completion {
+  const viewDone = scoped.length > 0 && unpurchased.length === 0;
+  if (!viewDone) return "none";
+  return items.every((item) => item.purchased) ? "list" : "view";
 }

@@ -86,6 +86,13 @@ const summary = computed(() =>
 const locked = computed(() =>
   ready.value ? !acceptsChanges(ready.value.list) : true,
 );
+const showsDoneCard = computed(
+  () =>
+    summary.value !== undefined &&
+    summary.value.completion !== "none" &&
+    !locked.value,
+);
+const isEmptyList = computed(() => ready.value?.items.length === 0);
 
 const tabs = computed(() => {
   return availableViews(partner.value?.uid).map((key) => ({
@@ -231,11 +238,7 @@ function assigneeOf(item: ListItem) {
       </ul>
 
       <template v-else>
-        <div
-          v-if="summary.completion !== 'none' && !locked"
-          class="done-card"
-          role="status"
-        >
+        <div v-if="showsDoneCard" class="done-card" role="status">
           <CircleCheck :size="40" aria-hidden="true" />
           <b class="done-title">
             {{
@@ -259,16 +262,16 @@ function assigneeOf(item: ListItem) {
             @flashed="emit('flashed')"
           />
         </ul>
-        <div v-else-if="summary.completion === 'none' || locked" class="empty">
+        <div v-else-if="!showsDoneCard" class="empty">
           <ShoppingBasket
-            v-if="ready?.items.length === 0"
+            v-if="isEmptyList"
             class="empty-art"
             :size="64"
             :stroke-width="1.4"
             aria-hidden="true"
           />
           <b class="empty-title">
-            {{ ready?.items.length === 0 ? "商品なし" : "未購入なし" }}
+            {{ isEmptyList ? "商品なし" : "未購入なし" }}
           </b>
         </div>
 

@@ -80,3 +80,11 @@ export function checkStapleFromItem(
 ): Result<StapleFields, StapleError> {
   return checkStaple(staples, null, { storeId, name: itemName, usualQty: 1 });
 }
+
+/** 定番の画面に出すお店は ?store= の購入先。指定がない・見つからないときは、並びの先頭のお店（ui.md S-20）。 */
+export function shownStoreId(
+  stores: readonly { readonly id: StoreId }[],
+  requested: unknown,
+): StoreId | null {
+  return stores.find((s) => s.id === requested)?.id ?? stores[0]?.id ?? null;
+}

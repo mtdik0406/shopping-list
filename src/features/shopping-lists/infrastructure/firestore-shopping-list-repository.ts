@@ -32,45 +32,18 @@ import { isLastOperation, sameOperator } from "../domain/op-id";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { StoreId } from "@/features/stores/domain/store";
-import type { ActiveList, ClosedList, ListId } from "../domain/list";
+import {
+  acceptsChanges,
+  type ActiveList,
+  type ClosedList,
+  type ListId,
+} from "../domain/list";
+import { errorCodeOf, isPermissionDenied } from "@/shared/firebase/error-code";
 import { toObserveError } from "@/shared/firebase/observe-error";
+import { online, transact } from "@/shared/firebase/transaction";
 import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
-
-const codeOf = (error: unknown): unknown => (error as { code?: unknown }).code;
-
-/**
- * Emulator は、トランザクションで読んだ文書が相手の書き込みで変わった後のコミットに、版の不一致ではなく
- * Rules の拒否を返すことがある。拒否されたら読み直して数回まで試し直す（ADR 0011「影響」）。
- */
-async function transact<T>(
-  db: Firestore,
-  body: (tx: Transaction) => Promise<T>,
-): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await runTransaction(db, body);
-    } catch (error) {
-      if (codeOf(error) !== "permission-denied" || attempt >= 5) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
-    }
-  }
-}
-
-/** トランザクションはオフラインでは unavailable で失敗し、送信待ちにならない（ADR 0016）。 */
-async function online<T>(
-  run: () => Promise<T>,
-): Promise<T | ReturnType<typeof offline>> {
-  try {
-    return await run();
-  } catch (error) {
-    if (codeOf(error) === "unavailable") return offline();
-    throw error;
-  }
-}
-
-const offline = () => err({ code: "offline" } as const);
 
 // PoC-01 で確かめた分け方（validation.md）。1回の書き込みの Rules の呼び出しが商品の数によらない。
 const DELETE_CHUNK = 10;
@@ -100,33 +73,49 @@ function toList(
   }
 }
 
-// 終了の直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
-function closedAtOf(snapshot: DocumentSnapshot): Date | null {
-  const value = snapshot.get("closedAt", {
-    serverTimestamps: "estimate",
-  }) as unknown;
-  return value instanceof Timestamp ? value.toDate() : null;
+/** 利用中のリストか（FR-025）。 */
+function isChangeable(snapshot: DocumentSnapshot): boolean {
+  const list = toList(snapshot);
+  return list !== undefined && acceptsChanges(list);
 }
 
-// 作成直後はサーバーの時刻が決まっていないので、端末の見積もりで並べる。
+// 自分の書き込みが確定する前はサーバーの時刻が決まっていないので、端末の見積もりを使う。
+function estimatedTime(
+  snapshot: DocumentSnapshot,
+  field: "createdAt" | "closedAt",
+): Timestamp | null {
+  const value = snapshot.get(field, {
+    serverTimestamps: "estimate",
+  }) as unknown;
+  return value instanceof Timestamp ? value : null;
+}
+
+type ListWithClosedAt =
+  | (ActiveList & { readonly closedAt: null })
+  | (ClosedList & { readonly closedAt: Date });
+
+/** 終了済みなのに終了の時刻がない異常データは null。扱いは呼び出し側が決める。 */
+function withClosedAt(
+  snapshot: DocumentSnapshot,
+  list: ActiveList | ClosedList,
+): ListWithClosedAt | null {
+  if (list.status === "active") return { ...list, closedAt: null };
+  const closedAt = estimatedTime(snapshot, "closedAt")?.toDate() ?? null;
+  return closedAt === null ? null : { ...list, closedAt };
+}
+
 function createdAtMillis(snapshot: DocumentSnapshot): number {
-  const value = snapshot.get("createdAt", { serverTimestamps: "estimate" }) as
-    Timestamp | null | undefined;
-  return value?.toMillis() ?? 0;
+  return estimatedTime(snapshot, "createdAt")?.toMillis() ?? 0;
 }
 
 function toItem(snapshot: DocumentSnapshot): ListItem {
-  // 自分の作成がまだ確定していない間は、サーバーの時刻を端末で見積もる。
-  const createdAt = snapshot.get("createdAt", {
-    serverTimestamps: "estimate",
-  }) as Timestamp | undefined;
   return {
     id: snapshot.id as ItemId,
     name: snapshot.get("name") as string,
     quantity: snapshot.get("quantity") as number,
     assigneeUid: snapshot.get("assigneeUid") as UserUid,
     purchased: snapshot.get("purchased") as boolean,
-    createdAt: createdAt instanceof Timestamp ? createdAt.toDate() : null,
+    createdAt: estimatedTime(snapshot, "createdAt")?.toDate() ?? null,
     lastOpId: snapshot.get("lastOpId") as string,
   };
 }
@@ -146,6 +135,22 @@ function newList(name: string, storeId: StoreId) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     revision: 0,
+  };
+}
+
+function newItem(
+  item: Pick<ListItem, "name" | "quantity" | "assigneeUid">,
+  opId: string,
+) {
+  return {
+    name: item.name,
+    nameKey: toNameKey(item.name),
+    quantity: item.quantity,
+    assigneeUid: item.assigneeUid,
+    purchased: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastOpId: opId,
   };
 }
 
@@ -179,12 +184,9 @@ export function firestoreShoppingListRepository(
               .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
               .flatMap((d): ListEntry[] => {
                 const list = toList(d);
-                const id = d.id as ListId;
-                if (list?.status === "active")
-                  return [{ ...list, id, closedAt: null }];
-                const closedAt = closedAtOf(d);
+                const entry = list && withClosedAt(d, list);
                 // 終了の時刻がない異常データは、履歴に並べられないので出さない。
-                return list && closedAt ? [{ ...list, id, closedAt }] : [];
+                return entry ? [{ ...entry, id: d.id as ListId }] : [];
               }),
           );
         },
@@ -205,19 +207,15 @@ export function firestoreShoppingListRepository(
             observer.next({ type: "missing" });
             return;
           }
-          if (list.status === "active") {
-            observer.next({ type: "found", list, closedAt: null });
-            return;
-          }
-          const closedAt = closedAtOf(snapshot);
-          if (closedAt === null) {
+          const entry = withClosedAt(snapshot, list);
+          if (entry === null) {
             observer.error({
               code: "other",
               cause: new Error(`終了の時刻がない: ${snapshot.ref.path}`),
             });
             return;
           }
-          observer.next({ type: "found", list, closedAt });
+          observer.next({ type: "found", list, closedAt: entry.closedAt });
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -258,7 +256,7 @@ export function firestoreShoppingListRepository(
       return batch.commit().then(
         () => ok(undefined),
         (error: unknown) => {
-          const code = codeOf(error);
+          const code = errorCodeOf(error);
           if (code === "permission-denied" || code === "not-found")
             return err({ code: "rejected" } as const);
           throw error;
@@ -272,7 +270,7 @@ export function firestoreShoppingListRepository(
         const list = toList(snapshot);
         return list?.status ?? "gone";
       } catch (error) {
-        if (codeOf(error) === "permission-denied") return "no-access";
+        if (isPermissionDenied(error)) return "no-access";
         throw error;
       }
     },
@@ -290,7 +288,6 @@ export function firestoreShoppingListRepository(
       });
     },
 
-    // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
     newListId(groupId) {
       return doc(lists(groupId)).id as ListId;
     },
@@ -311,24 +308,15 @@ export function firestoreShoppingListRepository(
       return transact(db, async (tx) => {
         // 応答が届かなかった前の試みが確定していた。
         if ((await tx.get(list)).exists()) return ok(id);
-        const status = (await tx.get(source)).get("status") as unknown;
-        if (status !== "active" && status !== "closed")
+        if (toList(await tx.get(source)) === undefined)
           return err({ code: "source-missing" } as const);
         if (!(await tx.get(store)).exists())
           return err({ code: "store-not-found" } as const);
         tx.set(list, newList(name, storeId));
         tx.update(store, { revision: increment(1) });
+        // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
         items.forEach((item, i) => {
-          tx.set(doc(list, "items", itemIds[i] as string), {
-            name: item.name,
-            nameKey: toNameKey(item.name),
-            quantity: item.quantity,
-            assigneeUid: item.assigneeUid,
-            purchased: false,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            lastOpId: opId,
-          });
+          tx.set(doc(list, "items", itemIds[i] as string), newItem(item, opId));
         });
         return ok(id);
       });
@@ -340,7 +328,7 @@ export function firestoreShoppingListRepository(
       const itemDoc = doc(list, "items", itemId);
       const opDoc = doc(list, "ops", opId);
       return transact(db, async (tx) => {
-        if ((await tx.get(list)).get("status") !== "active")
+        if (!isChangeable(await tx.get(list)))
           return err({ code: "list-not-active" } as const);
         if ((await tx.get(opDoc)).exists())
           return ok({ type: "already-applied" } as const);
@@ -368,16 +356,7 @@ export function firestoreShoppingListRepository(
             },
           } as const);
         }
-        tx.set(itemDoc, {
-          name: item.name,
-          nameKey: toNameKey(item.name),
-          quantity: item.quantity,
-          assigneeUid: item.assigneeUid,
-          purchased: false,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          lastOpId: opId,
-        });
+        tx.set(itemDoc, newItem(item, opId));
         tx.set(opDoc, { itemId, createdAt: serverTimestamp() });
         bump(tx, list);
         return ok({ type: "added", itemId, name: item.name } as const);
@@ -388,7 +367,7 @@ export function firestoreShoppingListRepository(
       const list = listRef(groupId, listId);
       const itemDoc = doc(list, "items", itemId);
       return transact(db, async (tx) => {
-        if ((await tx.get(list)).get("status") !== "active")
+        if (!isChangeable(await tx.get(list)))
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(itemDoc);
         if (!current.exists()) return err({ code: "item-not-found" } as const);
@@ -427,13 +406,14 @@ export function firestoreShoppingListRepository(
         lastOpId: opId,
       };
       return transact(db, async (tx) => {
-        if ((await tx.get(list)).get("status") !== "active")
+        if (!isChangeable(await tx.get(list)))
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(from);
         if (!current.exists()) return err({ code: "item-not-found" } as const);
         if (!isSameItem(toItem(current), expected))
           return err({ code: "item-replaced" } as const);
-        if (edit.name === undefined || nextId === itemId) {
+        const movesDocument = edit.name !== undefined && nextId !== itemId;
+        if (!movesDocument) {
           tx.update(from, values);
         } else {
           const target = await tx.get(to);
@@ -474,7 +454,7 @@ export function firestoreShoppingListRepository(
       const list = listRef(groupId, listId);
       const itemDoc = doc(list, "items", expected.id);
       return transact(db, async (tx) => {
-        if ((await tx.get(list)).get("status") !== "active")
+        if (!isChangeable(await tx.get(list)))
           return err({ code: "list-not-active" } as const);
         const current = await tx.get(itemDoc);
         if (!current.exists()) return ok(undefined);
@@ -491,7 +471,7 @@ export function firestoreShoppingListRepository(
       const store = storeRef(groupId, storeId);
       return runTransaction(db, async (tx) => {
         const current = await tx.get(list);
-        if (current.get("status") !== "active")
+        if (!isChangeable(current))
           return err({ code: "list-not-active" } as const);
         if (!(await tx.get(store)).exists())
           return err({ code: "store-not-found" } as const);
@@ -518,11 +498,11 @@ export function firestoreShoppingListRepository(
           }, PENDING_WRITES_TIMEOUT_MS),
         ),
       ]);
-      if (!flushed) return offline();
+      if (!flushed) return err({ code: "offline" } as const);
       return online(() =>
         transact(db, async (tx) => {
           const current = await tx.get(list);
-          if (current.get("status") !== "active")
+          if (!isChangeable(current))
             return err({ code: "list-not-active" } as const);
           const store = await tx.get(
             storeRef(groupId, current.get("storeId") as StoreId),
@@ -583,10 +563,7 @@ export function firestoreShoppingListRepository(
     try {
       await finishDeleting(list);
     } catch (error) {
-      if (
-        codeOf(error) !== "permission-denied" ||
-        (await getDocFromServer(list)).exists()
-      )
+      if (!isPermissionDenied(error) || (await getDocFromServer(list)).exists())
         throw error;
     }
   }

@@ -76,6 +76,12 @@ watch(
 const editing = computed(
   () => stores.value?.find((s) => s.id === editingId.value) ?? null,
 );
+const editingInUse = computed(
+  () =>
+    editing.value !== null &&
+    referencedIds.value !== undefined &&
+    isStoreInUse(editing.value.id, referencedIds.value),
+);
 // 編集中に相手が削除したら、シートを閉じる。
 watch(editing, (store) => {
   if (editingId.value !== null && store === null) sheetOpen.value = false;
@@ -123,11 +129,7 @@ async function remove(storeId: StoreId) {
     v-model:open="sheetOpen"
     :stores="stores ?? []"
     :editing="editing"
-    :in-use="
-      editing !== null &&
-      referencedIds !== undefined &&
-      isStoreInUse(editing.id, referencedIds)
-    "
+    :in-use="editingInUse"
     :busy="actions.busy.value"
     :unavailable-reason="unavailableReason"
     @save="save"

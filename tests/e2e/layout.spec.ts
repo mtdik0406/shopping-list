@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { enlargeText, expectNoHorizontalScroll } from "./support/screens";
 import { signInAsMember } from "./support/session";
 
 // 下部タブはグループに所属している利用者の画面にだけある。
@@ -6,14 +7,12 @@ test.beforeEach(async ({ page }) => {
   await signInAsMember(page);
 });
 
-// AC-N04：ブラウザの文字サイズを200%にした状態は、ルートの文字の大きさを200%にして再現する（rem が追従する）。
 for (const width of [320, 375, 390, 414]) {
   test(`画面幅 ${String(width)}px・文字200%で、下部タブが欠けず横スクロールがない`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 700 });
     await page.goto("/lists");
-    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await enlargeText(page, width);
 
     const tabs = page
       .getByRole("navigation", { name: "メイン" })
@@ -31,12 +30,7 @@ for (const width of [320, 375, 390, 414]) {
       expect(clipped).toBe(false);
     }
 
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-    );
-    expect(overflow).toBe(false);
+    await expectNoHorizontalScroll(page);
   });
 }
 
