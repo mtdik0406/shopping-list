@@ -1,6 +1,8 @@
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import BottomSheet from "@/shared/components/BottomSheet.vue";
+import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 import {
   clearError,
@@ -8,8 +10,6 @@ import {
   showError,
 } from "@/shared/components/error-notice";
 import {
-  currentToast,
-  dismissToast,
   enterToastLayer,
   leaveToastLayer,
   showToast,
@@ -20,11 +20,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  const toast = currentToast.value;
-  if (toast) dismissToast(toast.id);
   clearError();
   vi.useRealTimers();
+  document.body.innerHTML = "";
 });
+
+function focusedText() {
+  return document.activeElement?.textContent ?? "";
+}
 
 describe("失敗の通知", () => {
   it("時間では消えず、焦点を移し、読み上げで割り込まない", async () => {
@@ -37,12 +40,11 @@ describe("失敗の通知", () => {
     vi.advanceTimersByTime(60_000);
     await nextTick();
 
-    const banner = wrapper.get(".error-banner");
-    expect(banner.text()).toContain("保存できませんでした");
-    expect(banner.text()).toContain("オフラインのため使えません");
-    expect(banner.attributes("role")).toBeUndefined();
-    expect(banner.attributes("aria-live")).toBeUndefined();
-    expect(document.activeElement).toBe(banner.element);
+    expect(wrapper.text()).toContain("保存できませんでした");
+    expect(wrapper.text()).toContain("オフラインのため使えません");
+    expect(focusedText()).toContain("保存できませんでした");
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    expect(wrapper.find("[aria-live]").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -57,35 +59,133 @@ describe("失敗の通知", () => {
 
     showError("保存できませんでした");
     await nextTick();
-    expect(document.activeElement).toBe(wrapper.get(".error-banner").element);
+    expect(focusedText()).toContain("保存できませんでした");
     wrapper.unmount();
   });
 
-  it("次の知らせを出したら消す", () => {
-    showError("保存できませんでした");
-    showToast("保存しました");
-    expect(currentError.value).toBeNull();
+  it("利用者が始めていない失敗は、入力中の焦点を奪わない", async () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+    const wrapper = mount(ErrorNotice, {
+      props: { layer: 0 },
+      attachTo: document.body,
+    });
+    showError("読み込めませんでした", undefined, { focus: false });
+    await nextTick();
+
+    expect(wrapper.text()).toContain("読み込めませんでした");
+    expect(document.activeElement).toBe(input);
+    wrapper.unmount();
   });
 
-  it("モーダルで出した失敗は、そのモーダルの中に出し、閉じたら消す", async () => {
+  it("関係のない知らせを出しても消さない", () => {
+    showError("保存できませんでした");
+    showToast("このリストは終了しました");
+    expect(currentError.value?.title).toBe("保存できませんでした");
+  });
+
+  it("モーダルで出した失敗はその中に出し、アプリがモーダルを閉じたら下の層へ移す", async () => {
     const page = mount(ErrorNotice, { props: { layer: 0 } });
     const layer = enterToastLayer();
     const sheet = mount(ErrorNotice, { props: { layer } });
     showError("保存できませんでした");
     await nextTick();
-    expect(sheet.find(".error-banner").exists()).toBe(true);
-    expect(page.find(".error-banner").exists()).toBe(false);
+    expect(sheet.text()).toContain("保存できませんでした");
+    expect(page.text()).toBe("");
 
     leaveToastLayer();
+    await nextTick();
+    expect(page.text()).toContain("保存できませんでした");
+    page.unmount();
+    sheet.unmount();
+  });
+});
+
+describe("シートとダイアログの中の失敗", () => {
+  function sheetHost() {
+    const page = mount(ErrorNotice, {
+      props: { layer: 0 },
+      attachTo: document.body,
+    });
+    const sheet = mount(BottomSheet, {
+      props: {
+        open: true,
+        title: "購入先を変更",
+        "onUpdate:open": (open: boolean) => sheet.setProps({ open }),
+      },
+      attachTo: document.body,
+    });
+    return { page, sheet };
+  }
+
+  it("利用者がシートを閉じたら消す", async () => {
+    const { page, sheet } = sheetHost();
+    await nextTick();
+    showError("購入先を変更できませんでした");
+    await nextTick();
+    expect(sheet.text()).toContain("購入先を変更できませんでした");
+
+    await sheet.get('button[aria-label="閉じる"]').trigger("click");
+    await nextTick();
     expect(currentError.value).toBeNull();
     page.unmount();
     sheet.unmount();
   });
 
-  it("画面で出した失敗は、モーダルを開いて閉じても残す", () => {
-    showError("読み込めませんでした");
-    enterToastLayer();
-    leaveToastLayer();
-    expect(currentError.value?.title).toBe("読み込めませんでした");
+  it("アプリがシートを閉じたら、画面に移して残す", async () => {
+    const { page, sheet } = sheetHost();
+    await nextTick();
+    showError("購入先を変更できませんでした");
+    await nextTick();
+
+    await sheet.setProps({ open: false });
+    await flushPromises();
+    expect(sheet.find("dialog[open]").exists()).toBe(false);
+    expect(page.text()).toContain("購入先を変更できませんでした");
+    page.unmount();
+    sheet.unmount();
+  });
+
+  it("確定した直後に速く失敗しても、後から届く close で焦点を通知から離さない", async () => {
+    // ブラウザでは close イベントは後から届く。
+    const close = vi
+      .spyOn(HTMLDialogElement.prototype, "close")
+      .mockImplementation(function (this: HTMLDialogElement) {
+        this.removeAttribute("open");
+        setTimeout(() => this.dispatchEvent(new Event("close")));
+      });
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    const page = mount(ErrorNotice, {
+      props: { layer: 0 },
+      attachTo: document.body,
+    });
+    const dialog = mount(ConfirmDialog, {
+      props: {
+        open: true,
+        title: "削除しますか",
+        confirmLabel: "削除する",
+        "onUpdate:open": (open: boolean) => dialog.setProps({ open }),
+        onConfirm: () => {
+          showError("リストを削除できませんでした");
+        },
+      },
+      attachTo: document.body,
+    });
+    await nextTick();
+    await dialog
+      .findAll("button")
+      .find((b) => b.text() === "削除する")
+      ?.trigger("click");
+    await nextTick();
+    vi.runAllTimers();
+    await nextTick();
+
+    expect(focusedText()).toContain("リストを削除できませんでした");
+    close.mockRestore();
+    page.unmount();
+    dialog.unmount();
   });
 });

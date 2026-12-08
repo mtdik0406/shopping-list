@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ confirm: [] }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
-const { layer, onClose } = useModalDialog(dialog, open);
+const { layer, onClose, dismiss } = useModalDialog(dialog, open);
 
 const titleId = useId();
 const messageId = useId();
@@ -41,7 +41,7 @@ function confirm(): void {
     @close="onClose"
   >
     <h2 :id="titleId" class="confirm-dialog-title">{{ props.title }}</h2>
-    <ErrorNotice v-if="layer > 0" :layer="layer" />
+    <ErrorNotice v-if="layer > 0" :layer="layer" class="confirm-dialog-error" />
     <p v-if="props.message" :id="messageId" class="confirm-dialog-message">
       {{ props.message }}
     </p>
@@ -53,7 +53,7 @@ function confirm(): void {
       >
         {{ props.confirmLabel }}
       </AppButton>
-      <AppButton variant="secondary" block @click="open = false">
+      <AppButton variant="secondary" block @click="dismiss">
         {{ props.cancelLabel ?? "キャンセル" }}
       </AppButton>
     </div>
@@ -75,6 +75,10 @@ function confirm(): void {
 /* 開いたときに dialog 自体へ移すフォーカスは、操作の位置を示さないので枠を出さない。 */
 .confirm-dialog:focus {
   outline: none;
+}
+
+.confirm-dialog-error {
+  margin-top: var(--space-3);
 }
 
 .confirm-dialog::backdrop {

@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, ref, watch, type Ref } from "vue";
+import { dismissErrorAt } from "./error-notice";
 import { enterToastLayer, leaveToastLayer } from "./toast";
 
 // Safari はボタンを押してもフォーカスを移さないので、押された要素を呼び出し元として覚える。
@@ -26,12 +27,17 @@ function findOpener(): HTMLElement | null {
 /**
  * open に合わせて <dialog> を showModal() で開閉する。
  * 外側を inert にし、Esc（端末によっては戻る操作）で閉じる部分はブラウザに任せる。
- * <dialog> には tabindex="-1" を付け、中に <AppToast :layer="layer" /> を置く。
+ * <dialog> には tabindex="-1" を付け、中に <AppToast :layer="layer" /> と <ErrorNotice :layer="layer" /> を置く。
+ * 利用者が閉じる操作は dismiss を呼ぶ。中の失敗も消す（アプリが閉じたときは、失敗を下の層へ移す）。
  */
 export function useModalDialog(
   dialog: Readonly<Ref<HTMLDialogElement | null>>,
   open: Ref<boolean>,
-): { layer: Readonly<Ref<number>>; onClose: () => void } {
+): {
+  layer: Readonly<Ref<number>>;
+  onClose: () => void;
+  dismiss: () => void;
+} {
   const layer = ref(0);
   let opener: HTMLElement | null = null;
 
@@ -57,17 +63,36 @@ export function useModalDialog(
     }
   }
 
+  function dismiss(): void {
+    dismissErrorAt(layer.value);
+    open.value = false;
+  }
+
   // ブラウザによっては閉じたときに呼び出し元へフォーカスを戻さないので、自前で戻す。
   // 呼び出し元が分からないときは、閉じた dialog にフォーカスを残さない。
+  // close イベントは後から届くので、その間に焦点が外へ移っていたら（確定した操作の失敗の通知など）戻さない。
   function onClose(): void {
     release();
     open.value = false;
-    if (opener) opener.focus();
-    else dialog.value?.blur();
+    const active = document.activeElement;
+    const focusLeft =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      !dialog.value?.contains(active);
+    if (!focusLeft) {
+      if (opener) opener.focus();
+      else dialog.value?.blur();
+    }
     opener = null;
   }
 
+  // Esc・Android の戻る操作は、利用者が閉じる操作。
+  function onCancel(): void {
+    dismissErrorAt(layer.value);
+  }
+
   onMounted(() => {
+    dialog.value?.addEventListener("cancel", onCancel);
     sync(open.value);
   });
   watch(open, sync);
@@ -76,5 +101,5 @@ export function useModalDialog(
     if (dialog.value?.open) dialog.value.close();
   });
 
-  return { layer, onClose };
+  return { layer, onClose, dismiss };
 }

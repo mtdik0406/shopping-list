@@ -120,10 +120,12 @@ describe("S-21 サーバーが重複で拒否したとき（RISK-08）", () => {
     await flushPromises();
 
     expect(services.staples.create).toHaveBeenCalledTimes(1);
-    const banner = wrapper.get("dialog[open] .error-banner");
-    expect(banner.text()).toContain("保存できませんでした");
-    expect(banner.text()).toContain("『ﾐﾙｸ』と重複しています");
-    expect(document.activeElement).toBe(banner.element);
+    const sheet = wrapper.get("dialog[open]");
+    expect(sheet.text()).toContain("保存できませんでした");
+    expect(sheet.text()).toContain("『ﾐﾙｸ』と重複しています");
+    const focused = document.activeElement;
+    expect(focused && sheet.element.contains(focused)).toBe(true);
+    expect(focused?.textContent).toContain("『ﾐﾙｸ』と重複しています");
     expect(currentToast.value).toBeNull();
     expect(wrapper.find("form").exists()).toBe(true);
     wrapper.unmount();

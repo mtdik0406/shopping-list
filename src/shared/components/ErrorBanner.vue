@@ -3,15 +3,22 @@ import { CircleAlert } from "@lucide/vue";
 import { onMounted, useTemplateRef } from "vue";
 
 // 時間で消さず、閉じる操作も持たない。読み上げは role="alert" で割り込ませず、表示したときに焦点を移して読ませる。
-const props = defineProps<{
-  /** 何が起きたか。 */
-  title: string;
-  /** なぜか、どうすればよいか。 */
-  description?: string | undefined;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** 何が起きたか。 */
+    title: string;
+    /** なぜか、どうすればよいか。 */
+    description?: string | undefined;
+    /** 利用者が始めていない失敗では false にし、焦点を奪わない。 */
+    focus?: boolean;
+  }>(),
+  { description: undefined, focus: true },
+);
 
 const root = useTemplateRef("root");
-onMounted(() => root.value?.focus());
+onMounted(() => {
+  if (props.focus) root.value?.focus();
+});
 </script>
 
 <template>

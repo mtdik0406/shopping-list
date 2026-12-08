@@ -6,7 +6,6 @@ import { parseNickname } from "@/features/groups/domain/nickname";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import { nameTooLongMessage } from "@/shared/components/name-error";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -44,7 +43,6 @@ const reasons = {
   <main class="join" :aria-busy="props.screen === undefined">
     <template v-if="props.screen?.type === 'joinable'">
       <h1 class="join-title">グループに参加</h1>
-      <ErrorNotice :layer="0" />
       <form class="join-form" @submit.prevent="submit">
         <AppTextField
           v-model="nickname"

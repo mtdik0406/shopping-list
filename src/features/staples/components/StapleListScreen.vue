@@ -10,7 +10,6 @@ import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import AppButton from "@/shared/components/AppButton.vue";
 import StoreChoice from "@/shared/components/StoreChoice.vue";
 import { showToast } from "@/shared/components/toast";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 interface StapleRowView {
   readonly id: StapleId;
@@ -61,7 +60,6 @@ function select(storeId: StoreId | null) {
 <template>
   <main class="staples" :aria-busy="props.staples === undefined">
     <h1 class="title">定番</h1>
-    <ErrorNotice :layer="0" />
     <div v-if="props.failed" class="failed">
       <p class="empty">読み込めませんでした</p>
       <AppButton variant="secondary" @click="emit('reload')">

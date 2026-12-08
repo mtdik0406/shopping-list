@@ -4,7 +4,6 @@ import { computed } from "vue";
 import type { AccountDeletionPrerequisite } from "../domain/group-roster";
 import AppButton from "@/shared/components/AppButton.vue";
 import SubPageHeader from "@/shared/components/SubPageHeader.vue";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -55,7 +54,6 @@ function act() {
       back-label="戻る"
       @back="emit('back')"
     />
-    <ErrorNotice :layer="0" />
     <p v-if="props.deleting" class="account-delete-status" role="status">
       削除しています
     </p>

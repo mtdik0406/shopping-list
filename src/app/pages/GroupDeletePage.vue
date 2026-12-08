@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
-import { useRouter } from "vue-router";
+import { isNavigationFailure, useRouter } from "vue-router";
 import {
   deletionProgressAfterFailure,
   finishGroupDeletion,
@@ -45,8 +45,9 @@ const contents = ref<GroupContents>();
 let stopObserving: (() => void) | undefined;
 
 if (stage === "confirm") {
+  // 利用者が始めていない失敗なので、焦点を奪わない。
   const { fail } = useRemovalCheck(viewerUid, () => {
-    showError("読み込めませんでした");
+    showError("読み込めませんでした", undefined, { focus: false });
   });
   stopObserving = services.members.observeGroup(groupId, {
     next: (overview) => {
@@ -55,8 +56,9 @@ if (stage === "confirm") {
         return;
       }
       // 移った先の画面に出す。画面を移ると通知は消える。
-      void router.replace({ name: "settings" }).then(() => {
-        showError(NOT_ADMIN);
+      void router.replace({ name: "settings" }).then((failure) => {
+        if (!isNavigationFailure(failure))
+          showError(NOT_ADMIN, undefined, { focus: false });
       });
     },
     error: (error) => void fail(error),
@@ -87,8 +89,8 @@ async function run() {
         viewerUid,
       );
       if (!started.ok) {
-        await router.replace({ name: "settings" });
-        showError(NOT_ADMIN);
+        const failure = await router.replace({ name: "settings" });
+        if (!isNavigationFailure(failure)) showError(NOT_ADMIN);
         return;
       }
       stopObserving?.();

@@ -28,7 +28,7 @@ beforeEach(() => {
   clearError();
 });
 
-function setUp(offline = false) {
+function setUp(offline = ref(false)) {
   const list: ActiveList = {
     name: "11月23日（月）",
     storeId: storeId("s1"),
@@ -61,7 +61,7 @@ function setUp(offline = false) {
         listId: ref("l1" as ListId),
       },
       shoppingList,
-      ref(offline),
+      offline,
     ),
   );
   if (!actions) throw new Error("composable を作れなかった");
@@ -86,7 +86,7 @@ describe("購入先を変更（ui.md S-15）", () => {
   });
 
   it("オフラインでは開かず、理由を出す", () => {
-    const actions = setUp(true);
+    const actions = setUp(ref(true));
     actions.openChangeStore();
 
     expect(actions.changeStoreOpen.value).toBe(false);
@@ -94,7 +94,11 @@ describe("購入先を変更（ui.md S-15）", () => {
   });
 
   it("開いた後にオフラインになったら、変更を試みずに理由を出す", async () => {
-    const actions = setUp(true);
+    const offline = ref(false);
+    const actions = setUp(offline);
+    actions.openChangeStore();
+    expect(actions.changeStoreOpen.value).toBe(true);
+    offline.value = true;
     await actions.changeStore(storeId("s2"));
 
     expect(services.lists.changeStore).not.toHaveBeenCalled();

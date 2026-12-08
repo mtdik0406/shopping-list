@@ -132,7 +132,7 @@ export function useQuickAdd(
     // 追加の失敗と同じく入力欄の上に出す。待つ間に画面を離れたら、離れた先に出す。
     const fail = (message: string) => {
       if (shown()) addError.value = message;
-      else showError(message);
+      else showError(message, undefined, { focus: false });
     };
     // 取り消しはオンラインの間だけ（ui.md S-12）。押せない理由として出す。
     if (offline.value) {

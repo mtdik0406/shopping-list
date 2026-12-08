@@ -1,5 +1,5 @@
 import { readonly, shallowRef, watch } from "vue";
-import { currentToast, toastLayer } from "./toast";
+import { toastLayer } from "./toast";
 
 export interface ErrorNotice {
   id: number;
@@ -7,8 +7,10 @@ export interface ErrorNotice {
   title: string;
   /** なぜか、どうすればよいか。 */
   description: string | undefined;
-  /** 出したときの最前面の層。0 は画面、それより上はモーダル（toast.ts の層）。 */
+  /** 出す層。0 は画面、それより上はモーダル（toast.ts の層）。 */
   layer: number;
+  /** 表示したときに焦点を移して読ませるか。 */
+  focus: boolean;
 }
 
 const current = shallowRef<ErrorNotice | null>(null);
@@ -16,35 +18,38 @@ let nextId = 1;
 
 /**
  * 失敗を、時間で消えない通知として最前面の画面かモーダルに出す（デジタル庁デザインシステムの、時間で消える通知を避ける指針）。
- * 同じ失敗を出し直すと、表示し直して焦点を移す。
+ * 利用者が今始めた操作の失敗でなければ focus: false にする。入力中の焦点を奪わないため。
  */
-export function showError(title: string, description?: string): void {
+export function showError(
+  title: string,
+  description?: string,
+  options?: { readonly focus?: boolean },
+): void {
   current.value = {
     id: nextId++,
     title,
     description,
     layer: toastLayer.value,
+    focus: options?.focus ?? true,
   };
 }
 
-/** 操作を始めるときに呼ぶ。前の失敗は、その操作の結果で古くなる。 */
+/** 利用者が新しい操作を始めるときに呼ぶ。前の失敗は、その操作の結果で古くなる。 */
 export function clearError(): void {
   current.value = null;
 }
 
-// 次の知らせ（成功・押せない理由）を出したら、前の失敗は古いので消す。
-watch(
-  currentToast,
-  (toast) => {
-    if (toast) clearError();
-  },
-  { flush: "sync" },
-);
-// 出したモーダルを閉じたら消す。
+/** 利用者がモーダルを閉じたら、その中の失敗を消す。 */
+export function dismissErrorAt(layer: number): void {
+  if (current.value?.layer === layer) clearError();
+}
+
+// アプリがモーダルを閉じた（相手の更新など）ときは、失敗を消さずに下の層へ移す。
 watch(
   toastLayer,
   (layer) => {
-    if (current.value && current.value.layer > layer) clearError();
+    if (current.value && current.value.layer > layer)
+      current.value = { ...current.value, layer };
   },
   { flush: "sync" },
 );

@@ -2,7 +2,6 @@
 import { computed, ref, useId } from "vue";
 import AppButton from "@/shared/components/AppButton.vue";
 import SubPageHeader from "@/shared/components/SubPageHeader.vue";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 interface Contents {
   readonly lists: number;
@@ -44,7 +43,6 @@ const targets = computed(() => [
         back-label="戻る"
         @back="emit('back')"
       />
-      <ErrorNotice :layer="0" />
       <section class="group-delete-targets" :aria-labelledby="targetsId">
         <h2 :id="targetsId" class="group-delete-label">削除されるもの</h2>
         <ul class="group-delete-list">

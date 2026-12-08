@@ -31,8 +31,9 @@ const confirming = ref(false);
 if (membership.type === "member") {
   // 所属中は削除できないので、ログインし直して戻った印があっても使わずに捨てる。
   void session.takeReauthentication();
+  // 利用者が始めていない失敗なので、焦点を奪わない。
   const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
-    showError("読み込めませんでした");
+    showError("読み込めませんでした", undefined, { focus: false });
   });
   const stop = appServices().members.observeGroup(membership.groupId, {
     next: (overview) => {

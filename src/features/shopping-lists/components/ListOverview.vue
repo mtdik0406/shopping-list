@@ -9,7 +9,6 @@ import {
   type CalendarDate,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 export interface ListCardView {
   readonly id: ListId;
@@ -66,7 +65,6 @@ function create() {
   <main class="list-overview">
     <p class="list-overview-date">{{ formatCalendarDate(props.today) }}</p>
     <h1 class="list-overview-title">買い物リスト</h1>
-    <ErrorNotice :layer="0" />
     <slot name="status" />
     <div class="list-overview-tabs" role="group" aria-label="リストの種類">
       <button

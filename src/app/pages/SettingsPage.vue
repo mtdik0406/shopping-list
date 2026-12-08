@@ -36,8 +36,9 @@ const viewer: { uid: UserUid; groupId: GroupId } | undefined =
 
 if (viewer) {
   const services = appServices();
+  // 利用者が始めていない失敗なので、焦点を奪わない。
   const { fail, checkMembers } = useRemovalCheck(viewer.uid, () => {
-    showError("読み込めませんでした");
+    showError("読み込めませんでした", undefined, { focus: false });
   });
   const unsubscribes = [
     services.members.observeMemberUids(viewer.groupId, {

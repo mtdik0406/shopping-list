@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ChevronRight } from "@lucide/vue";
 import { MAX_GROUP_MEMBERS } from "../domain/group-roster";
-import ErrorNotice from "@/shared/components/ErrorNotice.vue";
 
 const props = defineProps<{
   /** 読み込むまでは undefined。 */
@@ -24,7 +23,6 @@ const emit = defineEmits<{
 <template>
   <main class="settings">
     <h1 class="settings-title">設定</h1>
-    <ErrorNotice :layer="0" />
     <h2 class="settings-section">グループ</h2>
     <ul class="settings-rows">
       <li>
