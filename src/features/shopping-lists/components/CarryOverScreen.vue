@@ -15,7 +15,7 @@ import {
 import { inAddedOrder } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
-import { showsQuantity } from "@/shared/components/quantity-display";
+import { showsQuantity } from "../domain/quantity";
 import {
   type CalendarDate,
   formatCalendarDate,

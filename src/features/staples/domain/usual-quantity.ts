@@ -21,3 +21,8 @@ export function parseUsualQuantity(
     ? ok(input as UsualQuantity)
     : err({ code: "usual-quantity-invalid" });
 }
+
+/** いつもの数量は2以上のときだけ「×N」の形で示す（ui.md S-20/21）。 */
+export function showsUsualQuantity(usualQty: number): boolean {
+  return usualQty >= 2;
+}

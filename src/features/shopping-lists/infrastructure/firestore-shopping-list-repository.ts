@@ -73,7 +73,7 @@ function toList(
   }
 }
 
-/** 商品を変えられる、利用中のリストか（FR-025）。 */
+/** 利用中のリストか（FR-025）。 */
 function isChangeable(snapshot: DocumentSnapshot): boolean {
   const list = toList(snapshot);
   return list !== undefined && acceptsChanges(list);

@@ -61,10 +61,13 @@ describe("online", () => {
     });
   });
 
-  it("ほかの失敗は投げ、成り立てばその結果を返す", async () => {
+  it("ほかの失敗は投げる", async () => {
     await expect(online(vi.fn().mockRejectedValue(denied))).rejects.toBe(
       denied,
     );
+  });
+
+  it("成り立てばその結果を返す", async () => {
     await expect(online(() => Promise.resolve("done"))).resolves.toBe("done");
   });
 });

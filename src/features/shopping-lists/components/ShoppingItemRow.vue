@@ -4,7 +4,7 @@ import { computed } from "vue";
 import MemberAvatar from "./MemberAvatar.vue";
 import type { AssigneeLabel } from "../domain/assignee";
 import type { ListItem } from "../domain/item";
-import { showsQuantity } from "@/shared/components/quantity-display";
+import { showsQuantity } from "../domain/quantity";
 
 const props = defineProps<{
   item: ListItem;

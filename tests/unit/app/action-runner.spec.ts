@@ -46,12 +46,16 @@ describe("useActionRunner", () => {
     expect(currentToast.value?.message).toBe("保存しました");
   });
 
-  it("拒否されたら理由を知らせ、理由がなければ失敗を知らせる", async () => {
+  it("拒否されたら理由を知らせる", async () => {
     const { run } = runner();
     expect(
       await run(() => Promise.resolve(err({ code: "known" })), messages),
     ).toBeUndefined();
     expect(currentToast.value?.message).toBe("理由");
+  });
+
+  it("拒否の理由がなければ失敗を知らせる", async () => {
+    const { run } = runner();
     await run(() => Promise.resolve(err({ code: "unknown" })), messages);
     expect(currentToast.value?.message).toBe("保存できませんでした");
   });
@@ -73,7 +77,7 @@ describe("useActionRunner", () => {
     expect(busy.value).toBe(false);
   });
 
-  it("処理中と、所属していないときは呼ばない", async () => {
+  it("処理中は呼ばない", async () => {
     const { run, busy } = runner();
     let calls = 0;
     const operation = () => {
@@ -83,9 +87,17 @@ describe("useActionRunner", () => {
     void run(operation, messages);
     expect(busy.value).toBe(true);
     expect(await run(operation, messages)).toBeUndefined();
-
-    useSessionStore().membership = { type: "none" };
-    expect(await runner().run(operation, messages)).toBeUndefined();
     expect(calls).toBe(1);
+  });
+
+  it("所属していないときは呼ばない", async () => {
+    useSessionStore().membership = { type: "none" };
+    let calls = 0;
+    const operation = () => {
+      calls++;
+      return Promise.resolve(ok(7));
+    };
+    expect(await runner().run(operation, messages)).toBeUndefined();
+    expect(calls).toBe(0);
   });
 });

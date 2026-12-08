@@ -181,6 +181,9 @@ describe("AC-18 未購入商品の引き継ぎ", () => {
         uid("a"),
       ),
     ).toEqual(err({ code: "invalid-item", name: "豆腐" }));
+  });
+
+  it("今の上限ちょうどの数量の商品は写せる", () => {
     expect(
       carryOver(
         { ...source, items: [{ ...tofu, quantity: 9 }] },

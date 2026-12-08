@@ -247,9 +247,9 @@ watch(opened, (next, previous) => {
     void router.push(listsRoute(previous.list));
     return;
   }
-  const closedByPartner =
+  const closedElsewhere =
     acceptsChanges(previous.list) && !acceptsChanges(next.list) && !ownClose;
-  if (closedByPartner) showToast("このリストは終了しました");
+  if (closedElsewhere) showToast("このリストは終了しました");
 });
 
 /** 履歴から開いたリストは、履歴のタブへ戻す（ui.md S-10）。 */

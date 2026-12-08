@@ -9,9 +9,14 @@ describe("定番の画面に出すお店（ui.md S-20）", () => {
     expect(shownStoreId(stores, "s2")).toBe("s2");
   });
 
-  it("指定がない・見つからないときは先頭のお店、お店がなければ null", () => {
-    expect(shownStoreId(stores, undefined)).toBe("s1");
-    expect(shownStoreId(stores, "gone")).toBe("s1");
+  it.each([undefined, "gone"])(
+    "指定が %s のときは先頭のお店を出す",
+    (requested) => {
+      expect(shownStoreId(stores, requested)).toBe("s1");
+    },
+  );
+
+  it("お店がなければ null", () => {
     expect(shownStoreId([], "s1")).toBeNull();
   });
 });

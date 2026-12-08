@@ -88,9 +88,10 @@ export function invitationPanel(
   const hasActiveInvitee =
     invitation?.status === "active" && invitation.inviteeEmail !== null;
   if (!hasActiveInvitee) return { type: "can-invite", eraseExpired: null };
-  const expired =
+  const treatAsExpired =
     !stillValid && !isInvitationUnexpired(invitation.createdAt, now);
-  if (expired) return { type: "can-invite", eraseExpired: invitation.id };
+  if (treatAsExpired)
+    return { type: "can-invite", eraseExpired: invitation.id };
   return {
     type: "active",
     id: invitation.id,

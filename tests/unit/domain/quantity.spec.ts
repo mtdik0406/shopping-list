@@ -3,10 +3,12 @@ import {
   DEFAULT_QUANTITY,
   MAX_QUANTITY,
   parseQuantity,
+  showsQuantity,
 } from "@/features/shopping-lists/domain/quantity";
 import {
   DEFAULT_USUAL_QUANTITY,
   parseUsualQuantity,
+  showsUsualQuantity,
 } from "@/features/staples/domain/usual-quantity";
 
 describe("T-INV-01 数量", () => {
@@ -24,6 +26,14 @@ describe("T-INV-01 数量", () => {
   it("初期値は数量として有効", () => {
     expect(parseQuantity(DEFAULT_QUANTITY).ok).toBe(true);
   });
+
+  it("1は示さない", () => {
+    expect(showsQuantity(1)).toBe(false);
+  });
+
+  it("2以上は示す", () => {
+    expect(showsQuantity(2)).toBe(true);
+  });
 });
 
 describe("T-INV-01 いつもの数量", () => {
@@ -40,6 +50,14 @@ describe("T-INV-01 いつもの数量", () => {
 
   it("初期値はいつもの数量として有効", () => {
     expect(parseUsualQuantity(DEFAULT_USUAL_QUANTITY).ok).toBe(true);
+  });
+
+  it("1は示さない", () => {
+    expect(showsUsualQuantity(1)).toBe(false);
+  });
+
+  it("2以上は示す", () => {
+    expect(showsUsualQuantity(2)).toBe(true);
   });
 });
 
