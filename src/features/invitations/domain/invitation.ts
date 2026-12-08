@@ -110,11 +110,14 @@ export function invitationPanel(
   };
 }
 
-/** 招待のリンクを開いた利用者の所属。lost は、除外された後に所属の印が残った状態（ADR 0010）。 */
+/**
+ * 招待のリンクを開いた利用者の所属。lost は、除外された後に所属の印が残った状態（ADR 0010）。
+ * deleting は、管理者が削除を始めたグループの印が、削除を終えるまで残っている状態（ADR 0021）。
+ */
 export type InviteeMembership =
   | { readonly type: "none" }
   | { readonly type: "lost" }
-  | { readonly type: "member"; readonly groupId: GroupId };
+  | { readonly type: "member" | "deleting"; readonly groupId: GroupId };
 
 /**
  * 招待のリンクを開いたときに、まずすること（FR-005、ui.md 3.3・S-04）。
@@ -126,6 +129,7 @@ export function joinStart(
 ): "open-group" | "other-group" | "clear-lost" | "read-invitation" {
   switch (membership.type) {
     case "member":
+    case "deleting":
       return membership.groupId === groupId ? "open-group" : "other-group";
     case "lost":
       return "clear-lost";

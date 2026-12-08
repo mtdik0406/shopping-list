@@ -1,0 +1,200 @@
+import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  createEnv,
+  deleteAsAdmin,
+  mergeAsAdmin,
+  readAsAdmin,
+  setAsAdmin,
+} from "../support/env";
+import { stapleDoc } from "../support/firestore/documents";
+import { paths, randomAutoId, userPath } from "../support/firestore/paths";
+import { remainingUnder } from "../support/firestore/remaining";
+import { joinAsPartner, signUp } from "./support/groups";
+import { seedList } from "./support/lists";
+import {
+  inNewDevice,
+  lookUpAccount,
+  newAccount,
+  openApp,
+  signIn,
+} from "./support/session";
+
+let env: RulesTestEnvironment;
+
+test.beforeAll(async () => {
+  env = await createEnv();
+});
+
+test.afterAll(async () => {
+  await env.cleanup();
+});
+
+/** グループの下には削除済みの印のほかに何も残らず、管理者の所属の印がない（ADR 0021）。 */
+async function expectGroupGone(groupId: string, adminUid: string) {
+  const group = paths(groupId).group;
+  expect(await remainingUnder(group)).toEqual([group]);
+  expect(await readAsAdmin(env, group)).toEqual({
+    status: "deleted",
+    memberUids: [],
+  });
+  expect(
+    (await readAsAdmin(env, userPath(adminUid)))?.currentGroupId,
+  ).toBeNull();
+}
+
+/** 管理者が削除を始めた直後と同じ状態にする：相手を外し、全員のメンバー文書を消す。 */
+async function startDeletionAsAdmin(
+  groupId: string,
+  adminUid: string,
+  partnerUid?: string,
+) {
+  await mergeAsAdmin(env, paths(groupId).group, {
+    status: "deleting",
+    memberUids: [adminUid],
+  });
+  for (const uid of [adminUid, partnerUid])
+    if (uid !== undefined) await deleteAsAdmin(env, paths(groupId).member(uid));
+}
+
+async function openAccountDelete(page: Page) {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "アカウントを削除" }).click();
+  await expect(page).toHaveURL(/\/settings\/account\/delete$/);
+}
+
+test("AC-05 管理者が削除されるものを確かめてグループを削除すると、共有データが残らず、はじめにへ戻る", async ({
+  page,
+}) => {
+  const a = await signUp(env, page);
+  await joinAsPartner(env, a.groupId, a.uid, randomAutoId(), "花子");
+  const active = await seedList(env, a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid },
+  ]);
+  await seedList(env, a.groupId, [{ name: "卵", assigneeUid: a.uid }], {
+    status: "closed",
+    storeId: active.storeId,
+  });
+  await setAsAdmin(
+    env,
+    paths(a.groupId).staple(randomAutoId()),
+    stapleDoc({
+      storeId: active.storeId,
+      name: "豆腐",
+      nameKey: "豆腐",
+      usualQty: 1,
+    }),
+  );
+
+  // 管理者は、アカウントを削除する前にグループを削除する（FR-009）。
+  await openAccountDelete(page);
+  await expect(page.getByText("先にグループの削除が必要です")).toBeVisible();
+  await page.getByRole("button", { name: "グループを削除" }).click();
+  await expect(page).toHaveURL(/\/settings\/group\/delete$/);
+  await expect(page.getByRole("listitem")).toHaveText([
+    "リスト 2件（履歴を含む）",
+    "定番 1件・購入先 1件",
+    "メンバー・招待",
+  ]);
+
+  await page.getByLabel("元に戻せないことを確認").check();
+  await page.getByRole("button", { name: "グループを削除" }).click();
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("はじめに");
+  await expectGroupGone(a.groupId, a.uid);
+
+  // アプリから復元できない。
+  await page.goto("/lists");
+  await expect(page).toHaveURL(/\/welcome$/);
+});
+
+test("AC-05 一般メンバーはグループを削除できず、アカウントの削除の前に抜ける", async ({
+  page,
+  browser,
+}) => {
+  const a = await signUp(env, page);
+  await inNewDevice(browser, async (other) => {
+    const b = await signUp(env, other);
+    await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
+    await openAccountDelete(other);
+    await expect(
+      other.getByText("先にグループから抜ける必要があります"),
+    ).toBeVisible();
+    await expect(
+      other.getByRole("button", { name: "グループを削除" }),
+    ).toHaveCount(0);
+    const remove = other.getByRole("button", { name: "アカウントを削除" });
+    await expect(remove).toHaveAttribute("aria-disabled", "true");
+    // aria-disabled でも押下を受けて理由を出す（ui.md 第7章 AppButton）。
+    await remove.click({ force: true });
+    await expect(
+      other.getByText("先にグループから抜けてください"),
+    ).toBeVisible();
+
+    await other.goto("/settings/group/delete");
+    await expect(other).toHaveURL(/\/settings$/);
+  });
+  expect((await readAsAdmin(env, paths(a.groupId).group))?.status).toBe(
+    "active",
+  );
+});
+
+test("グループの削除中に相手が開くと、グループから外れましたを出し、はじめにへ戻れる", async ({
+  page,
+  browser,
+}) => {
+  const a = await signUp(env, page);
+  await inNewDevice(browser, async (other) => {
+    const b = await signUp(env, other);
+    await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
+    await startDeletionAsAdmin(a.groupId, a.uid, b.uid);
+
+    await other.goto("/lists");
+    await expect(other).toHaveURL(/\/removed$/);
+    await other.getByRole("button", { name: "はじめに戻る" }).click();
+    await expect(other).toHaveURL(/\/welcome$/);
+    expect(
+      (await readAsAdmin(env, userPath(b.uid)))?.currentGroupId,
+    ).toBeNull();
+  });
+});
+
+test("止まったグループの削除は、管理者が開き直すと続きを消し終えてから、はじめにへ戻る", async ({
+  page,
+}) => {
+  const a = await signUp(env, page);
+  await seedList(env, a.groupId, [
+    { name: "牛乳", assigneeUid: a.uid },
+    { name: "卵", assigneeUid: a.uid },
+  ]);
+  await startDeletionAsAdmin(a.groupId, a.uid);
+
+  await page.goto("/lists");
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expectGroupGone(a.groupId, a.uid);
+});
+
+test("AC-05 所属のない利用者は、ログインし直してアカウントを削除できる", async ({
+  page,
+}) => {
+  const account = newAccount();
+  await openApp(page);
+  await signIn(page, account);
+  await expect(page).toHaveURL(/\/welcome$/);
+  const uid = await lookUpAccount(account);
+  if (uid === undefined) throw new Error("アカウントがない");
+  expect(await readAsAdmin(env, userPath(uid))).toBeDefined();
+
+  await page.getByRole("button", { name: "アカウントを削除" }).click();
+  await expect(page).toHaveURL(/\/settings\/account\/delete$/);
+  await page.getByRole("button", { name: "アカウントを削除" }).click();
+  await page
+    .getByRole("dialog", { name: "アカウントを削除しますか" })
+    .getByRole("button", { name: "削除する" })
+    .click();
+  await page.getByText(account.email).click();
+
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await readAsAdmin(env, userPath(uid))).toBeUndefined();
+  expect(await lookUpAccount(account)).toBeUndefined();
+});

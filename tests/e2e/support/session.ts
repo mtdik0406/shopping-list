@@ -79,15 +79,22 @@ async function asOwner(url: string, method: string, body: unknown) {
   return (await response.json()) as unknown;
 }
 
-/** ログインした後に、利用者がコンソールで行う許可リストへの登録の代わりをする。UID を返す。 */
-async function allowCreator(account: Account) {
-  const projectId = demoProjectId();
+/** Auth Emulator にあるアカウントの UID。なければ undefined。 */
+export async function lookUpAccount(
+  account: Account,
+): Promise<string | undefined> {
   const found = (await asOwner(
-    `http://${emulatorHost("FIREBASE_AUTH_EMULATOR_HOST")}/identitytoolkit.googleapis.com/v1/projects/${projectId}/accounts:lookup`,
+    `http://${emulatorHost("FIREBASE_AUTH_EMULATOR_HOST")}/identitytoolkit.googleapis.com/v1/projects/${demoProjectId()}/accounts:lookup`,
     "POST",
     { email: [account.email] },
   )) as { users?: { localId: string }[] };
-  const uid = found.users?.[0]?.localId;
+  return found.users?.[0]?.localId;
+}
+
+/** ログインした後に、利用者がコンソールで行う許可リストへの登録の代わりをする。UID を返す。 */
+async function allowCreator(account: Account) {
+  const projectId = demoProjectId();
+  const uid = await lookUpAccount(account);
   if (!uid) throw new Error(`アカウントがない: ${account.email}`);
   await asOwner(
     `http://${emulatorHost("FIRESTORE_EMULATOR_HOST")}/v1/projects/${projectId}/databases/(default)/documents/${allowedCreatorPath(uid)}`,

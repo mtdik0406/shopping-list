@@ -11,7 +11,7 @@ const props = defineProps<{
   /** 許可リストにいないため、作成が拒否された。 */
   notAllowed?: boolean;
 }>();
-const emit = defineEmits<{ create: [nickname: string] }>();
+const emit = defineEmits<{ create: [nickname: string]; deleteAccount: [] }>();
 
 const nickname = ref(props.initialNickname);
 const parsed = computed(() => parseNickname(nickname.value));
@@ -53,6 +53,13 @@ function submit() {
         グループを作成
       </AppButton>
     </form>
+    <AppButton
+      variant="ghost"
+      class="welcome-delete"
+      @click="emit('deleteAccount')"
+    >
+      アカウントを削除
+    </AppButton>
   </main>
 </template>
 
@@ -68,6 +75,10 @@ function submit() {
 
 .welcome-banner {
   margin-bottom: var(--space-5);
+}
+
+.welcome-delete {
+  margin-top: var(--space-8);
 }
 
 .welcome-form {

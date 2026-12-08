@@ -6,11 +6,12 @@ import {
 } from "vue-router";
 import { type Access, redirectFor, type SessionState } from "./access";
 import { rememberJoin, takeRememberedJoin } from "./join-return";
+import { discardUnusedReauthentication } from "./reauthentication";
 import { useSessionStore } from "../providers/session";
 
 declare module "vue-router" {
   interface RouteMeta {
-    access: Access;
+    access: Access | readonly Access[];
     /** 下部タブを出す画面（ui.md 3.1）。 */
     tabBar?: boolean;
   }
@@ -73,6 +74,24 @@ export const routes: RouteRecordRaw[] = [
     meta: { access: "member" },
   },
   {
+    path: "/settings/group/delete",
+    name: "group-delete",
+    component: () => import("../pages/GroupDeletePage.vue"),
+    meta: { access: ["member", "deleting"] },
+  },
+  {
+    path: "/settings/account/delete",
+    name: "account-delete",
+    component: () => import("../pages/AccountDeletePage.vue"),
+    meta: { access: ["member", "no-group"] },
+  },
+  {
+    path: "/settings/data",
+    name: "data",
+    component: () => import("../pages/DataPage.vue"),
+    meta: { access: "member" },
+  },
+  {
     path: "/join/:groupId/:invitationId",
     name: "join",
     component: () => import("../pages/JoinPage.vue"),
@@ -132,3 +151,6 @@ export const router = createRouter({
   routes,
 });
 installSessionGuard(router);
+discardUnusedReauthentication(router, () =>
+  useSessionStore().takeReauthentication(),
+);
