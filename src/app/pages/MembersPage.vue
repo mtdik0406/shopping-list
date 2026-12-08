@@ -23,7 +23,7 @@ import {
   invitationPanel,
 } from "@/features/invitations/domain/invitation";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -165,6 +165,7 @@ const INVITE_FAILED = "招待を作成できませんでした";
 async function create(email: string) {
   if (busy || !overview.value) return;
   busy = true;
+  clearError();
   try {
     const result = await createInvitation(
       services.invitations,
@@ -213,6 +214,7 @@ async function copyLink() {
 async function revoke(id: InvitationId) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     const result = await services.invitations.revoke(groupId, id);
     if (result.ok) {
@@ -234,6 +236,7 @@ const confirmingLeave = ref(false);
 async function askRemove(uid: UserUid) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     removing.value = {
       uid,
@@ -251,6 +254,7 @@ async function askRemove(uid: UserUid) {
 async function remove() {
   if (busy || !overview.value || !removing.value) return;
   busy = true;
+  clearError();
   try {
     const result = await removeMember(
       services.groups,
@@ -274,6 +278,7 @@ async function remove() {
 async function leave() {
   if (busy || !overview.value) return;
   busy = true;
+  clearError();
   try {
     const result = await leaveGroup(
       services.groups,

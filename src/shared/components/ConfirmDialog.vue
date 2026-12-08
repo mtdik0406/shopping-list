@@ -2,6 +2,7 @@
 import { useId, useTemplateRef } from "vue";
 import AppButton from "./AppButton.vue";
 import AppToast from "./AppToast.vue";
+import ErrorNotice from "./ErrorNotice.vue";
 import { useModalDialog } from "./modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -40,6 +41,7 @@ function confirm(): void {
     @close="onClose"
   >
     <h2 :id="titleId" class="confirm-dialog-title">{{ props.title }}</h2>
+    <ErrorNotice v-if="layer > 0" :layer="layer" />
     <p v-if="props.message" :id="messageId" class="confirm-dialog-message">
       {{ props.message }}
     </p>

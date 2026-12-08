@@ -27,6 +27,7 @@ export function showError(title: string, description?: string): void {
   };
 }
 
+/** 操作を始めるときに呼ぶ。前の失敗は、その操作の結果で古くなる。 */
 export function clearError(): void {
   current.value = null;
 }

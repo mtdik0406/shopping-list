@@ -16,7 +16,7 @@ import type {
   ListItem,
 } from "@/features/shopping-lists/domain/item";
 import type { StoreId } from "@/features/stores/domain/store";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { duplicateNameMessage } from "@/shared/components/name-error";
 import { showToast } from "@/shared/components/toast";
 
@@ -88,6 +88,7 @@ export function useItemActions(
     const item = editingItem.value;
     if (saving || state.value.type !== "ready" || !item) return;
     saving = true;
+    clearError();
     try {
       const result = await editListItem(
         services.lists,
@@ -127,6 +128,7 @@ export function useItemActions(
   async function deleteItem(confirmed: ItemIdentity) {
     if (saving || state.value.type !== "ready") return;
     saving = true;
+    clearError();
     try {
       const result = await deleteListItem(
         services.lists,

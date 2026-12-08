@@ -34,7 +34,7 @@ import {
 import type { StoreInput } from "@/features/stores/application/save-store";
 import StoreEditSheet from "@/features/stores/components/StoreEditSheet.vue";
 import type { StoreId } from "@/features/stores/domain/store";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 
 const session = useSessionStore();
@@ -128,6 +128,7 @@ const CREATE_FAILED = "リストを作成できませんでした";
 async function create(input: NewListInput) {
   if (busy || session.membership.type !== "member") return;
   busy = true;
+  clearError();
   try {
     const result = await createList(
       appServices().lists,

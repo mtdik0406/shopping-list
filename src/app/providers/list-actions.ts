@@ -15,7 +15,7 @@ import {
   listProgress,
 } from "@/features/shopping-lists/domain/list";
 import type { StoreId } from "@/features/stores/domain/store";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import {
   currentToast,
   dismissToast,
@@ -134,6 +134,7 @@ export function useListActions(
     const list = readyList.value;
     if (endingList || !list) return;
     endingList = true;
+    clearError();
     ownClose = true;
     const shown = shoppingList.whileShown();
     let reason: string | undefined;
@@ -196,6 +197,7 @@ export function useListActions(
     const list = readyList.value;
     if (endingList || !list) return;
     endingList = true;
+    clearError();
     ownDelete = true;
     const shown = shoppingList.whileShown();
     try {
@@ -235,6 +237,7 @@ export function useListActions(
       return;
     }
     savingStore = true;
+    clearError();
     let reason: string | undefined;
     try {
       const result = await changeListStore(

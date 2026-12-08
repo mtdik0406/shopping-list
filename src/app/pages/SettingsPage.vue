@@ -11,7 +11,7 @@ import SettingsScreen from "@/features/groups/components/SettingsScreen.vue";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { openCheckCount } from "../providers/sync-checks";
 import { useRemovalCheck } from "../providers/removal";
@@ -71,6 +71,7 @@ const nickname = computed(
 async function saveNickname(input: string) {
   if (busy || !viewer) return;
   busy = true;
+  clearError();
   try {
     const result = await updateNickname(
       appServices().members,

@@ -80,6 +80,13 @@ describe("useActionRunner", () => {
     expect(currentError.value).toBeNull();
   });
 
+  it("次の操作を始めたら、前の失敗を消す", async () => {
+    const { run } = runner();
+    await run(() => Promise.resolve(err({ code: "known" })), messages);
+    void run(() => new Promise<never>(() => undefined), messages);
+    expect(currentError.value).toBeNull();
+  });
+
   it("投げられたら失敗を知らせ、処理中を解く", async () => {
     const { run, busy } = runner();
     await run(() => Promise.reject(new Error("network")), messages);

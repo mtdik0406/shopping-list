@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from "vue";
 import LoginScreen from "@/features/auth/components/LoginScreen.vue";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { useSessionStore } from "../providers/session";
 
 const FAILED = "ログインできませんでした";
@@ -16,6 +16,7 @@ onMounted(() => {
 async function signIn() {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     await session.signIn();
   } catch {

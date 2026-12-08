@@ -1,7 +1,7 @@
 import { readonly, ref } from "vue";
 import { useSessionStore } from "./session";
 import type { GroupId } from "@/features/groups/domain/group-id";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import type { Result } from "@/shared/utils/result";
 
@@ -28,6 +28,7 @@ export function useActionRunner<E extends { readonly code: string }>(
   ): Promise<{ readonly value: T } | undefined> {
     if (busy.value || session.membership.type !== "member") return undefined;
     busy.value = true;
+    clearError();
     try {
       const result = await operation(session.membership.groupId);
       if (result.ok) {

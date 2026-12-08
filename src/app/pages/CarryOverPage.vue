@@ -16,7 +16,7 @@ import CarryOverScreen, {
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ListId } from "@/features/shopping-lists/domain/list";
 import type { StoreOption } from "@/features/stores/domain/store";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
@@ -123,6 +123,7 @@ watch(opened, (next, previous) => {
 async function create(input: CarryOverInput) {
   if (busy || state.value.type !== "ready") return;
   busy = true;
+  clearError();
   const { list, items: sourceItems } = state.value;
   let reason: string | undefined;
   try {

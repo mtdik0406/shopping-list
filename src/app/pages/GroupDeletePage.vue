@@ -13,7 +13,7 @@ import {
   canDeleteGroup,
   type GroupRoster,
 } from "@/features/groups/domain/group-roster";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -75,6 +75,7 @@ onBeforeUnmount(() => stopObserving?.());
 
 async function run() {
   state.value = "deleting";
+  clearError();
   try {
     if (groupDeletionStage(session.membership) === "confirm") {
       const current = roster.value;

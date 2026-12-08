@@ -134,9 +134,9 @@ export function useQuickAdd(
       if (shown()) addError.value = message;
       else showError(message);
     };
-    // 取り消しはオンラインの間だけ（ui.md S-12）。
+    // 取り消しはオンラインの間だけ（ui.md S-12）。押せない理由として出す。
     if (offline.value) {
-      fail(OFFLINE_REASON);
+      showToast(OFFLINE_REASON);
       return;
     }
     try {

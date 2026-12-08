@@ -8,7 +8,7 @@ import {
   accountDeletionPrerequisite,
 } from "@/features/groups/domain/group-roster";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -65,6 +65,7 @@ async function continueAfterReauthentication() {
 }
 
 async function reauthenticate() {
+  clearError();
   try {
     await session.reauthenticate();
   } catch {
@@ -74,6 +75,7 @@ async function reauthenticate() {
 
 async function remove() {
   deleting.value = true;
+  clearError();
   try {
     await session.deleteAccount(router.resolve({ name: "login" }).href);
   } catch {

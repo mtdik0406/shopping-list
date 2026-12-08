@@ -9,7 +9,7 @@ import {
   joinStart,
   type JoinScreen as JoinScreenState,
 } from "@/features/invitations/domain/invitation";
-import { showError } from "@/shared/components/error-notice";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { appServices } from "../providers/services";
 import { rememberJoin } from "../router/join-return";
 import { useSessionStore } from "../providers/session";
@@ -61,6 +61,7 @@ void start();
 async function join(nickname: string) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     const result = await session.joinByInvitation(
       groupId,

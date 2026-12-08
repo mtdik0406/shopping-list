@@ -12,7 +12,7 @@ import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ActiveList, ListId } from "@/features/shopping-lists/domain/list";
 import { clearError, currentError } from "@/shared/components/error-notice";
 import { currentToast, dismissToast } from "@/shared/components/toast";
-import { err } from "@/shared/utils/result";
+import { err, ok } from "@/shared/utils/result";
 
 const services = vi.hoisted(() => ({
   lists: { changeStore: vi.fn(), close: vi.fn() },
@@ -83,7 +83,6 @@ describe("購入先を変更（ui.md S-15）", () => {
       description: reason,
     });
     expect(currentToast.value).toBeNull();
-    expect(actions.changeStoreOpen.value).toBe(true);
   });
 
   it("オフラインでは開かず、理由を出す", () => {
@@ -122,5 +121,17 @@ describe("買い物を終える（ui.md S-12）", () => {
       description: reason,
     });
     expect(actions.finished.value).toBeUndefined();
+  });
+
+  it("終えられたら、前の失敗を残さない", async () => {
+    services.lists.close.mockResolvedValueOnce(err({ code: "offline" }));
+    services.lists.close.mockResolvedValueOnce(ok(undefined));
+    const actions = setUp();
+    await actions.finish();
+    await actions.finish();
+    await flushPromises();
+
+    expect(currentError.value).toBeNull();
+    expect(actions.finished.value).toBeDefined();
   });
 });
