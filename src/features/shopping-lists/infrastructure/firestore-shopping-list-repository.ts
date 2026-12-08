@@ -20,6 +20,7 @@ import {
 import type {
   ListAccess,
   ListEntry,
+  ServerState,
   ShoppingListRepository,
 } from "../application/shopping-list-repository";
 import {
@@ -72,6 +73,12 @@ function toList(
     default:
       return undefined;
   }
+}
+
+// 一度応えた後のキャッシュだけの結果は、サーバーに通じていないことを表す。
+function serverState(answered: boolean, fromCache: boolean): ServerState {
+  if (!answered) return "not-answered";
+  return fromCache ? "unreachable" : "reachable";
 }
 
 /** 利用中のリストか（FR-025）。 */
@@ -269,8 +276,7 @@ export function firestoreShoppingListRepository(
           if (!fromCache) answered = true;
           observer.next({
             items: snapshot.docs.map(toItem),
-            answered,
-            fromCache,
+            server: serverState(answered, fromCache),
           });
         },
         (error) => {

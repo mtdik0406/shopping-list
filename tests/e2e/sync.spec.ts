@@ -1,10 +1,10 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import { createEnv, mergeAsAdmin } from "../support/env";
 import { signUp } from "./support/groups";
 import { LIST_NAME, seedList, type SeedItem } from "./support/lists";
-import { blockEmulator } from "./support/network";
+import { blockEmulator, goOffline, goOnline } from "./support/network";
 import { check } from "./support/screens";
 
 let env: RulesTestEnvironment;
@@ -18,16 +18,6 @@ test.afterAll(async () => {
 });
 
 const OFFLINE = "オフラインのため使えません";
-
-async function goOffline(context: BrowserContext) {
-  await blockEmulator(context);
-  await context.setOffline(true);
-}
-
-async function goOnline(context: BrowserContext) {
-  await context.setOffline(false);
-  await context.unrouteAll({ behavior: "ignoreErrors" });
-}
 
 const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
 
