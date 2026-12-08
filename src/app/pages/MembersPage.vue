@@ -88,15 +88,19 @@ const isAdmin = computed(
     isGroupAdmin(overview.value.roster, viewer.uid),
 );
 
-// 招待は管理者だけが読める（architecture.md 第7章）。
+// 招待は管理者だけが読める（architecture.md 第7章）。管理者でなければ undefined、招待がなければ null。
+const readableInvitationId = computed((): InvitationId | null | undefined => {
+  if (!isAdmin.value) return undefined;
+  const id = overview.value?.activeInvitationId ?? null;
+  return id === null ? null : (id as InvitationId);
+});
 watch(
-  () =>
-    isAdmin.value ? (overview.value?.activeInvitationId ?? null) : undefined,
+  readableInvitationId,
   (id, _, onCleanup) => {
     invitation.value = id === null ? null : undefined;
-    if (id == null) return;
+    if (id === null || id === undefined) return;
     onCleanup(
-      services.invitations.observe(groupId, id as InvitationId, {
+      services.invitations.observe(groupId, id, {
         next: (value) => (invitation.value = value),
         error: (error) => void fail(error),
       }),

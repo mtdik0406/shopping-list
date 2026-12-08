@@ -99,13 +99,13 @@ const members = ref<readonly Member[] | undefined>();
 const stores = ref<readonly StoreOption[]>([]);
 const staples = ref<readonly StapleEntry[]>([]);
 const actionsOpen = ref(false);
-const changingStore = ref(false);
+const changeStoreOpen = ref(false);
 const confirmingFinish = ref(false);
 const confirmingDelete = ref(false);
 // 終えた直後の表示（ui.md S-12）。閉じると一覧へ戻る（F6）。
 const finished = ref<{ purchased: number; remaining: number } | undefined>();
-let changing = false;
-let busy = false;
+let savingStore = false;
+let endingList = false;
 // 自分の終了・削除を、相手の操作として知らせないため。
 let ownClose = false;
 let ownDelete = false;
@@ -228,7 +228,7 @@ const activeList = computed(() =>
 );
 watch(activeList, (list) => {
   if (list) return;
-  changingStore.value = false;
+  changeStoreOpen.value = false;
   confirmingFinish.value = false;
   editOpen.value = false;
 });
@@ -247,8 +247,9 @@ watch(opened, (next, previous) => {
     void router.push(listsRoute(previous.list));
     return;
   }
-  if (acceptsChanges(previous.list) && !acceptsChanges(next.list) && !ownClose)
-    showToast("このリストは終了しました");
+  const closedByPartner =
+    acceptsChanges(previous.list) && !acceptsChanges(next.list) && !ownClose;
+  if (closedByPartner) showToast("このリストは終了しました");
 });
 
 /** 履歴から開いたリストは、履歴のタブへ戻す（ui.md S-10）。 */
@@ -258,13 +259,11 @@ function listsRoute(list: ActiveList | ClosedList | undefined) {
     : { name: "lists" };
 }
 
-const partnerName = computed(() => {
-  const uid = partnerOf(
-    (members.value ?? []).map((m) => m.uid),
-    viewerUid,
-  );
-  return members.value?.find((m) => m.uid === uid)?.nickname;
-});
+const memberUids = computed(() => (members.value ?? []).map((m) => m.uid));
+const partnerUid = computed(() => partnerOf(memberUids.value, viewerUid));
+const partnerName = computed(
+  () => members.value?.find((m) => m.uid === partnerUid.value)?.nickname,
+);
 
 const finishMessage = computed(() => {
   const listName: string = readyList.value?.name ?? "";
@@ -287,22 +286,11 @@ const deleteMessage = computed(() => {
 });
 
 const viewKey = computed(() =>
-  resolveViewKey(
-    route.query.who,
-    partnerOf(
-      (members.value ?? []).map((m) => m.uid),
-      viewerUid,
-    ),
-  ),
+  resolveViewKey(route.query.who, partnerUid.value),
 );
 
-const memberUids = computed(() => (members.value ?? []).map((m) => m.uid));
 const assigneeView = computed(() =>
-  toAssigneeView(
-    viewKey.value,
-    viewerUid,
-    partnerOf(memberUids.value, viewerUid),
-  ),
+  toAssigneeView(viewKey.value, viewerUid, partnerUid.value),
 );
 
 function select(key: ViewKey) {
@@ -346,8 +334,8 @@ function askFinish() {
 
 async function finish() {
   const list = readyList.value;
-  if (busy || !list) return;
-  busy = true;
+  if (endingList || !list) return;
+  endingList = true;
   ownClose = true;
   const mine = epoch;
   let message = "買い物を終えられませんでした";
@@ -370,7 +358,7 @@ async function finish() {
     if (mine !== epoch) return;
     ownClose = false;
   } finally {
-    busy = false;
+    endingList = false;
   }
   showToast(message);
 }
@@ -406,8 +394,8 @@ function askDelete() {
 
 async function remove() {
   const list = readyList.value;
-  if (busy || !list) return;
-  busy = true;
+  if (endingList || !list) return;
+  endingList = true;
   ownDelete = true;
   const mine = epoch;
   try {
@@ -425,7 +413,7 @@ async function remove() {
     if (mine !== epoch) return;
     ownDelete = false;
   } finally {
-    busy = false;
+    endingList = false;
   }
   showToast("リストを削除できませんでした");
 }
@@ -480,12 +468,12 @@ async function add(name: string, quantity: number | null) {
   addError.value = undefined;
   if (quickText.value === submitted) quickText.value = "";
   const added = result.value;
-  // 表示中の担当に出ない行を光らせると、後で表示を切り替えたときに光るので、出る行だけにする。
-  if (
+  const shownInCurrentView =
     added.outcome.type === "added" ||
     (added.outcome.type === "merged" &&
-      inView(added.outcome, assigneeView.value))
-  )
+      inView(added.outcome, assigneeView.value));
+  // 表示中の担当に出ない行を光らせると、後で表示を切り替えたときに光るので、出る行だけにする。
+  if (shownInCurrentView)
     flash.value = {
       itemId: added.outcome.itemId,
       seq: (flash.value?.seq ?? 0) + 1,
@@ -537,7 +525,7 @@ function openItem(item: ListItem) {
   editOpen.value = true;
 }
 
-async function saveItem(changes: ItemChanges, opened: ItemIdentity) {
+async function saveItem(changes: ItemChanges, openedItem: ItemIdentity) {
   const item = editingItem.value;
   if (saving || state.value.type !== "ready" || !item) return;
   saving = true;
@@ -548,7 +536,7 @@ async function saveItem(changes: ItemChanges, opened: ItemIdentity) {
       state.value.list,
       state.value.items,
       item,
-      opened,
+      openedItem,
       changes,
       memberUids.value,
     );
@@ -645,12 +633,12 @@ function closeStoreChoice(open: boolean) {
 
 function openChangeStore() {
   actionsOpen.value = false;
-  changingStore.value = true;
+  changeStoreOpen.value = true;
 }
 
 async function changeStore(storeId: StoreId) {
-  if (changing) return;
-  changing = true;
+  if (savingStore) return;
+  savingStore = true;
   try {
     const result = await changeListStore(
       services.lists,
@@ -659,14 +647,14 @@ async function changeStore(storeId: StoreId) {
       storeId,
     );
     if (result.ok) {
-      changingStore.value = false;
+      changeStoreOpen.value = false;
       showToast("購入先を変更しました");
       return;
     }
   } catch {
     // 下で知らせる。
   } finally {
-    changing = false;
+    savingStore = false;
   }
   showToast("購入先を変更できませんでした");
 }
@@ -765,7 +753,7 @@ async function changeStore(storeId: StoreId) {
       @confirm="finish"
     />
     <ChangeStoreSheet
-      v-model:open="changingStore"
+      v-model:open="changeStoreOpen"
       :stores="stores"
       :current-store-id="activeList.storeId"
       @change="changeStore"
