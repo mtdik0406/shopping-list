@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppButton from "@/shared/components/AppButton.vue";
-import ErrorBanner from "@/shared/components/ErrorBanner.vue";
+import GroupDataLeftBanner from "./GroupDataLeftBanner.vue";
 
 defineProps<{
   /** 端末に保存したグループの内容を消せていない。 */
@@ -17,11 +17,7 @@ defineEmits<{ back: [] }>();
     <p v-if="lostChecks > 0">
       送信できなかったチェック {{ lostChecks }}件は反映されていません
     </p>
-    <ErrorBanner
-      v-if="dataLeft"
-      title="この端末に保存したグループの内容を消せませんでした"
-      description="次にアプリを開いたときに、もう一度消します。"
-    />
+    <GroupDataLeftBanner v-if="dataLeft" />
     <AppButton variant="primary" @click="$emit('back')">
       はじめに戻る
     </AppButton>

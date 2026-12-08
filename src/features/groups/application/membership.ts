@@ -1,4 +1,5 @@
 import type { GroupRepository, Membership } from "./group-repository";
+import type { LaunchClearing } from "../domain/device-group-data";
 import type { UserUid } from "../domain/user-uid";
 
 /**
@@ -13,38 +14,23 @@ export async function clearLostMembership(
   return { type: "none" };
 }
 
-/** 端末の Firestore の永続キャッシュ。消すには Firestore を使い始める前でなければならないので、次の起動で消す。 */
+/**
+ * 端末の Firestore の永続キャッシュと、S-35 で伝えるチェックの数。
+ * キャッシュは Firestore を使い始める前でなければ消せないので、頼みを残して読み込み直し、次の起動で消す。
+ */
 export interface DeviceCache {
   /** グループの内容をキャッシュに残しうる状態になったことを、消すまで覚える。 */
   markHoldingGroupData(): void;
   holdsGroupData(): boolean;
-  /**
-   * 次の起動で消すよう覚える。lostChecks は反映されないチェックの数で、次の起動の S-35 で伝える。
-   * 覚えられなければ false。呼んだ後は読み込み直す。
-   */
-  requestClear(lostChecks: number): boolean;
-  /** 起動して Firestore を使う前に呼ぶ。頼まれていて消せなければ、頼みは残して次の起動で消し直す。 */
-  clearIfRequested(): Promise<CacheClearing>;
-}
-
-/** 起動時の消去。lostChecks は、頼んだときに数えた反映されないチェックの数。 */
-export type CacheClearing =
-  | { readonly type: "not-requested" }
-  | { readonly type: "cleared" | "failed"; readonly lostChecks: number };
-
-/**
- * 読み直した所属がなく、この端末にグループの内容が残っているときの扱い（FR-007、ui.md S-35）。
- * 除外・グループの削除の相手（lost）、自分の脱退・別の端末でのグループの削除の後（none）など。
- * hadGroup は、メモリ上の所属が member・deleting だったこと、または端末にグループの内容を残した記録があること。
- * この起動で消せなかったなら、読み込み直しても同じなので、消せないまま進める（次の起動で消し直す）。
- */
-export function groupDataOnDevice(
-  next: Membership,
-  hadGroup: boolean,
-  clearFailed: boolean,
-): "keep" | "clear" | "cannot-clear" {
-  if (!hadGroup || holdsGroupData(next)) return "keep";
-  return clearFailed ? "cannot-clear" : "clear";
+  /** 次の起動で消すよう覚える。覚えられなければ false で、読み込み直しても消えない。 */
+  requestClear(): boolean;
+  /** 起動して Firestore を使う前に呼ぶ。消せなければ、頼みは残して次の起動で消し直す。 */
+  clearIfRequested(): Promise<LaunchClearing>;
+  /** 所属がなくなって反映されなかったチェックの数を足す。キャッシュを消しても残す（ui.md S-35）。 */
+  addLostChecks(count: number): void;
+  lostChecks(): number;
+  /** S-35 を離れるときに消す。 */
+  forgetLostChecks(): void;
 }
 
 /** メモリ上の所属が、グループの内容を端末に残しうる状態か。 */

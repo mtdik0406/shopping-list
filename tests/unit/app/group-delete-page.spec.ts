@@ -13,25 +13,39 @@ import { currentToast } from "@/shared/components/toast";
 import type { Observer } from "@/shared/utils/observer";
 import { getButton } from "../get-button";
 import { getByLabel } from "../get-by-label";
+import { fakeDeviceCache, resetDeviceCache } from "./fake-device-cache";
 
-const services = vi.hoisted(() => ({
+const ADMIN = "a" as UserUid;
+const GROUP = "g1" as GroupId;
+
+const services = {
+  auth: {
+    currentState: () =>
+      Promise.resolve({
+        type: "signed-in",
+        user: { uid: ADMIN, displayName: null, email: null },
+      }),
+  },
+  users: { register: () => Promise.resolve() },
   members: { observeGroup: vi.fn() },
   groups: {
     countContents: vi.fn(),
     startDeletion: vi.fn(),
     finishDeletion: vi.fn(),
     confirmMembership: vi.fn(),
+    findMembership: vi.fn(),
   },
-  device: { clear: vi.fn(), readRecords: vi.fn(() => []) },
-  cache: { requestClear: vi.fn(), markHoldingGroupData: vi.fn() },
-}));
+  device: {
+    clear: vi.fn(),
+    readRecords: () => [],
+    readSavedLists: () => new Set(),
+  },
+  cache: fakeDeviceCache(),
+};
 const restartApp = vi.hoisted(() => vi.fn());
 
 vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
 vi.mock("@/app/providers/restart", () => ({ restartApp }));
-
-const ADMIN = "a" as UserUid;
-const GROUP = "g1" as GroupId;
 
 function signIn(membership: Membership) {
   const session = useSessionStore();
@@ -61,16 +75,27 @@ beforeEach(() => {
     stores: 1,
   });
   services.groups.startDeletion.mockResolvedValue(undefined);
-  services.cache.requestClear.mockReturnValue(true);
+  resetDeviceCache(services.cache);
+  // 所属している間に、グループの内容がキャッシュに入っている。
+  services.cache.markHoldingGroupData();
   restartApp.mockReturnValue(new Promise(() => undefined));
 });
 
-/** 端末のキャッシュを消すため、次の起動で消すよう頼んで読み込み直した（FR-007）。はじめにへは起動の振り分けで移る。 */
+/**
+ * 端末の内容を消すために読み込み直し、次の起動で、キャッシュを消してから所属のない状態で開く（FR-007）。
+ * はじめにへは、起動の振り分けで移る。
+ */
 async function expectRestartedToForget() {
   await vi.waitFor(() => {
     expect(restartApp).toHaveBeenCalledOnce();
   });
-  expect(services.cache.requestClear).toHaveBeenCalledOnce();
+  services.groups.findMembership.mockResolvedValue({ type: "none" });
+  setActivePinia(createPinia());
+  const next = useSessionStore();
+  await next.ensureLoaded();
+  expect(next.membership).toEqual({ type: "none" });
+  expect(services.cache.contents).toBe(false);
+  expect(next.groupDataLeft).toBe(false);
 }
 
 afterEach(() => {

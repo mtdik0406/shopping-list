@@ -16,7 +16,6 @@ import {
 import type { MemberDirectory } from "@/features/groups/application/member-directory";
 import {
   clearLostMembership,
-  groupDataOnDevice,
   holdsGroupData,
 } from "@/features/groups/application/membership";
 import { updateNickname } from "@/features/groups/application/update-nickname";
@@ -173,28 +172,6 @@ describe("グループの削除の進み具合（ADR 0021、ui.md 3.3）", () =>
 });
 
 describe("所属がなくなったときの端末のグループの内容（FR-007、ui.md S-35）", () => {
-  it.each<Membership>([{ type: "none" }, { type: "lost" }])(
-    "グループの内容を持っていて、読み直した所属が %j なら消す",
-    (membership) => {
-      expect(groupDataOnDevice(membership, true, false)).toBe("clear");
-    },
-  );
-
-  it("この起動で消せなかったなら、読み込み直さず消せないまま進める", () => {
-    expect(groupDataOnDevice({ type: "lost" }, true, true)).toBe(
-      "cannot-clear",
-    );
-  });
-
-  it.each<[Membership, boolean]>([
-    [{ type: "none" }, false],
-    [{ type: "lost" }, false],
-    [{ type: "member", groupId }, true],
-    [{ type: "deleting", groupId }, true],
-  ])("所属 %j・内容 %s なら残す", (membership, hadGroup) => {
-    expect(groupDataOnDevice(membership, hadGroup, false)).toBe("keep");
-  });
-
   it("所属中と削除中は、グループの内容を持ちうる", () => {
     expect(holdsGroupData({ type: "member", groupId })).toBe(true);
     expect(holdsGroupData({ type: "deleting", groupId })).toBe(true);

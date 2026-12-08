@@ -58,4 +58,17 @@ describe("S-02 はじめに", () => {
     expect(wrapper.find(".error-banner").exists()).toBe(false);
     wrapper.unmount();
   });
+
+  it("抜けた・削除した後に端末の内容を消せていなければ、そのことと次に消し直すことを示す", () => {
+    const wrapper = mount(WelcomeScreen, {
+      props: { initialNickname: "花子", dataLeft: true },
+    });
+    expect(wrapper.text()).toContain(
+      "この端末に保存したグループの内容を消せませんでした",
+    );
+    expect(wrapper.text()).toContain(
+      "次にアプリを開いたときに、もう一度消します。",
+    );
+    wrapper.unmount();
+  });
 });

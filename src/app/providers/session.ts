@@ -8,9 +8,13 @@ import { createGroup as createGroupUseCase } from "@/features/groups/application
 import type { Membership } from "@/features/groups/application/group-repository";
 import {
   clearLostMembership,
-  groupDataOnDevice,
   holdsGroupData,
 } from "@/features/groups/application/membership";
+import {
+  groupDataOnDevice,
+  type LaunchClearing,
+  mayHoldGroupData,
+} from "@/features/groups/domain/device-group-data";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { joinByInvitation as joinUseCase } from "@/features/invitations/application/join-by-invitation";
@@ -47,11 +51,11 @@ export const useSessionStore = defineStore("session", () => {
   const phase = ref<SessionPhase>("loading");
   const auth = ref<AuthState>({ type: "signed-out", signInFailed: false });
   const membership = ref<Membership>({ type: "none" });
-  /** 所属がなくなったのに、端末のキャッシュに残したグループの内容を消せていない（ui.md S-35）。 */
+  /** 所属がなくなったのに、端末のキャッシュに残したグループの内容を消せていない（ui.md S-35・S-02）。 */
   const groupDataLeft = ref(false);
   /** 所属がなくなって反映されなかったチェックの数（ui.md S-35）。 */
   const lostChecks = ref(0);
-  let cacheClearFailed = false;
+  let launchClearing: LaunchClearing = "not-requested";
 
   let loading: Promise<void> | undefined;
 
@@ -64,16 +68,13 @@ export const useSessionStore = defineStore("session", () => {
   async function load() {
     try {
       const services = await appServices();
-      const clearing = await services.cache.clearIfRequested();
-      cacheClearFailed = clearing.type === "failed";
-      if (clearing.type !== "not-requested")
-        lostChecks.value = clearing.lostChecks;
+      launchClearing = await services.cache.clearIfRequested();
       auth.value = await resumeSession(services.auth, services.users);
       if (auth.value.type === "signed-in") {
         const uid = auth.value.user.uid;
         await applyMembership(
           await services.groups.findMembership(uid),
-          await deviceHoldsGroupData(uid),
+          await mayHoldOnDevice(uid),
         );
       }
       phase.value = "ready";
@@ -105,65 +106,80 @@ export const useSessionStore = defineStore("session", () => {
     const uid = auth.value.user.uid;
     await applyMembership(
       await (await appServices()).groups.confirmMembership(uid),
-      await deviceHoldsGroupData(uid),
+      await mayHoldOnDevice(uid),
     );
   }
 
-  async function deviceHoldsGroupData(uid: UserUid) {
+  async function mayHoldOnDevice(uid: UserUid) {
     const { cache, device } = await appServices();
-    return (
-      holdsGroupData(membership.value) ||
-      cache.holdsGroupData() ||
-      device.readSavedLists(uid).size > 0 ||
-      device.readRecords(uid).length > 0
-    );
+    return mayHoldGroupData({
+      wasInGroup: holdsGroupData(membership.value),
+      marked: cache.holdsGroupData(),
+      savedLists: device.readSavedLists(uid).size,
+      records: device.readRecords(uid).length,
+    });
   }
 
   /**
    * 所属がなくなっていれば、端末に残したグループの内容を消してから反映する（FR-007、ui.md S-35）。
    * キャッシュを消すときは読み込み直し、次の起動で消してから所属を読み直すので、ここからは戻らない。
    */
-  async function applyMembership(next: Membership, hadGroup: boolean) {
+  async function applyMembership(next: Membership, mayHold: boolean) {
     const { cache } = await appServices();
-    switch (groupDataOnDevice(next, hadGroup, cacheClearFailed)) {
-      case "clear": {
-        const lost = await countLostChecks();
-        await forgetDeviceRecords();
-        if (cache.requestClear(lost)) {
+    const stillInGroup = holdsGroupData(next);
+    switch (groupDataOnDevice(stillInGroup, mayHold, launchClearing)) {
+      case "keep":
+        if (stillInGroup) cache.markHoldingGroupData();
+        break;
+      case "clear":
+        await forgetGroupRecords(next);
+        if (cache.requestClear()) {
           notifyOtherTabs();
           return restartApp();
         }
-        lostChecks.value = lost;
         groupDataLeft.value = true;
         break;
-      }
       case "cannot-clear":
-        lostChecks.value = await countLostChecks();
-        await forgetDeviceRecords();
+        await forgetGroupRecords(next);
         groupDataLeft.value = true;
-        break;
-      case "keep":
-        if (holdsGroupData(next)) cache.markHoldingGroupData();
         break;
     }
+    lostChecks.value = cache.lostChecks();
     membership.value = next;
   }
 
-  /** 記録を消す前に数え、次の起動の S-35 へ持ち越す。 */
-  async function countLostChecks() {
-    if (auth.value.type !== "signed-in") return 0;
-    const { device } = await appServices();
-    const { lostCheckCount } = await import("./sync-checks");
-    return lostCheckCount(device.readRecords(auth.value.user.uid));
+  /** 外されたなら、反映されなかったチェックを数えて S-35 へ持ち越してから、記録を消す。 */
+  async function forgetGroupRecords(next: Membership) {
+    if (next.type === "lost" && auth.value.type === "signed-in") {
+      const { cache, device } = await appServices();
+      const { lostCheckCount } = await import("./sync-checks");
+      cache.addLostChecks(
+        lostCheckCount(device.readRecords(auth.value.user.uid)),
+      );
+    }
+    await forgetDeviceRecords();
+  }
+
+  /**
+   * 自分で抜けた・グループの削除を終えた後。サーバーの操作は終わっているので、端末の後始末に失敗しても
+   * 所属のない状態へ進み、消せていないことを示す。
+   */
+  async function afterGroupGone() {
+    try {
+      await applyMembership({ type: "none" }, true);
+    } catch {
+      groupDataLeft.value = true;
+      membership.value = { type: "none" };
+    }
   }
 
   /** S-35 の［はじめに戻る］。端末のグループの内容は、外れたと分かったときに消している。 */
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    membership.value = await clearLostMembership(
-      (await appServices()).groups,
-      auth.value.user.uid,
-    );
+    const { groups, cache } = await appServices();
+    membership.value = await clearLostMembership(groups, auth.value.user.uid);
+    cache.forgetLostChecks();
+    lostChecks.value = 0;
   }
 
   /** グループの削除を始めた後。続きを消し終えるまで、起動すると S-33 を開く（ADR 0021、ui.md 3.3）。 */
@@ -173,7 +189,7 @@ export const useSessionStore = defineStore("session", () => {
 
   /** グループの削除を終えた後。同じ書き込みが所属の印を消している（ADR 0021）。端末に残した内容を消す。 */
   async function groupDeleted() {
-    await applyMembership({ type: "none" }, true);
+    await afterGroupGone();
   }
 
   /** アカウントの削除の前に、Google の画面でログインし直す（FR-009）。 */
@@ -224,7 +240,7 @@ export const useSessionStore = defineStore("session", () => {
 
   /** 自分で脱退した後。脱退のトランザクションが所属の印も消す（ADR 0010）。端末に残した内容を消す。 */
   async function leftGroup() {
-    await applyMembership({ type: "none" }, true);
+    await afterGroupGone();
   }
 
   /**
@@ -235,8 +251,9 @@ export const useSessionStore = defineStore("session", () => {
     try {
       await forgetDeviceRecords();
       const services = await appServices();
-      // ログアウトでキャッシュを消せなくても、次の起動で消す。
-      services.cache.requestClear(0);
+      // ログアウトでキャッシュを消せなかったときのため。頼みを残せなくても、所属していた印があれば、
+      // 次にログインした利用者に所属がないと分かったときに消す。
+      services.cache.requestClear();
       await services.auth.signOut();
     } finally {
       notifyOtherTabs();
