@@ -23,12 +23,13 @@ describe("QuickAddBar（ui.md S-12）", () => {
   it("候補を閉じた後も、入力すると候補を開き直す", async () => {
     const wrapper = bar();
     const input = wrapper.get("input");
+    const suggestions = () => wrapper.find("[aria-label='スーパーの定番']");
     await input.trigger("focus");
-    expect(wrapper.find("section").exists()).toBe(true);
+    expect(suggestions().exists()).toBe(true);
     await wrapper.get("[aria-label='候補を閉じる']").trigger("click");
-    expect(wrapper.find("section").exists()).toBe(false);
+    expect(suggestions().exists()).toBe(false);
     await input.setValue("牛");
-    expect(wrapper.find("section").exists()).toBe(true);
+    expect(suggestions().exists()).toBe(true);
     wrapper.unmount();
   });
 

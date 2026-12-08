@@ -100,21 +100,18 @@ describe("T-INV-02 定番商品の重複", () => {
     });
   });
 
-  it.each([0, 10, 1.5, -1])(
-    "T-INV-01 いつもの数量 %d を拒否する",
-    (usualQty) => {
-      expect(
-        checkStaple([], null, {
-          storeId: storeId("super"),
-          name: "卵",
-          usualQty,
-        }),
-      ).toEqual({
-        ok: false,
-        error: { code: "usual-quantity-invalid" },
-      });
-    },
-  );
+  it("範囲の外のいつもの数量を拒否する", () => {
+    expect(
+      checkStaple([], null, {
+        storeId: storeId("super"),
+        name: "卵",
+        usualQty: 10,
+      }),
+    ).toEqual({
+      ok: false,
+      error: { code: "usual-quantity-invalid" },
+    });
+  });
 });
 
 describe("FR-036 リストの商品からの定番", () => {

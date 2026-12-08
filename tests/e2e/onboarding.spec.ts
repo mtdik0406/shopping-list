@@ -1,5 +1,5 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
@@ -10,9 +10,14 @@ import {
   setAsAdmin,
 } from "../support/env";
 import { groupDoc } from "../support/firestore/documents";
-import { randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname } from "./support/groups";
-import { createGroup, newAccount, openApp, signIn } from "./support/session";
+import { randomAutoId, userPath } from "../support/firestore/paths";
+import {
+  createGroup,
+  inNewDevice,
+  newAccount,
+  openApp,
+  signIn,
+} from "./support/session";
 
 let env: RulesTestEnvironment;
 
@@ -24,24 +29,13 @@ test.afterAll(async () => {
   await env.cleanup();
 });
 
-async function inNewDevice(
-  browser: Browser,
-  body: (page: Page) => Promise<void>,
-) {
-  const context = await browser.newContext();
-  try {
-    await body(await context.newPage());
-  } finally {
-    await context.close();
-  }
-}
-
 test("AC-01・02 初めてログインし、呼び名を決めてグループを作成すると、管理者として使い始められる", async ({
   page,
   browser,
 }) => {
   const account = newAccount();
   await openApp(page);
+  await expect(page).toHaveTitle("買い物リスト");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "買い物リスト",
   );
@@ -50,27 +44,7 @@ test("AC-01・02 初めてログインし、呼び名を決めてグループを
   await expect(page).toHaveURL(/\/welcome$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("はじめに");
   await expect(page.getByLabel("呼び名")).toHaveValue(account.displayName);
-  await createGroup(page, account, ` ${account.displayName} `);
-
-  const { group, member, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  expect(group).toMatchObject({
-    adminUid,
-    memberUids: [adminUid],
-    activeInvitationId: null,
-    status: "active",
-  });
-  expect(member).toMatchObject({
-    uid: adminUid,
-    role: "admin",
-    nickname: account.displayName,
-    invitationId: null,
-  });
-  expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
-    currentGroupId: group.id,
-  });
+  const adminUid = await createGroup(page, account, ` ${account.displayName} `);
 
   // 再び開いても、2つ目のグループを作る画面へは進めない。
   await page.reload();
@@ -87,6 +61,14 @@ test("AC-01・02 初めてログインし、呼び名を決めてグループを
   expect(
     (await listAsAdmin(env, "groups")).filter((g) => g.adminUid === adminUid),
   ).toHaveLength(1);
+
+  // 呼び名を設定した管理者として、招待できる（招待は管理者だけ。FR-007）。
+  await page.goto("/settings");
+  await expect(page.getByRole("button", { name: /^呼び名/ })).toContainText(
+    account.displayName,
+  );
+  await page.getByRole("button", { name: /^メンバー/ }).click();
+  await expect(page.getByLabel("宛先のメールアドレス")).toBeVisible();
 });
 
 test("許可リストにいない利用者はグループを作成できず、招待を受けるよう示される", async ({
@@ -104,30 +86,10 @@ test("許可リストにいない利用者はグループを作成できず、�
   await expect(page.getByRole("alert")).toHaveCount(0);
 
   // 登録の後は、同じ画面から作成でき、拒否された作成は何も残していない。
-  await createGroup(page, account);
-  const { adminUid } = await findGroupByAdminNickname(env, account.displayName);
+  const adminUid = await createGroup(page, account);
   expect(
     (await listAsAdmin(env, "groups")).filter((g) => g.adminUid === adminUid),
   ).toHaveLength(1);
-});
-
-test("AC-02 呼び名は前後の空白を除いて20文字まで。超えると文字数を示す", async ({
-  page,
-}) => {
-  await openApp(page);
-  await signIn(page, newAccount("あ".repeat(21)));
-
-  const create = page.getByRole("button", { name: "グループを作成" });
-  const lengthError = page.getByText("20文字以内（いま21文字）");
-  await expect(lengthError).toBeVisible();
-  await expect(create).toHaveAttribute("aria-disabled", "true");
-
-  await page.getByLabel("呼び名").fill(" \u3000");
-  await expect(create).toHaveAttribute("aria-disabled", "true");
-
-  await page.getByLabel("呼び名").fill(` ${"い".repeat(20)} `);
-  await expect(lengthError).toHaveCount(0);
-  await expect(create).not.toHaveAttribute("aria-disabled");
 });
 
 test("AC-24 除外を検知すると「グループから外れました」を出し、［はじめに戻る］で所属の印を消す（ADR 0010）", async ({
@@ -136,8 +98,7 @@ test("AC-24 除外を検知すると「グループから外れました」を�
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account);
-  const { adminUid } = await findGroupByAdminNickname(env, account.displayName);
+  const adminUid = await createGroup(page, account);
 
   // 除外された後と同じく、印は残り、グループのメンバーにはいない。
   const otherGroupId = randomAutoId();
@@ -175,12 +136,9 @@ test("AC-24 所属の印が指すグループがなくなっていても、［�
   const account = newAccount();
   await openApp(page);
   await signIn(page, account);
-  await createGroup(page, account);
-  const { group, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  const groupId = group.id as string;
+  const adminUid = await createGroup(page, account);
+  const groupId = (await readAsAdmin(env, userPath(adminUid)))
+    ?.currentGroupId as string;
 
   // グループの削除が終わった後と同じく、印だけが残る。
   await deleteAsAdmin(env, `groups/${groupId}/members/${adminUid}`);

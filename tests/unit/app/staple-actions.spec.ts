@@ -1,15 +1,7 @@
 // 定番の登録・編集の結果の扱い（RISK-08：拒否を成功として扱わない）と、待つ間に画面を離れたときの扱い。
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { stapleId, storeId } from "../domain/ids";
@@ -47,16 +39,6 @@ const stores: StoreOption[] = [
   { id: storeId("s1"), name: "スーパー" as StoreName, iconKey: null },
   { id: storeId("s2"), name: "ドラッグストア" as StoreName, iconKey: null },
 ];
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-  document.documentElement.style.setProperty("--dur-toast", "3200ms");
-});
 
 beforeEach(() => {
   setActivePinia(createPinia());

@@ -224,17 +224,22 @@ describe("定番", () => {
       `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/卵`)}`,
     );
     await assertFails(updateDoc(ref, { name: "" }));
-    await assertFails(updateDoc(ref, { usualQty: 10 }));
-    await assertSucceeds(updateDoc(ref, { name: "卵", usualQty: 9 }));
+    await assertSucceeds(updateDoc(ref, { name: "卵" }));
   });
 
-  it("いつもの数量は 1〜9 の整数だけ", async () => {
+  it("いつもの数量は 1〜9 の整数だけ。変更でも同じ", async () => {
     const s = await sharedList(env);
     await assertSucceeds(rawStaple(s, "卵", 1));
     await assertSucceeds(rawStaple(s, "米", 9));
     await assertFails(rawStaple(s, "塩", 0));
     await assertFails(rawStaple(s, "酢", 10));
     await assertFails(rawStaple(s, "油", 1.5));
+    const ref = doc(
+      s.a,
+      `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/卵`)}`,
+    );
+    await assertFails(updateDoc(ref, { usualQty: 10 }));
+    await assertSucceeds(updateDoc(ref, { usualQty: 9 }));
   });
 
   it("変更で購入先と正規化後の名前は変えられない（新しい文書へ移す）", async () => {
