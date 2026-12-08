@@ -12,7 +12,7 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import { showToast } from "@/shared/components/toast";
-import { pendingCheckCount } from "../providers/pending-checks";
+import { openCheckCount } from "../providers/sync-checks";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
@@ -91,8 +91,8 @@ async function saveNickname(input: string) {
 }
 
 const logoutMessage = computed(() =>
-  pendingCheckCount.value > 0
-    ? `送信していないチェック ${String(pendingCheckCount.value)}件は失われます`
+  openCheckCount.value > 0
+    ? `送信していないチェック ${String(openCheckCount.value)}件は失われます`
     : undefined,
 );
 

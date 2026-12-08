@@ -72,6 +72,15 @@ function repository() {
     undoAddition: vi.fn(() => Promise.resolve(ok(undefined))),
     editItem: vi.fn(() => Promise.resolve(ok(itemId("i9")))),
     deleteItem: vi.fn(() => Promise.resolve(ok(undefined))),
+    observeCachedItems: vi.fn(() => () => undefined),
+    readCheckResult: vi.fn(() =>
+      Promise.resolve({
+        type: "readable",
+        lastOpId: null,
+        list: "active",
+      } as const),
+    ),
+    waitForPendingWrites: vi.fn(() => Promise.resolve()),
   } satisfies ShoppingListRepository;
 }
 
@@ -86,7 +95,9 @@ describe("購入チェック（FR-024）", () => {
       "x1",
     );
     expect(result.ok).toBe(true);
-    if (result.ok) expect(await result.value).toEqual({ type: "confirmed" });
+    if (!result.ok) throw new Error("書き込まなかった");
+    expect(result.value.opId).toBe("a:x1");
+    expect(await result.value.outcome).toEqual({ type: "confirmed" });
     expect(lists.readServerState).not.toHaveBeenCalled();
     expect(lists.setPurchased).toHaveBeenCalledWith(
       "g1",
@@ -145,7 +156,7 @@ describe("拒否された購入チェック（FR-034・037、ADR 0016）", () =>
         item,
       );
       if (!result.ok) throw new Error("書き込まなかった");
-      expect(await result.value).toEqual(outcome);
+      expect(await result.value.outcome).toEqual(outcome);
       expect(lists.readServerState).toHaveBeenCalledWith("g1", "l1");
     },
   );
@@ -163,7 +174,7 @@ describe("拒否の後にリストを読めないとき", () => {
       item,
     );
     if (!result.ok) throw new Error("書き込まなかった");
-    expect(await result.value).toEqual({
+    expect(await result.value.outcome).toEqual({
       type: "unreflected",
       reason: "unknown",
     });

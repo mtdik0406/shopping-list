@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import type { Services } from "./services";
 import type { AuthState } from "@/features/auth/application/auth-gateway";
 import { resumeSession } from "@/features/auth/application/session";
@@ -102,12 +102,19 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   /**
-   * 端末の保存データを消してログアウトし、restartAt から読み込み直す。
+   * 端末の保存データ（Firestore のキャッシュと操作記録）を消してログアウトし、restartAt から読み込み直す。
    * 途中で失敗しても Firestore は止まっているので、成否にかかわらず読み込み直す。
    */
   async function signOut(restartAt: string) {
     try {
-      await (await appServices()).auth.signOut();
+      const services = await appServices();
+      const { stopFollowing } = await import("./prefetch");
+      const { clearSyncChecks } = await import("./sync-checks");
+      stopFollowing();
+      clearSyncChecks();
+      // 操作記録には商品名が残るので、Firestore のキャッシュと一緒に消す。
+      services.device.clear();
+      await services.auth.signOut();
     } finally {
       window.location.replace(restartAt);
     }
@@ -127,3 +134,21 @@ export const useSessionStore = defineStore("session", () => {
     signOut,
   };
 });
+
+/** 所属している間は、オフラインで開けるよう利用中のリストを先読みする（requirements.md 第2章）。 */
+export function prefetchWhileMember(
+  session: ReturnType<typeof useSessionStore>,
+) {
+  watch(
+    () =>
+      [
+        session.auth.type === "signed-in" ? session.auth.user.uid : undefined,
+        session.membership.type === "member"
+          ? session.membership.groupId
+          : undefined,
+      ] as const,
+    async ([uid, groupId]) => {
+      (await import("./prefetch")).followGroup(uid, groupId);
+    },
+  );
+}
