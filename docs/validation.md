@@ -203,8 +203,14 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 - アカウントの削除：
   - Firestore：`PASS`。一般メンバーは脱退の後、管理者はグループの削除の後にだけ`users`を消せ、呼び名と`users`は残らない。
   - Authentication：Auth Emulatorで、削除するとアカウントが消え、同じ端末はトークンを更新できないことを確かめた。再認証の要求（ログインからの経過時間を作れない）と、削除の前に発行したIDトークンが期限まで使えるかは`NOT_RUN`。
-- 保持仕様の列挙と30日以内の削除の判定：`NOT_RUN`。
-- `NOT_RUN`の分担：保持仕様の列挙は公式資料で調べる。ブラウザでの中断は本実装のE2Eで確かめる。本番での確認は公開の前に利用者が行う。
+- 保持仕様（公式資料、2026-12-08 確認）：
+  - Google Cloud のデータ削除：稼働中のシステムからはおおむね2か月、バックアップからは6か月以内（最長約180日）で消す。30日以内とは書かれていない（https://docs.cloud.google.com/docs/security/deletion 、Cloud Data Processing Addendum 6.1 https://cloud.google.com/terms/data-processing-addendum ）。
+  - Firebase Authentication：利用者の削除後、稼働中のシステムとバックアップから180日以内に消す。ログの IP アドレスは数週間保持する（https://firebase.google.com/support/privacy ）。
+  - Firestore（PITR なし）：過去1時間の版は読み出せ、過ぎるとプロジェクトからは読み出せない（https://firebase.google.com/docs/firestore/pitr ）。
+  - Cloud Logging：Data Access 監査ログ（Firestore の読み書き）と Identity Platform の操作ログは既定で無効。有効にすると `_Default`（既定30日）に入り、認証トークン（メールアドレスを含みうる）が残りうる。Admin Activity 監査ログは `_Required` に400日残るが、管理の操作だけを記録する（https://docs.cloud.google.com/logging/docs/audit 、https://docs.cloud.google.com/firestore/native/docs/audit-logging 、https://docs.cloud.google.com/identity-platform/docs/activity-logging ）。
+  - Hosting：アプリは利用者の個人データを Hosting に置かない。Hosting の保持仕様は調べていない。
+- 30日以内の削除の判定：`FAIL`（基盤の仕様による）。既定の設定でも、Google のバックアップに最長約180日残る。利用者が承認し、制約として受け入れた（`requirements.md` NFR-006）。Data Access 監査ログと Identity Platform の操作ログは無効のままにする。
+- `NOT_RUN`の分担：ブラウザでの中断は本実装のE2Eで確かめる。本番での確認は公開の前に利用者が行う。
 - 試験がRulesの条件を確かめていることを、条件を外した版で確かめた。外した条件：始まりの`memberUids`、相手のメンバー文書の削除、招待の宛先の削除、始める人が管理者、削除中の読み取り・削除が管理者だけで削除中だけ、`users`の削除の所属。
 - 残余リスク・未解決の条件（受け入れはADR 0021）：
   - 配下が空になったことをRulesで確かめられない。管理者の端末が空を確かめる前にグループの文書を消すと、配下は誰も読めず消せなくなる。リストの文書を商品より先に消すことも、Rulesは拒否しない。
@@ -235,7 +241,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 | 03     | 終了と通常編集の原子性                         | 01       | Emulator：PASS／本番・実機：NOT_RUN                                                   | 終了後更新0件                                                      |
 | 04     | 画面反映1秒目標                                | 03       | NOT_RUN                                                                               | 条件付実測                                                         |
 | 05     | Spark無料運用                                  | 05       | NOT_RUN                                                                               | 使用量見積/監視/課金承認                                           |
-| 06     | アカウント削除・30日目標                       | 04       | Emulator：Firestore PASS／再認証・保持仕様・本番：NOT_RUN                             | データ/ログ保持確認                                                |
+| 06     | アカウント削除・30日目標                       | 04       | Emulator：Firestore PASS／30日目標：FAIL（制約として承認）／再認証・本番：NOT_RUN     | データ/ログ保持確認                                                |
 | 07     | 権限剥奪・キャッシュ                           | 02/03/04 | PoC-02・04 Emulator：PASS／本番・実機：NOT_RUN／PoC-03：NOT_RUN                       | サーバー拒否/再接続時無効化                                        |
 | 08     | 定番商品の同時登録・名称変更・購入先変更の重複 | 01       | Emulator：PASS／本番・実機：NOT_RUN                                                   | 重複0件/拒否通知                                                   |
 | 09     | 利用中リストの削除と遅延操作                   | 01/04    | PoC-01 Emulator：PASS（画面は NOT_RUN）／本番・実機：NOT_RUN／PoC-04：P01-08による    | 削除後更新0件/残存0件/通知                                         |
