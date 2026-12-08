@@ -54,12 +54,12 @@ export function useQuickAdd(
     flash.value = undefined;
   });
 
-  function addedMessage({ outcome }: AddedToList, view: AssigneeView): string {
+  function addedMessage({ outcome }: AddedToList): string {
     if (outcome.type === "added") return `${outcome.name} を追加`;
     if (outcome.type === "already-applied") return "追加しました";
     const merged = `${outcome.name} ×${String(outcome.quantity)}（合算）`;
     // 合算した行が今の担当の表示に出ないときだけ、担当を付ける（ui.md S-12）。
-    if (inView(outcome, view)) return merged;
+    if (inView(outcome, assigneeView.value)) return merged;
     const name = assigneeName(
       labelAssignee(outcome.assigneeUid, viewerUid, members.value ?? []),
     );
@@ -72,9 +72,7 @@ export function useQuickAdd(
     adding.add(key);
     const submitted = quickText.value;
     const shown = whileShown();
-    // 光らせる行と担当の表示は、待つ間に表示を切り替えても、追加した時点の表示で決める。
-    const view = assigneeView.value;
-    const assigneeUid = defaultAssignee(view, viewerUid);
+    const assigneeUid = defaultAssignee(assigneeView.value, viewerUid);
     let result;
     try {
       result = await sentAdditions.track(
@@ -113,11 +111,11 @@ export function useQuickAdd(
     addError.value = undefined;
     if (quickText.value === submitted) quickText.value = "";
     const added = result.value;
-    const flashed = itemToFlash(added.outcome, assigneeUid, view);
+    const flashed = itemToFlash(added.outcome, assigneeUid, assigneeView.value);
     if (flashed !== undefined)
       flash.value = { itemId: flashed, seq: (flash.value?.seq ?? 0) + 1 };
     showToast(
-      addedMessage(added, view),
+      addedMessage(added),
       added.outcome.type === "already-applied"
         ? undefined
         : { label: "取り消す", run: () => void undo(added, name) },

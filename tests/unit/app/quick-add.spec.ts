@@ -108,10 +108,20 @@ describe("追加を待つ間に別のリストに移ったとき", () => {
 });
 
 describe("追加を待つ間に担当の表示を切り替えたとき", () => {
-  it("追加した時点の表示に出る行なら光らせる", async () => {
+  it("結果が届いた時点の表示に行が出なければ光らせない", async () => {
     const { quickAdd, view, added } = setUp();
     const adding = quickAdd.add("牛乳", null);
     view.value = { type: "member", uid: b };
+    added();
+    await adding;
+
+    expect(quickAdd.flash.value).toBeUndefined();
+  });
+
+  it("結果が届いた時点の表示に行が出れば光らせる", async () => {
+    const { quickAdd, view, added } = setUp();
+    const adding = quickAdd.add("牛乳", null);
+    view.value = { type: "all" };
     added();
     await adding;
 

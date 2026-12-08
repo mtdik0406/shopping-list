@@ -59,8 +59,8 @@ type AdditionOutcome =
   | { readonly type: "already-applied" };
 
 /**
- * 追加・合算した行のうち、光らせる行（ui.md S-12）。view は追加した時点の表示。表示に出ない行を光らせると、
- * 後で表示を切り替えたときに光るので、出る行だけにする。合算は今の担当を変えない（FR-020）ので、その担当で決める。
+ * 追加・合算した行のうち、光らせる行（ui.md S-12）。view は結果が届いた時点の表示。表示に出ない行を光らせると、
+ * 後で表示を切り替えたときに光るので、出る行だけにする。新しい行は追加した担当、合算は今の担当（FR-020）で決める。
  */
 export function itemToFlash(
   outcome: AdditionOutcome,

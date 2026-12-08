@@ -146,7 +146,7 @@ describe("追加した行を光らせるか（ui.md S-12）", () => {
   const self = { type: "member", uid: a } as const;
   const id = itemId("牛乳");
 
-  it("新しく追加した行は、その担当が追加した時点の表示に出るときだけ光らせる", () => {
+  it("新しく追加した行は、追加した担当が結果の届いた時点の表示に出るときだけ光らせる", () => {
     const added = { type: "added", itemId: id } as const;
     expect(itemToFlash(added, a, self)).toBe(id);
     expect(itemToFlash(added, a, { type: "member", uid: b })).toBeUndefined();
