@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 作業ブランチの変更が pnpm run check を通るまで、作業を終えさせない。
-# Rules とその試験を変えたときは、pnpm run test:rules も通るまで終えさせない。
+# Rules の試験の結果を左右するファイルを変えたときは、関係する Rules の試験も通るまで終えさせない。
 set -euo pipefail
 
 input=$(cat)
