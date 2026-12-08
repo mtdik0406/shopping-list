@@ -109,6 +109,18 @@ test("AC-20・21 保存済みのリストは再読み込みしてもオフライ
     .toBe(3);
   expect(await seeded.item("牛乳")).toMatchObject({ purchased: true });
   expect(await seeded.item("卵")).toMatchObject({ purchased: false });
+  // 元に戻したチェックの記録も、結果が決まれば端末から消える。
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          Object.keys(localStorage).filter((key) =>
+            key.startsWith("shopping-list:sync-records:"),
+          ),
+        ),
+      { timeout: 30_000 },
+    )
+    .toEqual([]);
   await expect(
     page.getByText(/件 (反映されていません|反映を確かめられません)/),
   ).toHaveCount(0);

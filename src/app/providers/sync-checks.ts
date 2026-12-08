@@ -24,8 +24,6 @@ const connection = useOffline();
 
 // 照合が通信の不調で決まらなかった記録を、自動で照合し直す間隔（ui.md 6.1「送信失敗」）。
 const RETRY_INTERVAL_MS = 30_000;
-// 送信待ちが残っていて決めなかった記録を、照合し直すまでの時間。
-const PENDING_RETRY_MS = 5_000;
 // オンラインと判定していても通じないことがある（ADR 0016）。この間に確定しなければ、送れていないものとして示す。
 const QUEUE_AFTER_MS = 3_000;
 
@@ -79,12 +77,8 @@ function reconcile(): Promise<void> {
 function scheduleRetry() {
   if (retryTimer !== undefined) clearTimeout(retryTimer);
   retryTimer = undefined;
-  const open = recordsToReconcile(records.value, inFlight);
-  if (open.length === 0) return;
-  const delay = open.some((r) => r.state === "pending")
-    ? PENDING_RETRY_MS
-    : RETRY_INTERVAL_MS;
-  retryTimer = setTimeout(() => void reconcile(), delay);
+  if (records.value.some((r) => r.state === "failed"))
+    retryTimer = setTimeout(() => void reconcile(), RETRY_INTERVAL_MS);
 }
 
 watch(connection, (offline) => {

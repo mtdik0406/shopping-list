@@ -4,7 +4,6 @@ import {
   type DocumentReference,
   type DocumentSnapshot,
   type Firestore,
-  getDocFromCache,
   getDocFromServer,
   getDocsFromServer,
   increment,
@@ -307,9 +306,6 @@ export function firestoreShoppingListRepository(
 
     async readCheckResult(groupId, listId, itemId) {
       const ref = doc(listRef(groupId, listId), "items", itemId);
-      // 起動の直後は、前の起動の送信待ちを waitForPendingWrites が数えないことがあったので、商品ごとにも確かめる。
-      const cached = await getDocFromCache(ref).catch(() => undefined);
-      if (cached?.metadata.hasPendingWrites) return { type: "pending" };
       let lastOpId: string | null;
       try {
         const item = await getDocFromServer(ref);

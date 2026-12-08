@@ -50,9 +50,7 @@ export type CheckResult =
   | { readonly type: "unreflected"; readonly reason: UnreflectedReason }
   | { readonly type: "unknown" }
   | { readonly type: "no-access" }
-  | { readonly type: "failed" }
-  /** この端末の書き込みがまだ届いていない。決めずに、次の照合に回す。 */
-  | { readonly type: "pending" };
+  | { readonly type: "failed" };
 
 /** 前の起動の記録を照合するときに、サーバーから読んだ値。 */
 export type ServerView =
@@ -62,8 +60,7 @@ export type ServerView =
       readonly lastOpId: string | null;
       readonly list: ListServerState;
     }
-  | { readonly type: "no-access" }
-  | { readonly type: "pending" };
+  | { readonly type: "no-access" };
 
 function isOpen(record: SyncRecord): boolean {
   return (
@@ -109,8 +106,6 @@ export function settleCheck(
         return [];
       case "failed":
         return [{ ...r, state: "failed" }];
-      case "pending":
-        return [r];
       case "unreflected":
         return r.reverted
           ? []
@@ -127,7 +122,7 @@ export function settleCheck(
  * それ以外は不明とする。
  */
 export function judgeRecorded(opId: OpId, view: ServerView): CheckResult {
-  if (view.type !== "readable") return view;
+  if (view.type === "no-access") return view;
   if (view.lastOpId === opId) return { type: "confirmed" };
   if (view.list === "active") return { type: "unknown" };
   return { type: "unreflected", reason: unreflectedReason(view.list) };
@@ -150,12 +145,18 @@ export function queueOpen(
   );
 }
 
-/** 照合する記録。この起動で送り、SDK の結果を待っているものは除く。 */
+/**
+ * 照合する記録。この起動で送り、SDK の結果を待っているものは除く。
+ * 元に戻したチェックも、記録を消すために照合する。
+ */
 export function recordsToReconcile(
   records: readonly SyncRecord[],
   inFlight: ReadonlySet<string>,
 ): SyncRecord[] {
-  return records.filter((r) => isOpen(r) && !inFlight.has(r.opId));
+  return records.filter(
+    (r) =>
+      (r.state === "pending" || r.state === "failed") && !inFlight.has(r.opId),
+  );
 }
 
 function unsentRecords(records: readonly SyncRecord[]) {

@@ -98,7 +98,6 @@ describe("結果の当て方（ui.md 6.1）", () => {
     [{ type: "confirmed" } as const, []],
     [{ type: "no-access" } as const, []],
     [{ type: "failed" } as const, [["failed", null]]],
-    [{ type: "pending" } as const, [["pending", null]]],
     [
       { type: "unreflected", reason: "deleted" } as const,
       [["unreflected", "deleted"]],
@@ -151,12 +150,9 @@ describe("前の起動の記録の決め方（ADR 0016）", () => {
     );
   });
 
-  it("読めない・送信待ちが残るときは、そのまま返す", () => {
+  it("商品を読めないときは、所属がないものとする", () => {
     expect(judgeRecorded(opId, { type: "no-access" })).toEqual({
       type: "no-access",
-    });
-    expect(judgeRecorded(opId, { type: "pending" })).toEqual({
-      type: "pending",
     });
   });
 });
@@ -190,10 +186,10 @@ describe("送れていないチェックの数え方", () => {
     expect(countOpen(records)).toBe(4);
   });
 
-  it("照合するのは、結果の決まっていない、SDK の結果を待っていない記録", () => {
+  it("照合するのは、結果の決まっていない、SDK の結果を待っていない記録（元に戻したものも消すために照合する）", () => {
     expect(
       recordsToReconcile(records, new Set(["a:1"])).map((r) => r.opId),
-    ).toEqual(["a:2", "a:3", "a:5"]);
+    ).toEqual(["a:2", "a:3", "a:4", "a:5"]);
   });
 
   it("帯の状態", () => {

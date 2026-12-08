@@ -95,6 +95,23 @@ describe("前の起動の記録の照合（ADR 0016）", () => {
   });
 });
 
+describe("利用者ごとの記録", () => {
+  it("ほかの利用者の記録は、照合も確認もしない", async () => {
+    const b = uid("b");
+    stored.set(b, [previous("b:1")]);
+    stored.set(a, [{ ...previous("a:1"), state: "unknown" }]);
+    const sync = await load();
+
+    sync.startSyncChecks(a);
+    sync.acknowledgeChecks(sync.syncState.value.unknown);
+    await vi.waitFor(() => {
+      expect(stored.get(a)).toEqual([]);
+    });
+    expect(stored.get(b)).toEqual([previous("b:1")]);
+    expect(services.lists.readCheckResult).not.toHaveBeenCalled();
+  });
+});
+
 describe("この起動のチェック", () => {
   it("確定しないまま時間が過ぎたら未送信として示し、確定したら記録を消す", async () => {
     const sync = await load();
