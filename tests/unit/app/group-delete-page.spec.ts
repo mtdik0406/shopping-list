@@ -20,7 +20,7 @@ const services = vi.hoisted(() => ({
     countContents: vi.fn(),
     startDeletion: vi.fn(),
     finishDeletion: vi.fn(),
-    findMembership: vi.fn(),
+    confirmMembership: vi.fn(),
   },
   device: { clear: vi.fn() },
 }));
@@ -110,7 +110,7 @@ describe("S-33 グループ削除の完了", () => {
   it("続きを消せず、所属の印が残っていれば、成功を示さずに続きを削除できるようにする", async () => {
     signIn({ type: "deleting", groupId: GROUP });
     services.groups.finishDeletion.mockRejectedValue(new Error("unavailable"));
-    services.groups.findMembership.mockResolvedValue({
+    services.groups.confirmMembership.mockResolvedValue({
       type: "deleting",
       groupId: GROUP,
     });
@@ -130,12 +130,30 @@ describe("S-33 グループ削除の完了", () => {
     wrapper.unmount();
   });
 
+  it("始めた後に続きが失敗し、所属を確かめられなければ、続きを削除できるようにする", async () => {
+    signIn({ type: "member", groupId: GROUP });
+    services.groups.finishDeletion.mockRejectedValue(new Error("unavailable"));
+    services.groups.confirmMembership.mockRejectedValue(
+      new Error("unavailable"),
+    );
+    const { wrapper } = await openPage();
+    await getByLabel(wrapper, "元に戻せないことを確認").setValue(true);
+    await getButton(wrapper, "グループを削除").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.get("[role=status]").text()).toBe(
+      "削除を終えられませんでした",
+    );
+    expect(getButton(wrapper, "続きを削除").exists()).toBe(true);
+    wrapper.unmount();
+  });
+
   it("続きが失敗しても、別の端末で消し終えていれば、はじめにへ移る", async () => {
     const session = signIn({ type: "deleting", groupId: GROUP });
     services.groups.finishDeletion.mockRejectedValue(
       new Error("permission-denied"),
     );
-    services.groups.findMembership.mockResolvedValue({ type: "none" });
+    services.groups.confirmMembership.mockResolvedValue({ type: "none" });
     const { wrapper, router } = await openPage();
 
     await vi.waitFor(() => {

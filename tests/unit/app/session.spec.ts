@@ -22,6 +22,9 @@ const services = vi.hoisted(() => {
     users: { register: () => Promise.resolve() },
     groups: {
       findMembership: () => Promise.resolve(services.membership.current),
+      confirmMembership: vi.fn(() =>
+        Promise.resolve(services.membership.current),
+      ),
     },
     device: {
       readSavedLists: () => saved,
@@ -71,5 +74,20 @@ describe("所属がなくなったときの端末のグループの内容", () =
     const session = useSessionStore();
     await session.ensureLoaded();
     expect(services.saved.size).toBe(1);
+  });
+});
+
+describe("所属の読み直し", () => {
+  it("サーバーで確かめられなければ、端末の古い所属で置き換えない", async () => {
+    const session = useSessionStore();
+    serverSays({ type: "member", groupId: GROUP });
+    await session.ensureLoaded();
+    session.groupDeletionStarted(GROUP);
+
+    services.groups.confirmMembership.mockRejectedValueOnce(
+      new Error("unavailable"),
+    );
+    await expect(session.refreshMembership()).rejects.toThrow();
+    expect(session.membership).toEqual({ type: "deleting", groupId: GROUP });
   });
 });

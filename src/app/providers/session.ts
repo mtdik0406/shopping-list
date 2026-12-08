@@ -87,7 +87,7 @@ export const useSessionStore = defineStore("session", () => {
   async function refreshMembership() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
     await applyMembership(
-      await (await appServices()).groups.findMembership(auth.value.user.uid),
+      await (await appServices()).groups.confirmMembership(auth.value.user.uid),
       holdsGroupData(membership.value),
     );
   }
