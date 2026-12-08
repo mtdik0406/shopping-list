@@ -16,6 +16,7 @@ import type {
 } from "@/features/staples/application/staple-repository";
 import type { StapleId } from "@/features/staples/domain/staple";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
+import { clearError, currentError } from "@/shared/components/error-notice";
 import { currentToast, dismissToast } from "@/shared/components/toast";
 import type { ProductName } from "@/shared/domain/product-name";
 import type { Observer } from "@/shared/utils/observer";
@@ -51,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   const toast = currentToast.value;
   if (toast) dismissToast(toast.id);
+  clearError();
 });
 
 afterEach(() => {
@@ -109,7 +111,7 @@ async function addStaple(
 }
 
 describe("S-21 サーバーが重複で拒否したとき（RISK-08）", () => {
-  it("理由を出し、シートを閉じず、成功と表示しない", async () => {
+  it("シートの中に失敗と理由を出し、シートを閉じず、成功と表示しない", async () => {
     services.staples.create.mockResolvedValue(
       err({ code: "staple-duplicate", name: "ﾐﾙｸ" as ProductName }),
     );
@@ -118,8 +120,13 @@ describe("S-21 サーバーが重複で拒否したとき（RISK-08）", () => {
     await flushPromises();
 
     expect(services.staples.create).toHaveBeenCalledTimes(1);
-    expect(currentToast.value?.message).toBe("『ﾐﾙｸ』と重複しています");
-    expect(wrapper.find("dialog[open]").exists()).toBe(true);
+    const sheet = wrapper.get("dialog[open]");
+    expect(sheet.text()).toContain("保存できませんでした");
+    expect(sheet.text()).toContain("『ﾐﾙｸ』と重複しています");
+    const focused = document.activeElement;
+    expect(focused && sheet.element.contains(focused)).toBe(true);
+    expect(focused?.textContent).toContain("『ﾐﾙｸ』と重複しています");
+    expect(currentToast.value).toBeNull();
     expect(wrapper.find("form").exists()).toBe(true);
     wrapper.unmount();
   });
@@ -173,10 +180,14 @@ describe("リストの商品からの登録で購入先がないとき（FR-036�
     expect(await register(onStoreMissing)).toBeUndefined();
     expect(onStoreMissing).toHaveBeenCalledTimes(1);
     expect(currentToast.value).toBeNull();
+    expect(currentError.value).toBeNull();
   });
 
   it("選ばせたお店もないときは、理由を出す", async () => {
     expect(await register(() => false)).toBeUndefined();
-    expect(currentToast.value?.message).toBe("購入先が見つかりません");
+    expect(currentError.value).toMatchObject({
+      title: "定番に登録できませんでした",
+      description: "購入先が見つかりません",
+    });
   });
 });

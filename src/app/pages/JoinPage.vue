@@ -9,7 +9,7 @@ import {
   joinStart,
   type JoinScreen as JoinScreenState,
 } from "@/features/invitations/domain/invitation";
-import { showToast } from "@/shared/components/toast";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { appServices } from "../providers/services";
 import { rememberJoin } from "../router/join-return";
 import { useSessionStore } from "../providers/session";
@@ -61,6 +61,7 @@ void start();
 async function join(nickname: string) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     const result = await session.joinByInvitation(
       groupId,
@@ -88,7 +89,7 @@ async function join(nickname: string) {
   } finally {
     busy = false;
   }
-  showToast("参加できませんでした");
+  showError("参加できませんでした");
 }
 
 async function leave() {

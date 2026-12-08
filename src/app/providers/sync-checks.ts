@@ -9,6 +9,7 @@ import type { OpId } from "@/features/shopping-lists/domain/op-id";
 import {
   addCheck,
   type CheckResult,
+  countLostToRemoval,
   countOpen,
   fromPreviousLaunch,
   type Launch,
@@ -37,6 +38,8 @@ let stored = true;
 let lastLaunch: Launch | undefined;
 // この起動で送り、SDK の結果を待っているチェック。前の起動の記録と分けて照合する（ADR 0016）。
 const inFlight = new Set<string>();
+// 所属がなく拒否されて記録から消したチェック。S-35 で反映されていないことを伝える（ui.md S-35）。
+let denied: SyncRecord[] = [];
 let reconciling: Promise<void> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let stopListening: (() => void) | undefined;
@@ -62,6 +65,10 @@ async function currentLaunch(): Promise<Launch> {
 }
 
 function settle(opId: OpId, result: CheckResult) {
+  if (result.type === "no-access") {
+    const record = records.value.find((r) => r.opId === opId && !r.reverted);
+    if (record) denied = [...denied, record];
+  }
   change((current) => settleCheck(current, opId, result));
 }
 
@@ -171,6 +178,7 @@ export function clearSyncChecks() {
   if (retryTimer !== undefined) clearTimeout(retryTimer);
   retryTimer = undefined;
   inFlight.clear();
+  denied = [];
   records.value = [];
   stopListening?.();
   stopListening = undefined;
@@ -179,6 +187,16 @@ export function clearSyncChecks() {
 export const syncState = computed(() =>
   toSyncState(records.value, offline.value),
 );
+
+/**
+ * 所属がなくなって反映されないチェックの数（ui.md S-35）。記録を読み始める前なら、端末の記録（stored）で数える。
+ */
+export function lostCheckCount(stored: readonly SyncRecord[]): number {
+  return countLostToRemoval(
+    viewer === undefined ? stored : records.value,
+    denied,
+  );
+}
 
 export const openCheckCount = computed(() => countOpen(records.value));
 

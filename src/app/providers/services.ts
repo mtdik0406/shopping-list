@@ -5,7 +5,9 @@ import type {
 import { firebaseAuthGateway } from "@/features/auth/infrastructure/firebase-auth-gateway";
 import { firestoreUserRegistry } from "@/features/auth/infrastructure/firestore-user-registry";
 import type { GroupRepository } from "@/features/groups/application/group-repository";
+import type { DeviceCache } from "@/features/groups/application/membership";
 import type { MemberDirectory } from "@/features/groups/application/member-directory";
+import { firestoreDeviceCache } from "@/features/groups/infrastructure/firestore-device-cache";
 import { firestoreGroupRepository } from "@/features/groups/infrastructure/firestore-group-repository";
 import { firestoreMemberDirectory } from "@/features/groups/infrastructure/firestore-member-directory";
 import type { InvitationRepository } from "@/features/invitations/application/invitation-repository";
@@ -35,6 +37,7 @@ export interface Services {
   readonly staples: StapleRepository;
   readonly device: DeviceRecords;
   readonly launches: Launches;
+  readonly cache: DeviceCache;
 }
 
 let services: Services | undefined;
@@ -54,6 +57,7 @@ export function appServices(): Services {
       staples: firestoreStapleRepository(db),
       device: localDeviceRecords(),
       launches: browserLaunches(),
+      cache: firestoreDeviceCache(db),
     };
   }
   return services;

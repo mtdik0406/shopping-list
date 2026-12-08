@@ -23,6 +23,7 @@ import {
   invitationPanel,
 } from "@/features/invitations/domain/invitation";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -159,9 +160,12 @@ function openMail(email: string, id: InvitationId, expiresAt: Date) {
   window.location.href = invitationMailto(email, invitationUrl(id), expiresAt);
 }
 
+const INVITE_FAILED = "招待を作成できませんでした";
+
 async function create(email: string) {
   if (busy || !overview.value) return;
   busy = true;
+  clearError();
   try {
     const result = await createInvitation(
       services.invitations,
@@ -181,7 +185,7 @@ async function create(email: string) {
     if (result.error.code === "invitation-exists") {
       if (invitation.value)
         stillValid.value = new Set(stillValid.value).add(invitation.value.id);
-      showToast("有効な招待があります");
+      showError(INVITE_FAILED, "有効な招待があります");
       return;
     }
   } catch {
@@ -189,7 +193,7 @@ async function create(email: string) {
   } finally {
     busy = false;
   }
-  showToast("招待を作成できませんでした");
+  showError(INVITE_FAILED);
 }
 
 function sendMail() {
@@ -203,13 +207,14 @@ async function copyLink() {
     await navigator.clipboard.writeText(invitationUrl(panel.value.id));
     showToast("リンクをコピーしました");
   } catch {
-    showToast("コピーできませんでした");
+    showError("コピーできませんでした");
   }
 }
 
 async function revoke(id: InvitationId) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     const result = await services.invitations.revoke(groupId, id);
     if (result.ok) {
@@ -221,7 +226,7 @@ async function revoke(id: InvitationId) {
   } finally {
     busy = false;
   }
-  showToast("招待を取り消せませんでした");
+  showError("招待を取り消せませんでした");
 }
 
 const removing = ref<{ uid: UserUid; nickname: string; count: number }>();
@@ -231,6 +236,7 @@ const confirmingLeave = ref(false);
 async function askRemove(uid: UserUid) {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     removing.value = {
       uid,
@@ -239,7 +245,7 @@ async function askRemove(uid: UserUid) {
     };
     confirmingRemove.value = true;
   } catch {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした");
   } finally {
     busy = false;
   }
@@ -248,6 +254,7 @@ async function askRemove(uid: UserUid) {
 async function remove() {
   if (busy || !overview.value || !removing.value) return;
   busy = true;
+  clearError();
   try {
     const result = await removeMember(
       services.groups,
@@ -265,30 +272,35 @@ async function remove() {
   } finally {
     busy = false;
   }
-  showToast("外せませんでした");
+  showError("外せませんでした");
 }
 
 async function leave() {
   if (busy || !overview.value) return;
   busy = true;
+  clearError();
+  let left = false;
   try {
-    const result = await leaveGroup(
-      services.groups,
-      groupId,
-      overview.value.roster,
-      viewer.uid,
-    );
-    if (result.ok) {
-      session.leftGroup();
-      await router.replace({ name: "welcome" });
-      return;
-    }
+    left = (
+      await leaveGroup(
+        services.groups,
+        groupId,
+        overview.value.roster,
+        viewer.uid,
+      )
+    ).ok;
   } catch {
     // 下で知らせる。
   } finally {
     busy = false;
   }
-  showToast("グループから抜けられませんでした");
+  if (!left) {
+    showError("グループから抜けられませんでした");
+    return;
+  }
+  // 抜けた後の端末の後始末は、失敗しても抜けたことは変わらないので、session が示す。
+  await session.leftGroup();
+  await router.replace({ name: "welcome" });
 }
 </script>
 

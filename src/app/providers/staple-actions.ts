@@ -28,7 +28,7 @@ function reasonOf(error: Failure): string | undefined {
 }
 
 /**
- * 定番の登録・編集・削除を呼び、結果をトーストで知らせる。成立しなければ undefined を返し、
+ * 定番の登録・編集・削除を呼び、結果を知らせる（action-runner）。成立しなければ undefined を返し、
  * 拒否されたときは理由を出す（RISK-08：拒否を成功として扱わない）。
  */
 export function useStapleActions(staples: () => readonly StapleEntry[]) {

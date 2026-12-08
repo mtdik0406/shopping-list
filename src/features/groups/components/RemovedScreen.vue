@@ -1,12 +1,23 @@
 <script setup lang="ts">
 import AppButton from "@/shared/components/AppButton.vue";
+import GroupDataLeftBanner from "./GroupDataLeftBanner.vue";
 
+defineProps<{
+  /** 端末に保存したグループの内容を消せていない。 */
+  dataLeft: boolean;
+  /** 所属がなくなって反映されなかったチェックの数。 */
+  lostChecks: number;
+}>();
 defineEmits<{ back: [] }>();
 </script>
 
 <template>
   <main class="removed">
     <h1 class="removed-title">グループから外れました</h1>
+    <p v-if="lostChecks > 0">
+      送信できなかったチェック {{ lostChecks }}件は反映されていません
+    </p>
+    <GroupDataLeftBanner v-if="dataLeft" />
     <AppButton variant="primary" @click="$emit('back')">
       はじめに戻る
     </AppButton>

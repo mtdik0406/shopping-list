@@ -34,7 +34,7 @@ import {
 import type { StoreInput } from "@/features/stores/application/save-store";
 import StoreEditSheet from "@/features/stores/components/StoreEditSheet.vue";
 import type { StoreId } from "@/features/stores/domain/store";
-import { showToast } from "@/shared/components/toast";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 
 const session = useSessionStore();
@@ -123,9 +123,12 @@ async function addStore(input: StoreInput) {
   addingStore.value = false;
 }
 
+const CREATE_FAILED = "リストを作成できませんでした";
+
 async function create(input: NewListInput) {
   if (busy || session.membership.type !== "member") return;
   busy = true;
+  clearError();
   try {
     const result = await createList(
       appServices().lists,
@@ -140,13 +143,16 @@ async function create(input: NewListInput) {
     }
     if (result.error.code === "date-past") {
       refreshToday();
-      showToast("日付が変わりました。いつ買うかを選び直してください");
+      showError(
+        CREATE_FAILED,
+        "日付が変わりました。いつ買うかを選び直してください",
+      );
       return;
     }
     // 追加した購入先が一覧に届く前に、相手に削除されたときも選び直させる。
     if (result.error.code === "store-not-found") {
       chosenStoreId.value = stores.value?.[0]?.id ?? null;
-      showToast("購入先が見つかりません");
+      showError(CREATE_FAILED, "購入先が見つかりません");
       return;
     }
   } catch {
@@ -154,7 +160,7 @@ async function create(input: NewListInput) {
   } finally {
     busy = false;
   }
-  showToast("リストを作成できませんでした");
+  showError(CREATE_FAILED);
 }
 </script>
 

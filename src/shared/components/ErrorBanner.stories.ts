@@ -17,3 +17,7 @@ export const CannotCreateGroup = meta.story({
     description: "招待を受けて参加してください",
   },
 });
+
+export const WithoutDescription = meta.story({
+  args: { title: "保存できませんでした" },
+});
