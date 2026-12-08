@@ -10,6 +10,7 @@ import {
 } from "../domain/quick-add";
 import { showsUsualQuantity } from "@/features/staples/domain/usual-quantity";
 import type { StoreId } from "@/features/stores/domain/store";
+import { showToast } from "@/shared/components/toast";
 import { isBlankName } from "@/shared/domain/name-policy";
 
 const text = defineModel<string>("text", { required: true });
@@ -23,6 +24,8 @@ const props = defineProps<{
   sentKeys?: ReadonlySet<string> | undefined;
   /** 追加できなかった理由。入力欄の上に出す。 */
   error?: string | undefined;
+  /** 追加できない理由（オフラインなど）。入力欄と↑を灰色にし、押すと理由を出す（ui.md 6.2）。 */
+  unavailableReason?: string | undefined;
 }>();
 
 const emit = defineEmits<{ add: [name: string, quantity: number | null] }>();
@@ -45,8 +48,17 @@ const hasStaples = computed(
   () => staplesOfStore(props.staples, props.storeId).length > 0,
 );
 const showPanel = computed(
-  () => panelOpen.value && (hasStaples.value || typed.value),
+  () =>
+    props.unavailableReason === undefined &&
+    panelOpen.value &&
+    (hasStaples.value || typed.value),
 );
+
+function explainUnavailable(): boolean {
+  if (props.unavailableReason === undefined) return false;
+  showToast(props.unavailableReason);
+  return true;
+}
 
 function label(staple: StapleChoice) {
   return showsUsualQuantity(staple.usualQty)
@@ -56,6 +68,7 @@ function label(staple: StapleChoice) {
 
 // Enter はフォームの送信で受ける。日本語の変換を確定する Enter はフォームを送信しないので、追加しない（ui.md S-12）。
 function submit() {
+  if (explainUnavailable()) return;
   if (typed.value)
     emit(
       "add",
@@ -110,10 +123,18 @@ function onFocusout(event: FocusEvent) {
       </p>
     </section>
     <p v-if="props.error" class="error" role="alert">{{ props.error }}</p>
-    <form class="bar" @submit.prevent="submit">
+    <form
+      class="bar"
+      :class="{ 'bar-unavailable': props.unavailableReason !== undefined }"
+      @submit.prevent="submit"
+    >
       <input
         v-model="text"
         class="input"
+        :readonly="props.unavailableReason !== undefined"
+        :aria-disabled="
+          props.unavailableReason !== undefined ? 'true' : undefined
+        "
         aria-label="商品を追加"
         placeholder="商品を追加"
         enterkeyhint="done"
@@ -121,6 +142,7 @@ function onFocusout(event: FocusEvent) {
         :aria-controls="showPanel ? panelId : undefined"
         :aria-expanded="showPanel"
         @focus="panelOpen = true"
+        @click="explainUnavailable"
         @input="panelOpen = true"
         @keydown.esc="panelOpen = false"
       />
@@ -128,7 +150,10 @@ function onFocusout(event: FocusEvent) {
         type="submit"
         class="send"
         aria-label="追加"
-        :disabled="!typed"
+        :disabled="!typed && props.unavailableReason === undefined"
+        :aria-disabled="
+          props.unavailableReason !== undefined ? 'true' : undefined
+        "
         @mousedown.prevent
       >
         <ArrowUp :size="22" aria-hidden="true" />
@@ -259,7 +284,14 @@ function onFocusout(event: FocusEvent) {
   cursor: pointer;
 }
 
-.send:disabled {
+.bar-unavailable .input {
+  border-color: var(--color-disabled);
+  background: var(--color-disabled);
+  color: var(--color-on-disabled);
+}
+
+.send:disabled,
+.bar-unavailable .send {
   background: var(--color-disabled);
   color: var(--color-on-disabled);
   cursor: default;

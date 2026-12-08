@@ -5,7 +5,13 @@ import { useGroupLists } from "../providers/group-lists";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStoreActions } from "../providers/store-actions";
-import { useUnreflected } from "../providers/unreflected";
+import {
+  acknowledgeChecks,
+  retryChecks,
+  startSyncChecks,
+  syncState,
+  unsentLists,
+} from "../providers/sync-checks";
 import {
   createList,
   type NewListInput,
@@ -15,7 +21,7 @@ import ListOverview, {
   type HistoryMonthView,
   type ListCardView,
 } from "@/features/shopping-lists/components/ListOverview.vue";
-import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.vue";
+import SyncStatus from "@/features/shopping-lists/components/SyncStatus.vue";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
 import {
   displayedStoreName,
@@ -38,10 +44,13 @@ const tab = computed(() => resolveListTab(route.query.tab));
 const { stores, lists, progress, failed, reload } = useGroupLists(
   computed(() => tab.value === "closed"),
 );
-const unreflected =
-  session.auth.type === "signed-in"
-    ? useUnreflected(session.auth.user.uid)
-    : undefined;
+if (session.auth.type === "signed-in") startSyncChecks(session.auth.user.uid);
+// 一覧ではオフライン・送信中の帯を出さず、カードの「未送信あり」で示す（ui.md S-10）。
+const listSyncState = computed(() => ({
+  ...syncState.value,
+  offline: false,
+  sending: false,
+}));
 const today = ref(calendarDateOf(new Date()));
 const creating = ref(false);
 const chosenStoreId = ref<StoreId | null>(null);
@@ -78,6 +87,7 @@ function toCard(list: ListEntry): ListCardView {
     storeName: displayedStoreName(list, store?.name ?? ""),
     iconKey: store?.iconKey ?? null,
     progress: progress.value.get(list.id),
+    unsent: unsentLists.value.has(list.id),
   };
 }
 
@@ -160,10 +170,11 @@ async function create(input: NewListInput) {
     @reload="reload"
     @select-tab="selectTab"
   >
-    <template v-if="unreflected" #status>
-      <UnreflectedBar
-        :checks="unreflected.checks.value"
-        @acknowledge="unreflected.acknowledge"
+    <template #status>
+      <SyncStatus
+        :state="listSyncState"
+        @acknowledge="acknowledgeChecks"
+        @retry="retryChecks"
       />
     </template>
   </ListOverview>

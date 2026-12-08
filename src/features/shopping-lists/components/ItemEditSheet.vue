@@ -18,6 +18,7 @@ import {
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
+import { showToast } from "@/shared/components/toast";
 
 const open = defineModel<boolean>("open", { required: true });
 
@@ -28,6 +29,8 @@ const props = defineProps<{
   viewerUid: UserUid;
   /** 終了済みのリスト。値を見せるだけにし、定番への登録だけを出す（ui.md S-14）。 */
   readonly?: boolean;
+  /** 保存・削除を押せない理由（オフラインなど、ui.md 6.2）。 */
+  unavailableReason?: string | undefined;
   /** 定番に登録を押せない理由（オフライン・処理中など）。 */
   registerUnavailableReason?: string | undefined;
 }>();
@@ -100,7 +103,8 @@ const nameError = computed(() => {
   return undefined;
 });
 
-const unavailableReason = computed(() => {
+const saveUnavailableReason = computed(() => {
+  if (props.unavailableReason !== undefined) return props.unavailableReason;
   if (checked.value.ok) return undefined;
   switch (checked.value.error.code) {
     case "name-empty":
@@ -122,6 +126,11 @@ const summary = computed(() => {
 });
 
 function save() {
+  // 入力欄の Enter は保存のボタンを通らないので、ここでも止める。
+  if (props.unavailableReason !== undefined) {
+    showToast(props.unavailableReason);
+    return;
+  }
   if (checked.value.ok) emit("save", changes.value, opened.value);
 }
 
@@ -198,7 +207,7 @@ function confirmDelete() {
           variant="primary"
           type="submit"
           block
-          :unavailable-reason="unavailableReason"
+          :unavailable-reason="saveUnavailableReason"
         >
           保存
         </AppButton>
@@ -210,7 +219,13 @@ function confirmDelete() {
         >
           定番に登録
         </AppButton>
-        <AppButton variant="ghost" block class="danger" @click="confirmDelete">
+        <AppButton
+          variant="ghost"
+          block
+          class="danger"
+          :unavailable-reason="props.unavailableReason"
+          @click="confirmDelete"
+        >
           商品を削除
         </AppButton>
       </div>
@@ -222,7 +237,11 @@ function confirmDelete() {
           <AppButton variant="secondary" @click="confirming = false">
             やめる
           </AppButton>
-          <AppButton variant="danger" @click="emit('delete', confirmed)">
+          <AppButton
+            variant="danger"
+            :unavailable-reason="props.unavailableReason"
+            @click="emit('delete', confirmed)"
+          >
             削除する
           </AppButton>
         </div>

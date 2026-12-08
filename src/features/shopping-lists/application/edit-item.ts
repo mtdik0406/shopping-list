@@ -2,6 +2,7 @@ import type {
   EditItemError,
   ItemReplaced,
   ListNotActive,
+  OfflineError,
   ShoppingListRepository,
 } from "./shopping-list-repository";
 import type { ListTarget } from "./list-target";
@@ -57,7 +58,7 @@ export async function deleteListItem(
   target: ListTarget,
   list: ActiveList | ClosedList,
   confirmed: ItemIdentity,
-): Promise<Result<void, ListNotActive | ItemReplaced>> {
+): Promise<Result<void, ListNotActive | ItemReplaced | OfflineError>> {
   if (!acceptsChanges(list)) return err({ code: "list-not-active" });
   return lists.deleteItem(target.groupId, target.listId, confirmed);
 }

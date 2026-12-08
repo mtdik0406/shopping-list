@@ -3,7 +3,9 @@ import { type Auth, connectAuthEmulator, getAuth } from "firebase/auth";
 import {
   connectFirestoreEmulator,
   type Firestore,
-  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
 } from "firebase/firestore";
 
 export interface FirebaseServices {
@@ -29,7 +31,13 @@ function initialize(): FirebaseServices {
     appId: env.VITE_FIREBASE_APP_ID ?? "",
   });
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  // 再読み込みの後もオフラインで閲覧・チェックでき、送信待ちが残るのは永続キャッシュだけ（ADR 0016）。
+  // 複数のタブで共有する理由は ADR 0022。
+  const db = initializeFirestore(app, {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager(),
+    }),
+  });
 
   const authEmulator = env.VITE_FIREBASE_AUTH_EMULATOR_HOST ?? "";
   const firestoreEmulator = env.VITE_FIRESTORE_EMULATOR_HOST ?? "";

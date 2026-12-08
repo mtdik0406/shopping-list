@@ -6,7 +6,7 @@ import {
   type ActiveList,
   type ClosedList,
 } from "../domain/list";
-import { newOpId } from "../domain/op-id";
+import { newOpId, type OpId } from "../domain/op-id";
 import {
   type UnreflectedReason,
   unreflectedReason,
@@ -22,26 +22,31 @@ export type ToggleOutcome =
   | { readonly type: "unreflected"; readonly reason: UnreflectedReason }
   | { readonly type: "no-access" };
 
-/**
- * 購入チェックを切り替える。数量は変えない。担当を問わず、だれでも切り替えられる（FR-023・024）。
- * 返る Promise はサーバーが確定するまで終わらないので、画面の表示はその結果を待たない。
- */
+/** 送ったチェック。outcome はサーバーが確定するまで終わらないので、画面の表示はその結果を待たない。 */
+export interface SentCheck {
+  readonly opId: OpId;
+  readonly outcome: Promise<ToggleOutcome>;
+}
+
+/** 購入チェックを切り替える。数量は変えない。担当を問わず、だれでも切り替えられる（FR-023・024）。 */
 export function togglePurchased(
   lists: ShoppingListRepository,
   target: ListTarget,
   list: ActiveList | ClosedList,
   item: ListItem,
   unique: string = crypto.randomUUID(),
-): Result<Promise<ToggleOutcome>, { readonly code: "list-not-active" }> {
+): Result<SentCheck, { readonly code: "list-not-active" }> {
   if (!acceptsChanges(list)) return err({ code: "list-not-active" });
-  return ok(
-    (async (): Promise<ToggleOutcome> => {
+  const opId = newOpId(target.viewerUid, unique);
+  return ok({
+    opId,
+    outcome: (async (): Promise<ToggleOutcome> => {
       const written = await lists.setPurchased(
         target.groupId,
         target.listId,
         item.id,
         !item.purchased,
-        newOpId(target.viewerUid, unique),
+        opId,
       );
       if (written.ok) return { type: "confirmed" };
       // 理由は拒否の後にリストを読んで決める（ADR 0016）。読めなくても拒否は確定しているので、理由なしで知らせる。
@@ -54,5 +59,5 @@ export function togglePurchased(
         reason: state === undefined ? "unknown" : unreflectedReason(state),
       };
     })(),
-  );
+  });
 }

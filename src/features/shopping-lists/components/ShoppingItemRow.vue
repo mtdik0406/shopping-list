@@ -12,6 +12,8 @@ const props = defineProps<{
   assignee?: AssigneeLabel | undefined;
   /** 終了済みのリスト。チェックを変えられない。本文は押せる（定番に登録するため、ui.md S-14）。 */
   locked: boolean;
+  /** サーバーに送れていないチェック（ui.md 6.1「未送信」）。 */
+  unsent?: boolean;
   /** 追加・合算した行を光らせる。値が変わるたびに光らせ直す。 */
   flash?: number | undefined;
 }>();
@@ -51,8 +53,9 @@ const checkLabel = computed(() =>
     </button>
     <button type="button" class="body" @click="emit('open')">
       <span class="name">{{ props.item.name }}</span>
-      <span v-if="props.assignee" class="meta">
-        <MemberAvatar :label="props.assignee" />
+      <span v-if="props.assignee || props.unsent" class="meta">
+        <MemberAvatar v-if="props.assignee" :label="props.assignee" />
+        <span v-if="props.unsent" class="unsent">未送信</span>
       </span>
     </button>
     <span
@@ -180,6 +183,15 @@ const checkLabel = computed(() =>
 .name {
   font: var(--text-item);
   overflow-wrap: anywhere;
+}
+
+.unsent {
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-pending-soft);
+  color: var(--color-on-pending);
+  font: var(--text-caption);
+  font-weight: 700;
 }
 
 .row-done .name {

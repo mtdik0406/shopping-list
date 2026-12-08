@@ -27,7 +27,7 @@ import StapleStoreSheet from "@/features/shopping-lists/components/StapleStoreSh
 import ShoppingScreen, {
   type ScreenState,
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
-import UnreflectedBar from "@/features/shopping-lists/components/UnreflectedBar.vue";
+import SyncStatus from "@/features/shopping-lists/components/SyncStatus.vue";
 import { assigneeName } from "@/features/shopping-lists/components/assignee-name";
 import {
   defaultAssignee,
@@ -48,6 +48,10 @@ import {
 } from "@/features/shopping-lists/domain/list";
 import { carryOverCandidates } from "@/features/shopping-lists/domain/carry-over";
 import { DEFAULT_QUANTITY } from "@/features/shopping-lists/domain/quantity";
+import {
+  showsItems,
+  waitingState,
+} from "@/features/shopping-lists/domain/saved-list";
 import {
   inView,
   partnerOf,
@@ -73,14 +77,25 @@ import {
   calendarDateOf,
   formatCalendarDate,
 } from "@/shared/utils/calendar-date";
-import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { trackPendingCheck } from "../providers/pending-checks";
+import {
+  OFFLINE_REASON,
+  reportFirestoreReachable,
+  useOffline,
+} from "../providers/connectivity";
+import { isSavedList, markSavedList } from "../providers/prefetch";
 import { useRemovalCheck } from "../providers/removal";
 import { useSentAdditions } from "../providers/sent-additions";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStapleActions } from "../providers/staple-actions";
-import { recordUnreflected, useUnreflected } from "../providers/unreflected";
+import {
+  acknowledgeChecks,
+  retryChecks,
+  startSyncChecks,
+  syncState,
+  trackCheck,
+  unsentItems,
+} from "../providers/sync-checks";
 
 const route = useRoute();
 const router = useRouter();
@@ -117,13 +132,16 @@ let ownDelete = false;
 let epoch = 0;
 onBeforeUnmount(() => {
   epoch++;
+  // 通じているかは、この画面の購読で決めていた。ほかの画面はブラウザの判定と、試みた結果で決める。
+  reportFirestoreReachable(true);
 });
+startSyncChecks(viewerUid);
 
 const offline = useOffline();
 const unavailableReason = computed(() =>
   offline.value ? OFFLINE_REASON : undefined,
 );
-const unreflected = useUnreflected(viewerUid);
+const unsentIds = computed(() => unsentItems(listId.value));
 const sentAdditions = useSentAdditions(items);
 const quickText = ref("");
 const addError = ref<string | undefined>();
@@ -155,8 +173,15 @@ watch(
         next: (value) => (opened.value = value),
         error: (error) => void fail(error),
       }),
-      services.lists.observeItems(groupId, id, {
-        next: (value) => (items.value = value),
+      services.lists.observeCachedItems(groupId, id, {
+        next: ({ items: value, answered, fromCache }) => {
+          if (answered) {
+            reportFirestoreReachable(!fromCache);
+            markSavedList(viewerUid, id);
+          }
+          if (showsItems(answered, isSavedList(viewerUid, id)))
+            items.value = value;
+        },
         error: (error) => void fail(error),
       }),
       services.members.observeMemberUids(groupId, {
@@ -212,7 +237,9 @@ const state = computed((): ScreenState => {
     items.value === undefined ||
     members.value === undefined
   )
-    return { type: "loading" };
+    return {
+      type: waitingState(offline.value, isSavedList(viewerUid, listId.value)),
+    };
   const { list, closedAt } = opened.value;
   return {
     type: "ready",
@@ -223,6 +250,10 @@ const state = computed((): ScreenState => {
   };
 });
 
+// 商品より先に届くので、戻る先は商品を待たずに決める。
+const openedList = computed(() =>
+  opened.value?.type === "found" ? opened.value.list : undefined,
+);
 const readyList = computed(() =>
   state.value.type === "ready" ? state.value.list : undefined,
 );
@@ -311,20 +342,19 @@ function toggle(item: ListItem) {
     item,
   );
   if (!result.ok) return;
-  const listName = state.value.list.name;
-  trackPendingCheck(result.value).then(
-    (outcome) => {
-      // 所属がないための拒否は、帯ではなく S-35 で伝える（ui.md 6.1）。
-      if (outcome.type === "unreflected")
-        recordUnreflected(viewerUid, {
-          listName,
-          itemName: item.name,
-          reason: outcome.reason,
-        });
+  // 所属がないための拒否は、帯ではなく S-35 で伝える（ui.md 6.1）。
+  void trackCheck(
+    {
+      opId: result.value.opId,
+      groupId,
+      listId: listId.value,
+      itemId: item.id,
+      listName: state.value.list.name,
+      itemName: item.name,
+      purchased: !item.purchased,
+      before: item.purchased,
     },
-    () => {
-      showToast("チェックを反映できませんでした");
-    },
+    result.value.outcome,
   );
 }
 
@@ -470,6 +500,7 @@ async function add(name: string, quantity: number | null) {
       addError.value = nameTooLongMessage(error);
     else if (error.code === "total-exceeds-max")
       addError.value = `合計${String(error.total)}：${String(error.max)}を超えます`;
+    else if (error.code === "offline") showToast(OFFLINE_REASON);
     else if (error.code !== "name-empty") showToast("追加できませんでした");
     return;
   }
@@ -495,6 +526,11 @@ async function add(name: string, quantity: number | null) {
 }
 
 async function undo(added: AddedToList, name: string) {
+  // 取り消しはオンラインの間だけ（ui.md S-12）。
+  if (offline.value) {
+    showToast(OFFLINE_REASON);
+    return;
+  }
   try {
     const result = await undoAddToList(services.lists, added);
     if (result.ok) {
@@ -506,6 +542,7 @@ async function undo(added: AddedToList, name: string) {
       "changed-by-other": "相手が変更したため取り消せませんでした",
       "changed-by-self": "後から変更したため取り消せませんでした",
       "item-not-found": "商品がないため取り消せませんでした",
+      offline: OFFLINE_REASON,
       "list-not-active": undefined,
     }[result.error.code];
     if (reason !== undefined) {
@@ -558,6 +595,10 @@ async function saveItem(changes: ItemChanges, openedItem: ItemIdentity) {
       showToast(duplicateNameMessage(result.error.name));
       return;
     }
+    if (result.error.code === "offline") {
+      showToast(OFFLINE_REASON);
+      return;
+    }
     if (result.error.code === "item-replaced") {
       showToast("商品が削除・追加し直されたため保存できませんでした");
       return;
@@ -587,6 +628,10 @@ async function deleteItem(confirmed: ItemIdentity) {
     }
     if (result.error.code === "item-replaced") {
       showToast("商品が削除・追加し直されたため削除できませんでした");
+      return;
+    }
+    if (result.error.code === "offline") {
+      showToast(OFFLINE_REASON);
       return;
     }
   } catch {
@@ -678,8 +723,9 @@ async function changeStore(storeId: StoreId) {
     :view-key="viewKey"
     :unavailable-reason="unavailableReason"
     :flash="flash"
+    :unsent-ids="unsentIds"
     footer-target="#app-footer-bar"
-    @back="router.push(listsRoute(readyList))"
+    @back="router.push(listsRoute(openedList))"
     @select="select"
     @toggle="toggle"
     @open="openItem"
@@ -692,9 +738,10 @@ async function changeStore(storeId: StoreId) {
       <StoreIcon :icon-key="store?.iconKey ?? null" />
     </template>
     <template #status>
-      <UnreflectedBar
-        :checks="unreflected.checks.value"
-        @acknowledge="unreflected.acknowledge"
+      <SyncStatus
+        :state="syncState"
+        @acknowledge="acknowledgeChecks"
+        @retry="retryChecks"
       />
     </template>
     <template #footer>
@@ -707,6 +754,7 @@ async function changeStore(storeId: StoreId) {
         :items="state.items"
         :sent-keys="sentAdditions.keys.value"
         :error="addError"
+        :unavailable-reason="unavailableReason"
         @add="add"
         @update:text="addError = undefined"
       />
@@ -721,6 +769,7 @@ async function changeStore(storeId: StoreId) {
       :members="members ?? []"
       :viewer-uid="viewerUid"
       :readonly="!activeList"
+      :unavailable-reason="unavailableReason"
       :register-unavailable-reason="registerUnavailableReason"
       @save="saveItem"
       @delete="deleteItem"

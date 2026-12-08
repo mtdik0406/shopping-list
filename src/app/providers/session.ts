@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import type { Services } from "./services";
 import type { AuthState } from "@/features/auth/application/auth-gateway";
 import { resumeSession } from "@/features/auth/application/session";
@@ -16,6 +16,18 @@ async function appServices(): Promise<Services> {
 }
 
 export type SessionPhase = "loading" | "ready" | "failed";
+
+const SIGN_OUT_CHANNEL = "shopping-list:sign-out";
+
+/** 先読みと操作記録をやめ、端末の記録と印を消す。操作記録には商品名が残る。 */
+async function forgetDeviceRecords() {
+  const services = await appServices();
+  const { stopFollowing } = await import("./prefetch");
+  const { clearSyncChecks } = await import("./sync-checks");
+  stopFollowing();
+  clearSyncChecks();
+  services.device.clear();
+}
 
 /** 起動時に決まるログインと所属の状態。サーバーが正本のデータは持たない。 */
 export const useSessionStore = defineStore("session", () => {
@@ -68,9 +80,10 @@ export const useSessionStore = defineStore("session", () => {
     ).groups.findMembership(auth.value.user.uid);
   }
 
-  /** S-35 の［はじめに戻る］。 */
+  /** S-35 の［はじめに戻る］。端末に残したグループの内容を消す（ui.md S-35）。 */
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    await forgetDeviceRecords();
     membership.value = await clearLostMembership(
       (await appServices()).groups,
       auth.value.user.uid,
@@ -102,13 +115,17 @@ export const useSessionStore = defineStore("session", () => {
   }
 
   /**
-   * 端末の保存データを消してログアウトし、restartAt から読み込み直す。
+   * 端末の保存データ（Firestore のキャッシュと操作記録）を消してログアウトし、restartAt から読み込み直す。
    * 途中で失敗しても Firestore は止まっているので、成否にかかわらず読み込み直す。
    */
   async function signOut(restartAt: string) {
     try {
+      await forgetDeviceRecords();
       await (await appServices()).auth.signOut();
     } finally {
+      // ほかのタブが記録と印を書き戻さないよう、ログアウトの後に知らせる。
+      if (typeof BroadcastChannel !== "undefined")
+        new BroadcastChannel(SIGN_OUT_CHANNEL).postMessage("signed-out");
       window.location.replace(restartAt);
     }
   }
@@ -127,3 +144,33 @@ export const useSessionStore = defineStore("session", () => {
     signOut,
   };
 });
+
+/** 所属している間は、オフラインで開けるよう利用中のリストを先読みする（requirements.md 第2章）。 */
+export function prefetchWhileMember(
+  session: ReturnType<typeof useSessionStore>,
+) {
+  watch(
+    () =>
+      [
+        session.auth.type === "signed-in" ? session.auth.user.uid : undefined,
+        session.membership.type === "member"
+          ? session.membership.groupId
+          : undefined,
+      ] as const,
+    async ([uid, groupId]) => {
+      (await import("./prefetch")).followGroup(uid, groupId);
+    },
+  );
+}
+
+/** ほかのタブでログアウトしたら、このタブの記録と印も消し、ログアウトした状態で読み込み直す。 */
+export function followSignOutElsewhere() {
+  if (typeof BroadcastChannel === "undefined") return;
+  new BroadcastChannel(SIGN_OUT_CHANNEL).onmessage = async () => {
+    try {
+      await forgetDeviceRecords();
+    } finally {
+      window.location.reload();
+    }
+  };
+}
