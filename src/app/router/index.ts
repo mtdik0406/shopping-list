@@ -93,21 +93,25 @@ export const routes: RouteRecordRaw[] = [
   { path: "/:pathMatch(.*)*", redirect: { name: "lists" } },
 ];
 
+function sessionState(
+  session: ReturnType<typeof useSessionStore>,
+): SessionState {
+  if (session.phase === "failed") return { phase: "failed" };
+  if (session.auth.type !== "signed-in")
+    return { phase: "ready", signedIn: false };
+  return {
+    phase: "ready",
+    signedIn: true,
+    membership: session.membership.type,
+  };
+}
+
 /** 起動時の振り分け。UX のためのもので、認可は Security Rules が担う（ui.md 3.3）。 */
 function installSessionGuard(router: Router) {
   router.beforeEach(async (to) => {
     const session = useSessionStore();
     await session.ensureLoaded();
-    const state: SessionState =
-      session.phase === "failed"
-        ? { phase: "failed" }
-        : session.auth.type === "signed-in"
-          ? {
-              phase: "ready",
-              signedIn: true,
-              membership: session.membership.type,
-            }
-          : { phase: "ready", signedIn: false };
+    const state = sessionState(session);
     const home = redirectFor(to.meta.access, state);
     if (home === "login" && to.meta.access === "invited")
       rememberJoin(to.fullPath);
