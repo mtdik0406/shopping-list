@@ -65,7 +65,7 @@ function pressedStores(wrapper: {
 }
 
 describe("S-21 定番の追加・編集のシート", () => {
-  it("追加は表示中のお店・いつもの数量1から始め、前後の空白を除かずに名前を渡す", async () => {
+  it("追加は表示中のお店・いつもの数量1から始め、前後の空白を除いた名前を渡す", async () => {
     const wrapper = editSheet(null);
     expect(wrapper.get("h2").text()).toBe("定番を追加");
     expect(pressedStores(wrapper)).toEqual(["ドラッグストア"]);
@@ -83,9 +83,8 @@ describe("S-21 定番の追加・編集のシート", () => {
     ]);
   });
 
-  it("同じお店で正規化後に同じ名前は、重複を示して保存できない。お店を変えると保存できる", async () => {
+  it("同じお店で同じ名前は、重複を示して保存できない。お店を変えると保存できる", async () => {
     const wrapper = editSheet(null);
-    await wrapper.get("input").setValue("ﾒｸﾞｽﾘ");
     await wrapper.get("input").setValue("目薬");
     expect(wrapper.text()).toContain("『目薬』と重複しています");
     expect(

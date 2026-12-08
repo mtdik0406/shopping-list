@@ -4,6 +4,7 @@ import {
   collection,
   deleteField,
   doc,
+  type DocumentReference,
   type DocumentSnapshot,
   type Firestore,
   getDoc,
@@ -28,6 +29,16 @@ import { err, ok } from "@/shared/utils/result";
 
 function isPermissionDenied(error: unknown): boolean {
   return error instanceof FirebaseError && error.code === "permission-denied";
+}
+
+// トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
+// 招待はもうできているので、読み直せなくても失敗とは扱わず、端末の時刻で見積もる。
+async function serverCreatedAt(ref: DocumentReference): Promise<Date> {
+  try {
+    return createdAtOf(await getDoc(ref));
+  } catch {
+    return new Date();
+  }
 }
 
 // 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
@@ -75,8 +86,9 @@ export function firestoreInvitationRepository(
       const created = doc(collection(group, "invitations"));
       // トランザクションの関数の中で書き換えるので、オブジェクトで持つ。
       const attempt = { erasing: false };
+      let result;
       try {
-        return await runTransaction(db, async (tx) => {
+        result = await runTransaction(db, async (tx) => {
           attempt.erasing = false;
           const current = await tx.get(group);
           if (
@@ -107,7 +119,7 @@ export function firestoreInvitationRepository(
             status: "active",
           });
           tx.update(group, { activeInvitationId: created.id });
-          return ok(created.id as InvitationId);
+          return ok(undefined);
         });
       } catch (error) {
         // 端末の時刻が進んでいて、サーバーの時刻では前の招待がまだ有効だった。
@@ -115,6 +127,11 @@ export function firestoreInvitationRepository(
           return err({ code: "invitation-exists" } as const);
         throw error;
       }
+      if (!result.ok) return result;
+      return ok({
+        id: created.id as InvitationId,
+        createdAt: await serverCreatedAt(created),
+      });
     },
 
     revoke(groupId, invitationId) {

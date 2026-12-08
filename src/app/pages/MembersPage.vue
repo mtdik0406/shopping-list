@@ -169,7 +169,11 @@ async function create(email: string) {
       email,
     );
     if (result.ok) {
-      openMail(email, result.value, invitationExpiresAt(new Date()));
+      openMail(
+        email,
+        result.value.id,
+        invitationExpiresAt(result.value.createdAt),
+      );
       return;
     }
     if (result.error.code === "invitation-exists") {
