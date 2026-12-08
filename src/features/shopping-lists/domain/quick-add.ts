@@ -18,7 +18,7 @@ export function staplesOfStore<T extends StapleChoice>(
 }
 
 /**
- * 入力欄の候補は、リストの購入先の定番のうち、リストにないもの（FR-015、ui.md S-12）。
+ * 入力欄の候補は、リストの購入先の定番のうち、リストにも追加を送った名前（sentKeys）にもないもの（FR-015、ui.md S-12）。
  * 入力した文字を、正規化後の名前に含むものに絞る。
  */
 export function quickAddCandidates<T extends StapleChoice>(
@@ -26,13 +26,27 @@ export function quickAddCandidates<T extends StapleChoice>(
   storeId: StoreId,
   items: readonly ListItem[],
   typed: string,
+  sentKeys: ReadonlySet<string> = new Set(),
 ): T[] {
-  const listed = new Set(items.map((item) => toNameKey(item.name)));
+  const listed = listedKeys(items);
   const query = toNameKey(typed);
   return staplesOfStore(staples, storeId).filter((staple) => {
     const key = toNameKey(staple.name);
-    return !listed.has(key) && key.includes(query);
+    return !listed.has(key) && !sentKeys.has(key) && key.includes(query);
   });
+}
+
+/** 追加を送った名前のうち、リストにあるもの。 */
+export function arrivedKeys(
+  sentKeys: Iterable<string>,
+  items: readonly ListItem[],
+): string[] {
+  const listed = listedKeys(items);
+  return [...sentKeys].filter((key) => listed.has(key));
+}
+
+function listedKeys(items: readonly ListItem[]): Set<string> {
+  return new Set(items.map((item) => toNameKey(item.name)));
 }
 
 /** 入力した名前が購入先の定番なら、そのいつもの数量（ui.md S-12）。定番でなければ null。 */

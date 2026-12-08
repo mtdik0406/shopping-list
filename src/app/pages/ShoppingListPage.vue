@@ -84,6 +84,7 @@ import {
 } from "../providers/connectivity";
 import { isSavedList, markSavedList } from "../providers/prefetch";
 import { useRemovalCheck } from "../providers/removal";
+import { useSentAdditions } from "../providers/sent-additions";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStapleActions } from "../providers/staple-actions";
@@ -141,6 +142,7 @@ const unavailableReason = computed(() =>
   offline.value ? OFFLINE_REASON : undefined,
 );
 const unsentIds = computed(() => unsentItems(listId.value));
+const sentAdditions = useSentAdditions(items);
 const quickText = ref("");
 const addError = ref<string | undefined>();
 const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
@@ -472,16 +474,19 @@ async function add(name: string, quantity: number | null) {
   const submitted = quickText.value;
   let result;
   try {
-    result = await addToList(
-      services.lists,
-      target(),
-      state.value.list,
-      {
-        name,
-        quantity: quantity ?? DEFAULT_QUANTITY,
-        assigneeUid: defaultAssignee(assigneeView.value, viewerUid),
-      },
-      memberUids.value,
+    result = await sentAdditions.track(
+      name,
+      addToList(
+        services.lists,
+        target(),
+        state.value.list,
+        {
+          name,
+          quantity: quantity ?? DEFAULT_QUANTITY,
+          assigneeUid: defaultAssignee(assigneeView.value, viewerUid),
+        },
+        memberUids.value,
+      ),
     );
   } catch {
     showToast("追加できませんでした");
@@ -516,11 +521,11 @@ async function add(name: string, quantity: number | null) {
     addedMessage(added),
     added.outcome.type === "already-applied"
       ? undefined
-      : { label: "取り消す", run: () => void undo(added) },
+      : { label: "取り消す", run: () => void undo(added, name) },
   );
 }
 
-async function undo(added: AddedToList) {
+async function undo(added: AddedToList, name: string) {
   // 取り消しはオンラインの間だけ（ui.md S-12）。
   if (offline.value) {
     showToast(OFFLINE_REASON);
@@ -529,6 +534,7 @@ async function undo(added: AddedToList) {
   try {
     const result = await undoAddToList(services.lists, added);
     if (result.ok) {
+      sentAdditions.forget(name);
       showToast("取り消しました");
       return;
     }
@@ -746,6 +752,7 @@ async function changeStore(storeId: StoreId) {
         :store-name="store?.name ?? ''"
         :staples="staples"
         :items="state.items"
+        :sent-keys="sentAdditions.keys.value"
         :error="addError"
         :unavailable-reason="unavailableReason"
         @add="add"

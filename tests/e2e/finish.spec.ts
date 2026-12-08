@@ -98,6 +98,8 @@ test("AC-16 チェックした後にリストの最後から終え、相手の�
     await page.goto(`/lists/${seeded.listId}`);
     await other.goto(`/lists/${seeded.listId}`);
     await expect(check(page, "牛乳")).toBeVisible();
+    // 相手の端末が利用中のリストを開いてから終える。開く前に終えると、終えたことを知らせる場面にならない。
+    await expect(check(other, "卵")).toBeEnabled();
     // 何もチェックしていない間は出さない（ui.md S-12）。
     await expect(finishButton(page)).toHaveCount(0);
 

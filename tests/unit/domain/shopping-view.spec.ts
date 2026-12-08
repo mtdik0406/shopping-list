@@ -8,6 +8,7 @@ import {
   sameOperator,
 } from "@/features/shopping-lists/domain/op-id";
 import {
+  arrivedKeys,
   quickAddCandidates,
   staplesOfStore,
   usualQuantityOf,
@@ -179,6 +180,20 @@ describe("AC-08 入力欄の定番の候補（FR-015）", () => {
     expect(
       quickAddCandidates(staples, s1, listed, "").map((s) => s.name),
     ).toEqual(["牛乳", "ヨーグルト"]);
+  });
+
+  it("追加を送った定番は、リストに届く前から外す", () => {
+    expect(
+      quickAddCandidates(staples, s1, [], "", new Set(["tofu"])).map(
+        (s) => s.name,
+      ),
+    ).toEqual(["牛乳", "ヨーグルト"]);
+  });
+
+  it("送った名前のうち、正規化後の名前でリストに届いたものを返す", () => {
+    expect(arrivedKeys(["tofu", "牛乳"], [item("ＴＯＦＵ", "b")])).toEqual([
+      "tofu",
+    ]);
   });
 
   it("入力した文字を正規化後の名前に含むものに絞る", () => {
