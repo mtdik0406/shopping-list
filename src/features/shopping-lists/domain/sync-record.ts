@@ -10,11 +10,13 @@ import type { GroupId } from "@/features/groups/domain/group-id";
 
 /**
  * 端末に残す購入チェックの操作記録（ADR 0016）。送信は SDK だけが行い、記録は結果を決めるためだけに使う。
- * pending：結果が決まっていない。failed：照合が通信の不調で決まらない。
+ * pending：結果が決まっていない。failed：書き込みか照合が失敗し、結果が決まらない。
  * unreflected・unknown：利用者が確認するまで残す（ui.md 6.1）。
  */
 export interface SyncRecord {
   readonly opId: OpId;
+  /** 記録したタブの起動。ほかのタブが送っている記録を、前の起動の記録と分ける。 */
+  readonly launchId: string;
   readonly groupId: GroupId;
   readonly listId: ListId;
   readonly itemId: ItemId;
@@ -34,6 +36,7 @@ export interface SyncRecord {
 export type NewCheck = Pick<
   SyncRecord,
   | "opId"
+  | "launchId"
   | "groupId"
   | "listId"
   | "itemId"
@@ -73,6 +76,10 @@ function sameItem(a: Pick<SyncRecord, "listId" | "itemId">, b: typeof a) {
   return a.listId === b.listId && a.itemId === b.itemId;
 }
 
+function countItems(records: readonly SyncRecord[]): number {
+  return new Set(records.map((r) => `${r.listId}/${r.itemId}`)).size;
+}
+
 /**
  * チェックを記録に加える。同じ商品に結果の決まっていないチェックがあれば、その前の値を引き継ぎ、
  * 元の値に戻したなら、一続きのチェックをすべて元に戻したものにする。
@@ -92,13 +99,25 @@ export function addCheck(
   ];
 }
 
-/** 結果を記録に当てる。確定・所属なし・元に戻したものの未反映は、記録から消す。 */
+/**
+ * 結果を記録に当てる。確定・所属なし・元に戻したものの未反映は、記録から消す。
+ * 確定したら、同じ商品のそれより前の結果の決まっていない記録も消す。後のチェックの値が反映されている。
+ */
 export function settleCheck(
   records: readonly SyncRecord[],
   opId: OpId,
   result: CheckResult,
 ): SyncRecord[] {
-  return records.flatMap((r): SyncRecord[] => {
+  const index = records.findIndex((r) => r.opId === opId);
+  const settled = records[index];
+  if (settled === undefined) return [...records];
+  const superseded = (r: SyncRecord, i: number) =>
+    result.type === "confirmed" &&
+    i < index &&
+    sameItem(r, settled) &&
+    (r.state === "pending" || r.state === "failed");
+  return records.flatMap((r, i): SyncRecord[] => {
+    if (superseded(r, i)) return [];
     if (r.opId !== opId) return [r];
     switch (result.type) {
       case "confirmed":
@@ -128,34 +147,43 @@ export function judgeRecorded(opId: OpId, view: ServerView): CheckResult {
   return { type: "unreflected", reason: unreflectedReason(view.list) };
 }
 
-/**
- * 結果の決まっていない記録を、送れていないものにする。opId を省くとすべて
- * （オフラインになったとき・前の起動の記録）。
- */
+/** 記録を扱うタブ。live は開いているタブの起動。 */
+export interface Launch {
+  readonly id: string;
+  readonly live: ReadonlySet<string>;
+}
+
+/** 閉じたタブ・前の起動の記録。開いているほかのタブの記録は、そのタブが扱う。 */
+export function fromPreviousLaunch(record: SyncRecord, launch: Launch) {
+  return record.launchId !== launch.id && !launch.live.has(record.launchId);
+}
+
+/** 結果の決まっていない記録のうち、target に当たるものを、送れていないものにする。 */
 export function queueOpen(
   records: readonly SyncRecord[],
-  opId?: OpId,
+  target: (record: SyncRecord) => boolean,
 ): SyncRecord[] {
   return records.map((r) =>
-    r.state === "pending" &&
-    !r.queued &&
-    (opId === undefined || r.opId === opId)
+    r.state === "pending" && !r.queued && target(r)
       ? { ...r, queued: true }
       : r,
   );
 }
 
 /**
- * 照合する記録。この起動で送り、SDK の結果を待っているものは除く。
+ * このタブが照合する記録。自分の記録と前の起動の記録で、この起動で送り SDK の結果を待っているものは除く。
  * 元に戻したチェックも、記録を消すために照合する。
  */
 export function recordsToReconcile(
   records: readonly SyncRecord[],
+  launch: Launch,
   inFlight: ReadonlySet<string>,
 ): SyncRecord[] {
   return records.filter(
     (r) =>
-      (r.state === "pending" || r.state === "failed") && !inFlight.has(r.opId),
+      (r.state === "pending" || r.state === "failed") &&
+      (r.launchId === launch.id || fromPreviousLaunch(r, launch)) &&
+      !inFlight.has(r.opId),
   );
 }
 
@@ -186,8 +214,7 @@ export function listsWithUnsent(
 
 /** ログアウトで失われる、結果の決まっていないチェックの数（ui.md S-36）。 */
 export function countOpen(records: readonly SyncRecord[]): number {
-  return new Set(records.filter(isOpen).map((r) => `${r.listId}/${r.itemId}`))
-    .size;
+  return countItems(records.filter(isOpen));
 }
 
 /** 同期状態の帯（ui.md 6.1・6.2）。 */
@@ -196,6 +223,7 @@ export interface SyncState {
   readonly unsent: number;
   /** オンラインで、送れていないチェックがある。 */
   readonly sending: boolean;
+  /** 送信失敗の商品の数。 */
   readonly failed: number;
   readonly unreflected: readonly SyncRecord[];
   readonly unknown: readonly SyncRecord[];
@@ -205,14 +233,14 @@ export function toSyncState(
   records: readonly SyncRecord[],
   offline: boolean,
 ): SyncState {
-  const unsent = new Set(
-    unsentRecords(records).map((r) => `${r.listId}/${r.itemId}`),
-  ).size;
+  const unsent = countItems(unsentRecords(records));
   return {
     offline,
     unsent,
     sending: !offline && unsent > 0,
-    failed: records.filter((r) => r.state === "failed" && !r.reverted).length,
+    failed: countItems(
+      records.filter((r) => r.state === "failed" && !r.reverted),
+    ),
     unreflected: records.filter((r) => r.state === "unreflected"),
     unknown: records.filter((r) => r.state === "unknown"),
   };

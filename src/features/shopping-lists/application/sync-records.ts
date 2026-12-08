@@ -13,12 +13,19 @@ import type { UserUid } from "@/features/groups/domain/user-uid";
  */
 export interface DeviceRecords {
   readRecords(uid: UserUid): readonly SyncRecord[];
-  writeRecords(uid: UserUid, records: readonly SyncRecord[]): void;
+  /** 書けなければ false。 */
+  writeRecords(uid: UserUid, records: readonly SyncRecord[]): boolean;
   readSavedLists(uid: UserUid): ReadonlySet<ListId>;
   addSavedList(uid: UserUid, listId: ListId): void;
   clear(): void;
   /** ほかのタブが書き換えたときに呼ぶ。 */
   onChange(listener: () => void): () => void;
+}
+
+/** このタブの起動と、開いているタブの起動。 */
+export interface Launches {
+  readonly id: string;
+  live(): Promise<ReadonlySet<string>>;
 }
 
 /**

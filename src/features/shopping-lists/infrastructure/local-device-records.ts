@@ -17,19 +17,22 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown) {
+// 容量の超過など。記録を残せなくても、チェックは SDK の送信待ちに残る。
+function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // 容量の超過など。記録を残せなくても、チェックは SDK の送信待ちに残る。
+    return false;
   }
 }
 
-function remove(key: string) {
+function remove(key: string): boolean {
   try {
     localStorage.removeItem(key);
+    return true;
   } catch {
-    // 使えない localStorage には、消すものもない。
+    return false;
   }
 }
 
@@ -38,8 +41,9 @@ export function localDeviceRecords(): DeviceRecords {
   return {
     readRecords: (uid) => read<SyncRecord[]>(recordsKey(uid), []),
     writeRecords(uid, records) {
-      if (records.length === 0) remove(recordsKey(uid));
-      else write(recordsKey(uid), records);
+      return records.length === 0
+        ? remove(recordsKey(uid))
+        : write(recordsKey(uid), records);
     },
     readSavedLists: (uid) => new Set(read<ListId[]>(savedKey(uid), [])),
     addSavedList(uid, listId) {

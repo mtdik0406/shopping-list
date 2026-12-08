@@ -49,6 +49,10 @@ import {
 import { carryOverCandidates } from "@/features/shopping-lists/domain/carry-over";
 import { DEFAULT_QUANTITY } from "@/features/shopping-lists/domain/quantity";
 import {
+  showsItems,
+  waitingState,
+} from "@/features/shopping-lists/domain/saved-list";
+import {
   inView,
   partnerOf,
   resolveViewKey,
@@ -173,8 +177,8 @@ watch(
             reportFirestoreReachable(!fromCache);
             markSavedList(viewerUid, id);
           }
-          // キャッシュだけの結果は、保存済みのリストのときだけ出す。ほかは商品が欠けていることがある（FR-030）。
-          if (answered || isSavedList(viewerUid, id)) items.value = value;
+          if (showsItems(answered, isSavedList(viewerUid, id)))
+            items.value = value;
         },
         error: (error) => void fail(error),
       }),
@@ -231,10 +235,9 @@ const state = computed((): ScreenState => {
     items.value === undefined ||
     members.value === undefined
   )
-    // 保存されていないリストは、オフラインでは読み込めない（ui.md 6.2）。
-    return offline.value && !isSavedList(viewerUid, listId.value)
-      ? { type: "unsaved" }
-      : { type: "loading" };
+    return {
+      type: waitingState(offline.value, isSavedList(viewerUid, listId.value)),
+    };
   const { list, closedAt } = opened.value;
   return {
     type: "ready",

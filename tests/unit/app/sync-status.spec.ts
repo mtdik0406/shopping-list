@@ -45,6 +45,7 @@ const none: SyncState = {
 
 const unknownRecord: SyncRecord = {
   opId: "a:1" as OpId,
+  launchId: "t1",
   groupId: "g1" as GroupId,
   listId: "l1" as ListId,
   itemId: milk.id,

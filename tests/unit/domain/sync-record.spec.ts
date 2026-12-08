@@ -6,6 +6,7 @@ import type { OpId } from "@/features/shopping-lists/domain/op-id";
 import {
   addCheck,
   countOpen,
+  fromPreviousLaunch,
   judgeRecorded,
   listsWithUnsent,
   type NewCheck,
@@ -24,6 +25,7 @@ const op = (value: string) => value as OpId;
 function check(opId: string, overrides: Partial<NewCheck> = {}): NewCheck {
   return {
     opId: op(opId),
+    launchId: "t1",
     groupId: "g1" as GroupId,
     listId: l1,
     itemId: itemId("i1"),
@@ -128,6 +130,26 @@ describe("結果の当て方（ui.md 6.1）", () => {
       settleCheck([record("a:1"), other], op("a:1"), { type: "confirmed" }),
     ).toEqual([other]);
   });
+
+  it("確定したら、同じ商品のそれより前の結果の決まっていない記録も消す", () => {
+    const records = [
+      record("a:1", { state: "failed" }),
+      record("a:2", { state: "unknown" }),
+      record("a:3", { itemId: itemId("i2") }),
+      record("a:4"),
+      record("a:5"),
+    ];
+    expect(
+      settleCheck(records, op("a:4"), { type: "confirmed" }).map((r) => r.opId),
+    ).toEqual(["a:2", "a:3", "a:5"]);
+  });
+
+  it("送信失敗では、同じ商品のほかの記録を消さない", () => {
+    const records = [record("a:1", { state: "failed" }), record("a:2")];
+    expect(
+      settleCheck(records, op("a:2"), { type: "failed" }).map((r) => r.opId),
+    ).toEqual(["a:1", "a:2"]);
+  });
 });
 
 describe("前の起動の記録の決め方（ADR 0016）", () => {
@@ -172,14 +194,19 @@ describe("送れていないチェックの数え方", () => {
     expect(listsWithUnsent(records)).toEqual(new Set([l1, l2]));
   });
 
-  it("オフラインになったら、結果の決まっていない記録を送れていないものにする", () => {
-    const queued = queueOpen(records);
-    expect(unsentItemIds(queued, l1)).toEqual(
-      new Set([itemId("i1"), itemId("i2")]),
-    );
-    expect(unsentItemIds(queueOpen(records, op("a:2")), l1)).toEqual(
-      new Set([itemId("i1"), itemId("i2")]),
-    );
+  it("結果の決まっていない記録のうち、対象のものを送れていないものにする", () => {
+    expect(
+      unsentItemIds(
+        queueOpen(records, (r) => r.opId === "a:2"),
+        l1,
+      ),
+    ).toEqual(new Set([itemId("i1"), itemId("i2")]));
+    expect(
+      unsentItemIds(
+        queueOpen(records, () => false),
+        l1,
+      ),
+    ).toEqual(new Set([itemId("i1")]));
   });
 
   it("ログアウトで失われるのは、結果の決まっていない商品の数", () => {
@@ -187,9 +214,25 @@ describe("送れていないチェックの数え方", () => {
   });
 
   it("照合するのは、結果の決まっていない、SDK の結果を待っていない記録（元に戻したものも消すために照合する）", () => {
+    const launch = { id: "t1", live: new Set(["t1"]) };
     expect(
-      recordsToReconcile(records, new Set(["a:1"])).map((r) => r.opId),
+      recordsToReconcile(records, launch, new Set(["a:1"])).map((r) => r.opId),
     ).toEqual(["a:2", "a:3", "a:4", "a:5"]);
+  });
+
+  it("開いているほかのタブの記録は照合せず、閉じたタブ・前の起動の記録は照合する", () => {
+    const launch = { id: "t1", live: new Set(["t1", "t2"]) };
+    const others = [
+      record("b:1", { launchId: "t2" }),
+      record("b:2", { launchId: "t0" }),
+    ];
+    expect(
+      recordsToReconcile(others, launch, new Set()).map((r) => r.opId),
+    ).toEqual(["b:2"]);
+    expect(others.map((r) => fromPreviousLaunch(r, launch))).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it("帯の状態", () => {
@@ -203,5 +246,13 @@ describe("送れていないチェックの数え方", () => {
     });
     expect(toSyncState(records, false).sending).toBe(true);
     expect(toSyncState([], false).sending).toBe(false);
+  });
+
+  it("送信失敗は、同じ商品のチェックが続いても1つと数える", () => {
+    const failed = [
+      record("a:1", { state: "failed" }),
+      record("a:2", { state: "failed", purchased: false, before: true }),
+    ];
+    expect(toSyncState(failed, false).failed).toBe(1);
   });
 });

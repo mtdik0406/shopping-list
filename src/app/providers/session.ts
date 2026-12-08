@@ -17,6 +17,18 @@ async function appServices(): Promise<Services> {
 
 export type SessionPhase = "loading" | "ready" | "failed";
 
+const SIGN_OUT_CHANNEL = "shopping-list:sign-out";
+
+/** 先読みと操作記録をやめ、端末の記録と印を消す。操作記録には商品名が残る。 */
+async function forgetDeviceRecords() {
+  const services = await appServices();
+  const { stopFollowing } = await import("./prefetch");
+  const { clearSyncChecks } = await import("./sync-checks");
+  stopFollowing();
+  clearSyncChecks();
+  services.device.clear();
+}
+
 /** 起動時に決まるログインと所属の状態。サーバーが正本のデータは持たない。 */
 export const useSessionStore = defineStore("session", () => {
   const phase = ref<SessionPhase>("loading");
@@ -68,9 +80,10 @@ export const useSessionStore = defineStore("session", () => {
     ).groups.findMembership(auth.value.user.uid);
   }
 
-  /** S-35 の［はじめに戻る］。 */
+  /** S-35 の［はじめに戻る］。端末に残したグループの内容を消す（ui.md S-35）。 */
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    await forgetDeviceRecords();
     membership.value = await clearLostMembership(
       (await appServices()).groups,
       auth.value.user.uid,
@@ -107,15 +120,12 @@ export const useSessionStore = defineStore("session", () => {
    */
   async function signOut(restartAt: string) {
     try {
-      const services = await appServices();
-      const { stopFollowing } = await import("./prefetch");
-      const { clearSyncChecks } = await import("./sync-checks");
-      stopFollowing();
-      clearSyncChecks();
-      // 操作記録には商品名が残るので、Firestore のキャッシュと一緒に消す。
-      services.device.clear();
-      await services.auth.signOut();
+      await forgetDeviceRecords();
+      await (await appServices()).auth.signOut();
     } finally {
+      // ほかのタブが記録と印を書き戻さないよう、ログアウトの後に知らせる。
+      if (typeof BroadcastChannel !== "undefined")
+        new BroadcastChannel(SIGN_OUT_CHANNEL).postMessage("signed-out");
       window.location.replace(restartAt);
     }
   }
@@ -151,4 +161,16 @@ export function prefetchWhileMember(
       (await import("./prefetch")).followGroup(uid, groupId);
     },
   );
+}
+
+/** ほかのタブでログアウトしたら、このタブの記録と印も消し、ログアウトした状態で読み込み直す。 */
+export function followSignOutElsewhere() {
+  if (typeof BroadcastChannel === "undefined") return;
+  new BroadcastChannel(SIGN_OUT_CHANNEL).onmessage = async () => {
+    try {
+      await forgetDeviceRecords();
+    } finally {
+      window.location.reload();
+    }
+  };
 }

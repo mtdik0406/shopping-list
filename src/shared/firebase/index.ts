@@ -32,7 +32,7 @@ function initialize(): FirebaseServices {
   });
   const auth = getAuth(app);
   // 再読み込みの後もオフラインで閲覧・チェックでき、送信待ちが残るのは永続キャッシュだけ（ADR 0016）。
-  // 単一タブの設定では、2つ目のタブで永続キャッシュが使えなくなるので、複数タブで共有する。
+  // 複数のタブで共有する理由は ADR 0022。
   const db = initializeFirestore(app, {
     localCache: persistentLocalCache({
       tabManager: persistentMultipleTabManager(),

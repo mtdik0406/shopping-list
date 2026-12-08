@@ -244,3 +244,33 @@ test("ui.md 6.2・S-12 オフラインでは入力欄と編集シートを灰色
     timeout: 30_000,
   });
 });
+
+test("ADR 0022 ほかのタブでログアウトすると、このタブの記録と印も消して読み込み直す", async ({
+  page,
+  context,
+}) => {
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/lists/${seeded.listId}`);
+  await expect(check(other, "牛乳")).toBeVisible();
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page
+    .getByRole("dialog", { name: "ログアウトしますか" })
+    .getByRole("button", { name: "ログアウト" })
+    .click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  await expect(other).toHaveURL(/\/login$/, { timeout: 30_000 });
+  expect(
+    await other.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("shopping-list:"),
+      ),
+    ),
+  ).toEqual([]);
+});

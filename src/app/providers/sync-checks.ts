@@ -10,6 +10,8 @@ import {
   addCheck,
   type CheckResult,
   countOpen,
+  fromPreviousLaunch,
+  type Launch,
   listsWithUnsent,
   type NewCheck,
   queueOpen,
@@ -20,7 +22,7 @@ import {
   unsentItemIds,
 } from "@/features/shopping-lists/domain/sync-record";
 
-const connection = useOffline();
+const offline = useOffline();
 
 // 照合が通信の不調で決まらなかった記録を、自動で照合し直す間隔（ui.md 6.1「送信失敗」）。
 const RETRY_INTERVAL_MS = 30_000;
@@ -29,24 +31,31 @@ const QUEUE_AFTER_MS = 3_000;
 
 const records = shallowRef<readonly SyncRecord[]>([]);
 let viewer: UserUid | undefined;
+// 端末に書けなかった後は、端末の記録が古いので、この起動の間はメモリの記録を正とする。
+let stored = true;
 // この起動で送り、SDK の結果を待っているチェック。前の起動の記録と分けて照合する（ADR 0016）。
 const inFlight = new Set<string>();
 let reconciling: Promise<void> | undefined;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let stopListening: (() => void) | undefined;
 
-/** 端末の記録を読み直して変え、書き戻す。ほかのタブの変更を上書きしないため、毎回読み直す。 */
+/** 記録を変えて端末に書く。ほかのタブの変更を上書きしないため、端末に書けている間は読み直してから変える。 */
 function change(update: (current: readonly SyncRecord[]) => SyncRecord[]) {
   if (viewer === undefined) return;
   const device = appServices().device;
-  const next = update(device.readRecords(viewer));
-  device.writeRecords(viewer, next);
+  const next = update(stored ? device.readRecords(viewer) : records.value);
+  stored = device.writeRecords(viewer, next);
   records.value = next;
 }
 
 function reload() {
-  if (viewer !== undefined)
+  if (viewer !== undefined && stored)
     records.value = appServices().device.readRecords(viewer);
+}
+
+async function currentLaunch(): Promise<Launch> {
+  const { launches } = appServices();
+  return { id: launches.id, live: await launches.live() };
 }
 
 function settle(opId: OpId, result: CheckResult) {
@@ -65,7 +74,8 @@ function reconcile(): Promise<void> {
     } catch {
       // 送信待ちを確かめられなくても、照合はサーバーの今の状態で決める。
     }
-    for (const record of recordsToReconcile(records.value, inFlight))
+    const launch = await currentLaunch();
+    for (const record of recordsToReconcile(records.value, launch, inFlight))
       settle(record.opId, await reconcileRecord(lists, record));
   })().finally(() => {
     reconciling = undefined;
@@ -81,37 +91,44 @@ function scheduleRetry() {
     retryTimer = setTimeout(() => void reconcile(), RETRY_INTERVAL_MS);
 }
 
-watch(connection, (offline) => {
+watch(offline, (value) => {
   if (viewer === undefined) return;
-  if (offline) change(queueOpen);
+  const { id } = appServices().launches;
+  if (value) change((current) => queueOpen(current, (r) => r.launchId === id));
   else void reconcile();
 });
 
-/**
- * 利用者の記録を読み、前の起動の記録を照合する。起動時と利用者が変わったときに呼ぶ。
- * 前の起動の記録は送れていないものとして示す。
- */
+/** 前の起動の記録を、送れていないものとして示してから照合する。 */
+async function takeOverPreviousLaunches() {
+  const launch = await currentLaunch();
+  change((current) => queueOpen(current, (r) => fromPreviousLaunch(r, launch)));
+  await reconcile();
+}
+
+/** 利用者の記録を読み、前の起動の記録を照合する。起動時と利用者が変わったときに呼ぶ。 */
 export function startSyncChecks(viewerUid: UserUid) {
   if (viewer === viewerUid) return;
   viewer = viewerUid;
+  stored = true;
   inFlight.clear();
   stopListening?.();
   stopListening = appServices().device.onChange(reload);
-  change(queueOpen);
-  void reconcile();
+  reload();
+  void takeOverPreviousLaunches();
 }
 
 /** 購入チェックを記録し、SDK の結果で決める（ADR 0016「同じ起動の間」）。 */
 export function trackCheck(
-  check: Omit<NewCheck, "queued">,
+  check: Omit<NewCheck, "launchId" | "queued">,
   outcome: Promise<ToggleOutcome>,
 ): Promise<CheckResult> {
+  const launchId = appServices().launches.id;
   change((current) =>
-    addCheck(current, { ...check, queued: connection.value }),
+    addCheck(current, { ...check, launchId, queued: offline.value }),
   );
   inFlight.add(check.opId);
   const timer = setTimeout(() => {
-    change((current) => queueOpen(current, check.opId));
+    change((current) => queueOpen(current, (r) => r.opId === check.opId));
   }, QUEUE_AFTER_MS);
   return outcome
     .then(
@@ -138,9 +155,10 @@ export function retryChecks() {
   return reconcile();
 }
 
-/** ログアウトの前に、端末の記録を消す。 */
+/** ログアウト・所属がなくなったときに、記録を手放す。端末の記録は呼び出し側が消す。 */
 export function clearSyncChecks() {
   viewer = undefined;
+  stored = true;
   if (retryTimer !== undefined) clearTimeout(retryTimer);
   retryTimer = undefined;
   inFlight.clear();
@@ -150,7 +168,7 @@ export function clearSyncChecks() {
 }
 
 export const syncState = computed(() =>
-  toSyncState(records.value, connection.value),
+  toSyncState(records.value, offline.value),
 );
 
 export const openCheckCount = computed(() => countOpen(records.value));

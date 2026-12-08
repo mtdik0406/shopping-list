@@ -9,6 +9,7 @@ import type {
 } from "@/features/shopping-lists/domain/sync-record";
 
 const stored = new Map<string, readonly SyncRecord[]>();
+let writable = true;
 const services = {
   lists: {
     waitForPendingWrites: vi.fn(() => Promise.resolve()),
@@ -17,9 +18,14 @@ const services = {
   device: {
     readRecords: (key: string) => stored.get(key) ?? [],
     writeRecords: (key: string, records: readonly SyncRecord[]) => {
-      stored.set(key, records);
+      if (writable) stored.set(key, records);
+      return writable;
     },
     onChange: () => () => undefined,
+  },
+  launches: {
+    id: "t1",
+    live: vi.fn(() => Promise.resolve<ReadonlySet<string>>(new Set(["t1"]))),
   },
 };
 vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
@@ -29,6 +35,7 @@ const a = uid("a");
 function previous(opId: string): SyncRecord {
   return {
     opId: opId as OpId,
+    launchId: "t0",
     groupId: "g1" as GroupId,
     listId: "l1" as ListId,
     itemId: itemId(opId),
@@ -50,6 +57,9 @@ async function load() {
 
 beforeEach(() => {
   stored.clear();
+  writable = true;
+  services.lists.readCheckResult.mockReset();
+  services.launches.live.mockResolvedValue(new Set(["t1"]));
   vi.useFakeTimers();
 });
 
@@ -58,40 +68,80 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const readable = (lastOpId: string | null, list: "active" | "closed") =>
+  ({ type: "readable", lastOpId, list }) as const;
+
 describe("前の起動の記録の照合（ADR 0016）", () => {
-  it("送信待ちがなくなった後に照合し、通じなければ送信失敗にして、再試行で決める", async () => {
+  it("照合が終わるまでは、送れていないものとして示す", async () => {
     stored.set(a, [previous("a:1"), previous("a:2")]);
-    services.lists.readCheckResult
-      .mockResolvedValueOnce({
-        type: "readable",
-        lastOpId: "a:1",
-        list: "active",
-      })
-      .mockRejectedValueOnce(new Error("unavailable"))
-      .mockResolvedValueOnce({
-        type: "readable",
-        lastOpId: null,
-        list: "closed",
-      });
+    services.lists.readCheckResult.mockReturnValue(
+      new Promise(() => undefined),
+    );
     const sync = await load();
 
     sync.startSyncChecks(a);
-    // 照合が終わる前は、送れていないものとして示す。
-    expect(sync.syncState.value.unsent).toBe(2);
+    await vi.waitFor(() => {
+      expect(sync.syncState.value.unsent).toBe(2);
+    });
+  });
+
+  it("送信待ちがなくなった後に照合し、反映されていれば記録を消す", async () => {
+    stored.set(a, [previous("a:1")]);
+    services.lists.readCheckResult.mockResolvedValue(readable("a:1", "active"));
+    const sync = await load();
+
+    sync.startSyncChecks(a);
+    await vi.waitFor(() => {
+      expect(sync.openCheckCount.value).toBe(0);
+    });
+    const [waited] =
+      services.lists.waitForPendingWrites.mock.invocationCallOrder;
+    const [read] = services.lists.readCheckResult.mock.invocationCallOrder;
+    expect(waited).toBeLessThan(read ?? 0);
+  });
+
+  it("照合が通じなければ送信失敗にし、再試行で決める", async () => {
+    stored.set(a, [previous("a:1")]);
+    services.lists.readCheckResult
+      .mockRejectedValueOnce(new Error("unavailable"))
+      .mockResolvedValueOnce(readable(null, "closed"));
+    const sync = await load();
+
+    sync.startSyncChecks(a);
     await vi.waitFor(() => {
       expect(sync.syncState.value.failed).toBe(1);
     });
-    expect(services.lists.waitForPendingWrites).toHaveBeenCalled();
-    expect(stored.get(a)?.map((r) => r.opId)).toEqual(["a:2"]);
-
     await sync.retryChecks();
     expect(sync.syncState.value.failed).toBe(0);
     expect(sync.syncState.value.unreflected.map((r) => r.reason)).toEqual([
       "closed",
     ]);
+  });
 
+  it("確認した未反映の記録を消す", async () => {
+    stored.set(a, [
+      { ...previous("a:1"), state: "unreflected", reason: "closed" },
+    ]);
+    const sync = await load();
+
+    sync.startSyncChecks(a);
     sync.acknowledgeChecks(sync.syncState.value.unreflected);
-    expect(stored.get(a)).toEqual([]);
+    expect(sync.syncState.value.unreflected).toEqual([]);
+  });
+
+  it("開いているほかのタブの記録は、照合せず、送れていないものにもしない", async () => {
+    stored.set(a, [{ ...previous("b:1"), launchId: "t2" }]);
+    services.launches.live.mockResolvedValue(new Set(["t1", "t2"]));
+    const sync = await load();
+
+    sync.startSyncChecks(a);
+    await vi.waitFor(() => {
+      expect(services.launches.live).toHaveBeenCalled();
+    });
+    await sync.retryChecks();
+    expect(services.lists.readCheckResult).not.toHaveBeenCalled();
+    expect(sync.syncState.value.unsent).toBe(0);
+    expect(sync.openCheckCount.value).toBe(1);
   });
 });
 
@@ -146,5 +196,33 @@ describe("この起動のチェック", () => {
       Promise.reject(new Error("internal")),
     );
     expect(sync.syncState.value.failed).toBe(1);
+  });
+
+  it("失敗の後に押し直して確定したら、前の失敗の記録も消す", async () => {
+    const sync = await load();
+    sync.startSyncChecks(a);
+    await sync.trackCheck(
+      previous("a:4"),
+      Promise.reject(new Error("internal")),
+    );
+    await sync.trackCheck(
+      { ...previous("a:4"), opId: "a:5" as OpId },
+      Promise.resolve({ type: "confirmed" }),
+    );
+    expect(sync.syncState.value.failed).toBe(0);
+    expect(sync.openCheckCount.value).toBe(0);
+  });
+
+  it("端末に書けなくても、この起動の間は記録を示す", async () => {
+    writable = false;
+    const sync = await load();
+    sync.startSyncChecks(a);
+    await sync.trackCheck(
+      previous("a:4"),
+      Promise.reject(new Error("internal")),
+    );
+    void sync.trackCheck(previous("a:6"), new Promise(() => undefined));
+    expect(sync.syncState.value.failed).toBe(1);
+    expect(sync.openCheckCount.value).toBe(2);
   });
 });
