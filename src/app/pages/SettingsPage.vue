@@ -112,6 +112,8 @@ function logout() {
     @stores="router.push({ name: 'stores' })"
     @nickname="editingNickname = true"
     @logout="confirmingLogout = true"
+    @delete-account="router.push({ name: 'account-delete' })"
+    @data="router.push({ name: 'data' })"
   />
   <NicknameSheet
     v-model:open="editingNickname"

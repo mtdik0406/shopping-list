@@ -1,4 +1,5 @@
 import {
+  deleteDoc,
   doc,
   type Firestore,
   getDoc,
@@ -18,6 +19,9 @@ export function firestoreUserRegistry(db: Firestore): UserRegistry {
         if ((await tx.get(ref)).exists()) return;
         tx.set(ref, { currentGroupId: null, createdAt: serverTimestamp() });
       });
+    },
+    async remove(uid) {
+      await deleteDoc(doc(db, "users", uid));
     },
   };
 }

@@ -2,6 +2,7 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import type { Services } from "./services";
 import type { AuthState } from "@/features/auth/application/auth-gateway";
+import { deleteAccount as deleteAccountUseCase } from "@/features/auth/application/delete-account";
 import { resumeSession } from "@/features/auth/application/session";
 import { createGroup as createGroupUseCase } from "@/features/groups/application/create-group";
 import type { Membership } from "@/features/groups/application/group-repository";
@@ -90,6 +91,41 @@ export const useSessionStore = defineStore("session", () => {
     );
   }
 
+  /** グループの削除を始めた後。続きを消し終えるまで、起動すると S-33 を開く（ADR 0021、ui.md 3.3）。 */
+  function groupDeletionStarted(groupId: GroupId) {
+    membership.value = { type: "deleting", groupId };
+  }
+
+  /** グループの削除を終えた後。同じ書き込みが所属の印を消している（ADR 0021）。端末に残した内容を消す。 */
+  async function groupDeleted() {
+    await forgetDeviceRecords();
+    membership.value = { type: "none" };
+  }
+
+  /** アカウントの削除の前に、Google の画面でログインし直す（FR-009）。 */
+  async function reauthenticate() {
+    await (await appServices()).auth.reauthenticate();
+  }
+
+  async function takeReauthentication() {
+    return (await appServices()).auth.takeReauthentication();
+  }
+
+  /**
+   * アカウントの削除（FR-009）。消し終えたら、ログアウトと同じく端末の保存データを消して restartAt から読み込み直す。
+   * 失敗したら投げ、端末のデータは消さない。
+   */
+  async function deleteAccount(restartAt: string) {
+    if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    const services = await appServices();
+    await deleteAccountUseCase(
+      services.auth,
+      services.users,
+      auth.value.user.uid,
+    );
+    await signOut(restartAt);
+  }
+
   /** 招待による参加（FR-005）。 */
   async function joinByInvitation(
     groupId: GroupId,
@@ -141,6 +177,11 @@ export const useSessionStore = defineStore("session", () => {
     leaveLostGroup,
     joinByInvitation,
     leftGroup,
+    groupDeletionStarted,
+    groupDeleted,
+    reauthenticate,
+    takeReauthentication,
+    deleteAccount,
     signOut,
   };
 });

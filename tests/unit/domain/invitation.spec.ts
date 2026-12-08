@@ -158,6 +158,11 @@ describe("招待のリンクを開いたとき（FR-005、ui.md 3.3・S-04）", 
       { type: "member", groupId: g2 },
       "other-group",
     ],
+    [
+      "削除を始めたほかのグループの印が残っている",
+      { type: "deleting", groupId: g2 },
+      "other-group",
+    ],
     ["除外された後の印が残っている", { type: "lost" }, "clear-lost"],
     ["所属していない", { type: "none" }, "read-invitation"],
   ] as const)("%s", (_label, membership, expected) => {

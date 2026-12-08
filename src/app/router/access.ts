@@ -1,6 +1,15 @@
-/** 画面を開ける状態（ui.md 3.3 起動時の振り分け）。invited は招待のリンクで、ログインしていれば所属を問わない。 */
+/**
+ * 画面を開ける状態（ui.md 3.3 起動時の振り分け）。invited は招待のリンクで、ログインしていれば所属を問わない。
+ * deleting は、管理者が始めたグループの削除が終わっていない状態。
+ */
 export type Access =
-  "signed-out" | "no-group" | "member" | "removed" | "failed" | "invited";
+  | "signed-out"
+  | "no-group"
+  | "member"
+  | "deleting"
+  | "removed"
+  | "failed"
+  | "invited";
 
 export type SessionState =
   | { readonly phase: "failed" }
@@ -8,16 +17,17 @@ export type SessionState =
   | {
       readonly phase: "ready";
       readonly signedIn: true;
-      readonly membership: "none" | "member" | "lost";
+      readonly membership: "none" | "member" | "deleting" | "lost";
     };
 
 export type HomeRoute =
-  "login" | "welcome" | "lists" | "removed" | "unavailable";
+  "login" | "welcome" | "lists" | "group-delete" | "removed" | "unavailable";
 
 const HOME: Record<Exclude<Access, "invited">, HomeRoute> = {
   "signed-out": "login",
   "no-group": "welcome",
   member: "lists",
+  deleting: "group-delete",
   removed: "removed",
   failed: "unavailable",
 };
@@ -28,6 +38,8 @@ function accessOf(session: SessionState): Exclude<Access, "invited"> {
   switch (session.membership) {
     case "member":
       return "member";
+    case "deleting":
+      return "deleting";
     case "lost":
       return "removed";
     case "none":
@@ -35,15 +47,17 @@ function accessOf(session: SessionState): Exclude<Access, "invited"> {
   }
 }
 
-/** 開こうとした画面を今の状態で開けなければ、その状態で開く画面を返す。 */
+/** 開こうとした画面を今の状態で開けなければ、その状態で開く画面を返す。required は、開ける状態の一覧でもよい。 */
 export function redirectFor(
-  required: Access,
+  required: Access | readonly Access[],
   session: SessionState,
 ): HomeRoute | undefined {
   const access = accessOf(session);
-  if (required === "invited")
+  const allowed: readonly Access[] =
+    typeof required === "string" ? [required] : required;
+  if (allowed.includes("invited"))
     return access === "failed" || access === "signed-out"
       ? HOME[access]
       : undefined;
-  return access === required ? undefined : HOME[access];
+  return allowed.includes(access) ? undefined : HOME[access];
 }

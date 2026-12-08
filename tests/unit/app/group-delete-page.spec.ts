@@ -1,0 +1,138 @@
+// S-33 グループ削除：完了を確かめるまで成功を示さない（ui.md S-30〜S-36、ADR 0021）。
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter } from "vue-router";
+import GroupDeletePage from "@/app/pages/GroupDeletePage.vue";
+import { useSessionStore } from "@/app/providers/session";
+import type { Membership } from "@/features/groups/application/group-repository";
+import type { GroupOverview } from "@/features/groups/application/member-directory";
+import type { GroupId } from "@/features/groups/domain/group-id";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import type { Observer } from "@/shared/utils/observer";
+import { getButton } from "../get-button";
+
+const services = vi.hoisted(() => ({
+  members: { observeGroup: vi.fn() },
+  groups: {
+    countContents: vi.fn(),
+    startDeletion: vi.fn(),
+    finishDeletion: vi.fn(),
+    findMembership: vi.fn(),
+  },
+  device: { clear: vi.fn() },
+}));
+
+vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
+
+const ADMIN = "a" as UserUid;
+const GROUP = "g1" as GroupId;
+
+function signIn(membership: Membership) {
+  const session = useSessionStore();
+  session.auth = {
+    type: "signed-in",
+    user: { uid: ADMIN, displayName: null, email: null },
+  };
+  session.membership = membership;
+  return session;
+}
+
+beforeEach(() => {
+  setActivePinia(createPinia());
+  vi.clearAllMocks();
+  services.members.observeGroup.mockImplementation(
+    (_: GroupId, observer: Observer<GroupOverview>) => {
+      observer.next({
+        roster: { adminUid: ADMIN, memberUids: [ADMIN] },
+        activeInvitationId: null,
+      });
+      return () => undefined;
+    },
+  );
+  services.groups.countContents.mockResolvedValue({
+    lists: 1,
+    staples: 0,
+    stores: 1,
+  });
+  services.groups.startDeletion.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+async function openPage() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/settings/group/delete", component: GroupDeletePage },
+      { path: "/welcome", name: "welcome", component: { template: "<p />" } },
+      { path: "/settings", name: "settings", component: { template: "<p />" } },
+      {
+        path: "/settings/account/delete",
+        name: "account-delete",
+        component: { template: "<p />" },
+      },
+    ],
+  });
+  await router.push("/settings/group/delete");
+  await router.isReady();
+  const wrapper = mount(GroupDeletePage, {
+    attachTo: document.body,
+    global: { plugins: [router] },
+  });
+  await flushPromises();
+  return { wrapper, router };
+}
+
+describe("S-33 グループ削除の完了", () => {
+  it("確認して削除し、消し終えたら、所属をなくしてはじめにへ移る", async () => {
+    const session = signIn({ type: "member", groupId: GROUP });
+    services.groups.finishDeletion.mockResolvedValue(undefined);
+    const { wrapper, router } = await openPage();
+
+    await wrapper.get("input[type=checkbox]").setValue(true);
+    await getButton(wrapper, "グループを削除").trigger("click");
+    await flushPromises();
+
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.name).toBe("welcome");
+    });
+    expect(services.groups.startDeletion).toHaveBeenCalledWith(GROUP);
+    expect(services.groups.finishDeletion).toHaveBeenCalledWith(GROUP, ADMIN);
+    expect(session.membership).toEqual({ type: "none" });
+    wrapper.unmount();
+  });
+
+  it("続きを消せず、所属の印が残っていれば、成功を示さずに続きを削除できるようにする", async () => {
+    signIn({ type: "deleting", groupId: GROUP });
+    services.groups.finishDeletion.mockRejectedValue(new Error("unavailable"));
+    services.groups.findMembership.mockResolvedValue({
+      type: "deleting",
+      groupId: GROUP,
+    });
+    const { wrapper, router } = await openPage();
+
+    expect(wrapper.get("[role=status]").text()).toBe(
+      "削除を終えられませんでした",
+    );
+    expect(router.currentRoute.value.path).toBe("/settings/group/delete");
+    wrapper.unmount();
+  });
+
+  it("続きが失敗しても、別の端末で消し終えていれば、はじめにへ移る", async () => {
+    const session = signIn({ type: "deleting", groupId: GROUP });
+    services.groups.finishDeletion.mockRejectedValue(
+      new Error("permission-denied"),
+    );
+    services.groups.findMembership.mockResolvedValue({ type: "none" });
+    const { wrapper, router } = await openPage();
+
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.name).toBe("welcome");
+    });
+    expect(session.membership).toEqual({ type: "none" });
+    wrapper.unmount();
+  });
+});

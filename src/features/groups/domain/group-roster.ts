@@ -36,3 +36,27 @@ export function canLeaveGroup(
     isGroupMember(roster.memberUids, viewerUid) && roster.adminUid !== viewerUid
   );
 }
+
+/** 管理者だけがグループを削除できる（FR-008）。 */
+export function canDeleteGroup(
+  roster: GroupRoster,
+  viewerUid: UserUid,
+): boolean {
+  return isGroupAdmin(roster, viewerUid);
+}
+
+/**
+ * アカウントを削除する前に要ること（FR-009）。管理者はグループの削除、一般メンバーは脱退が先になる。
+ * roster が undefined なら所属がない。
+ */
+export type AccountDeletionPrerequisite =
+  "delete-group" | "leave-group" | "none";
+
+export function accountDeletionPrerequisite(
+  roster: GroupRoster | undefined,
+  viewerUid: UserUid,
+): AccountDeletionPrerequisite {
+  if (roster === undefined) return "none";
+  if (isGroupAdmin(roster, viewerUid)) return "delete-group";
+  return canLeaveGroup(roster, viewerUid) ? "leave-group" : "none";
+}

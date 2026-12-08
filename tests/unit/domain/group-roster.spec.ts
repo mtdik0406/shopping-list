@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountDeletionPrerequisite,
+  canDeleteGroup,
   canLeaveGroup,
   isGroupAdmin,
   isGroupFull,
@@ -37,5 +39,23 @@ describe("管理者と一般メンバー（FR-007・008・010）", () => {
     expect(canLeaveGroup(pair, partner)).toBe(true);
     expect(canLeaveGroup(pair, admin)).toBe(false);
     expect(canLeaveGroup(pair, other)).toBe(false);
+  });
+});
+
+describe("グループの削除とアカウントの削除（FR-008・009）", () => {
+  it("管理者だけがグループを削除できる", () => {
+    expect(canDeleteGroup(pair, admin)).toBe(true);
+    expect(canDeleteGroup(alone, admin)).toBe(true);
+    expect(canDeleteGroup(pair, partner)).toBe(false);
+  });
+
+  it("アカウントの削除の前に、管理者はグループの削除、一般メンバーは脱退が要る", () => {
+    expect(accountDeletionPrerequisite(pair, admin)).toBe("delete-group");
+    expect(accountDeletionPrerequisite(alone, admin)).toBe("delete-group");
+    expect(accountDeletionPrerequisite(pair, partner)).toBe("leave-group");
+  });
+
+  it("所属がなければ、前に要ることはない", () => {
+    expect(accountDeletionPrerequisite(undefined, admin)).toBe("none");
   });
 });

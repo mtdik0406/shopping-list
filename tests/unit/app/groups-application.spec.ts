@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGroup } from "@/features/groups/application/create-group";
+import { startGroupDeletion } from "@/features/groups/application/delete-group";
 import type {
   GroupRepository,
   Membership,
@@ -25,6 +26,11 @@ function repository(membership: Membership) {
     create: vi.fn(() => Promise.resolve(ok(groupId))),
     countActiveAssignments: vi.fn(() => Promise.resolve(0)),
     removeMember: vi.fn(() => Promise.resolve()),
+    countContents: vi.fn(() =>
+      Promise.resolve({ lists: 0, staples: 0, stores: 0 }),
+    ),
+    startDeletion: vi.fn(() => Promise.resolve()),
+    finishDeletion: vi.fn(() => Promise.resolve()),
   } satisfies GroupRepository;
 }
 
@@ -92,6 +98,25 @@ describe("脱退・除外（FR-007・010）", () => {
       { ok: false, error: { code: "not-allowed" } },
     );
     expect(groups.removeMember).not.toHaveBeenCalled();
+  });
+});
+
+describe("グループの削除（FR-008）", () => {
+  it("管理者は削除を始められる", async () => {
+    const groups = repository({ type: "member", groupId });
+    expect(await startGroupDeletion(groups, groupId, roster, admin)).toEqual(
+      ok(undefined),
+    );
+    expect(groups.startDeletion).toHaveBeenCalledWith(groupId);
+  });
+
+  it("一般メンバーは削除を始められない", async () => {
+    const groups = repository({ type: "member", groupId });
+    expect(await startGroupDeletion(groups, groupId, roster, partner)).toEqual({
+      ok: false,
+      error: { code: "not-allowed" },
+    });
+    expect(groups.startDeletion).not.toHaveBeenCalled();
   });
 });
 

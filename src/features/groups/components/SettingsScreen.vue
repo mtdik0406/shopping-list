@@ -15,6 +15,8 @@ const emit = defineEmits<{
   stores: [];
   nickname: [];
   logout: [];
+  deleteAccount: [];
+  data: [];
 }>();
 </script>
 
@@ -56,6 +58,24 @@ const emit = defineEmits<{
           <span class="settings-row-label">ログアウト</span>
         </button>
       </li>
+      <li>
+        <button
+          type="button"
+          class="settings-row"
+          @click="emit('deleteAccount')"
+        >
+          <span class="settings-row-label">アカウントを削除</span>
+          <ChevronRight :size="20" aria-hidden="true" />
+        </button>
+      </li>
+    </ul>
+    <ul class="settings-rows settings-rows-separate">
+      <li>
+        <button type="button" class="settings-row" @click="emit('data')">
+          <span class="settings-row-label">データの取り扱い</span>
+          <ChevronRight :size="20" aria-hidden="true" />
+        </button>
+      </li>
     </ul>
   </main>
 </template>
@@ -82,6 +102,10 @@ const emit = defineEmits<{
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   list-style: none;
+}
+
+.settings-rows-separate {
+  margin-top: var(--space-5);
 }
 
 .settings-row {
