@@ -23,9 +23,12 @@ const services = vi.hoisted(() => ({
     findMembership: vi.fn(),
   },
   device: { clear: vi.fn() },
+  cache: { requestClear: vi.fn(), markHoldingGroupData: vi.fn() },
 }));
+const restartApp = vi.hoisted(() => vi.fn());
 
 vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
+vi.mock("@/app/providers/restart", () => ({ restartApp }));
 
 const ADMIN = "a" as UserUid;
 const GROUP = "g1" as GroupId;
@@ -58,7 +61,17 @@ beforeEach(() => {
     stores: 1,
   });
   services.groups.startDeletion.mockResolvedValue(undefined);
+  services.cache.requestClear.mockReturnValue(true);
+  restartApp.mockReturnValue(new Promise(() => undefined));
 });
+
+/** 端末のキャッシュを消すため、次の起動で消すよう頼んで読み込み直した（FR-007）。はじめにへは起動の振り分けで移る。 */
+async function expectRestartedToForget() {
+  await vi.waitFor(() => {
+    expect(restartApp).toHaveBeenCalledOnce();
+  });
+  expect(services.cache.requestClear).toHaveBeenCalledOnce();
+}
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -89,21 +102,18 @@ async function openPage() {
 }
 
 describe("S-33 グループ削除の完了", () => {
-  it("確認して削除し、消し終えたら、所属をなくしてはじめにへ移る", async () => {
-    const session = signIn({ type: "member", groupId: GROUP });
+  it("確認して削除し、消し終えたら、端末の内容を消すために読み込み直す", async () => {
+    signIn({ type: "member", groupId: GROUP });
     services.groups.finishDeletion.mockResolvedValue(undefined);
-    const { wrapper, router } = await openPage();
+    const { wrapper } = await openPage();
 
     await getByLabel(wrapper, "元に戻せないことを確認").setValue(true);
     await getButton(wrapper, "グループを削除").trigger("click");
     await flushPromises();
 
-    await vi.waitFor(() => {
-      expect(router.currentRoute.value.name).toBe("welcome");
-    });
+    await expectRestartedToForget();
     expect(services.groups.startDeletion).toHaveBeenCalledWith(GROUP);
     expect(services.groups.finishDeletion).toHaveBeenCalledWith(GROUP, ADMIN);
-    expect(session.membership).toEqual({ type: "none" });
     wrapper.unmount();
   });
 
@@ -123,25 +133,20 @@ describe("S-33 グループ削除の完了", () => {
 
     services.groups.finishDeletion.mockResolvedValue(undefined);
     await getButton(wrapper, "続きを削除").trigger("click");
-    await vi.waitFor(() => {
-      expect(router.currentRoute.value.name).toBe("welcome");
-    });
+    await expectRestartedToForget();
     expect(services.groups.finishDeletion).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 
-  it("続きが失敗しても、別の端末で消し終えていれば、はじめにへ移る", async () => {
-    const session = signIn({ type: "deleting", groupId: GROUP });
+  it("続きが失敗しても、別の端末で消し終えていれば、端末の内容を消すために読み込み直す", async () => {
+    signIn({ type: "deleting", groupId: GROUP });
     services.groups.finishDeletion.mockRejectedValue(
       new Error("permission-denied"),
     );
     services.groups.findMembership.mockResolvedValue({ type: "none" });
-    const { wrapper, router } = await openPage();
+    const { wrapper } = await openPage();
 
-    await vi.waitFor(() => {
-      expect(router.currentRoute.value.name).toBe("welcome");
-    });
-    expect(session.membership).toEqual({ type: "none" });
+    await expectRestartedToForget();
     wrapper.unmount();
   });
 

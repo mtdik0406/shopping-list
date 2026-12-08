@@ -1,12 +1,22 @@
 <script setup lang="ts">
 import AppButton from "@/shared/components/AppButton.vue";
+import ErrorBanner from "@/shared/components/ErrorBanner.vue";
 
+defineProps<{
+  /** 端末に保存したグループの内容を消せていない。 */
+  dataLeft: boolean;
+}>();
 defineEmits<{ back: [] }>();
 </script>
 
 <template>
   <main class="removed">
     <h1 class="removed-title">グループから外れました</h1>
+    <ErrorBanner
+      v-if="dataLeft"
+      title="この端末に保存したグループの内容を消せませんでした"
+      description="次にアプリを開いたときに、もう一度消します。"
+    />
     <AppButton variant="primary" @click="$emit('back')">
       はじめに戻る
     </AppButton>

@@ -279,7 +279,7 @@ async function leave() {
       viewer.uid,
     );
     if (result.ok) {
-      session.leftGroup();
+      await session.leftGroup();
       await router.replace({ name: "welcome" });
       return;
     }

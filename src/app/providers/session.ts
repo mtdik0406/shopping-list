@@ -8,12 +8,14 @@ import { createGroup as createGroupUseCase } from "@/features/groups/application
 import type { Membership } from "@/features/groups/application/group-repository";
 import {
   clearLostMembership,
+  groupDataOnDevice,
   holdsGroupData,
-  shouldForgetGroupData,
 } from "@/features/groups/application/membership";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import type { UserUid } from "@/features/groups/domain/user-uid";
 import { joinByInvitation as joinUseCase } from "@/features/invitations/application/join-by-invitation";
 import type { InvitationId } from "@/features/invitations/domain/invitation";
+import { restartApp } from "./restart";
 
 // Firebase の SDK は大きいので、最初の画面の描画を待たせないよう別に読み込む。
 async function appServices(): Promise<Services> {
@@ -22,7 +24,7 @@ async function appServices(): Promise<Services> {
 
 export type SessionPhase = "loading" | "ready" | "failed";
 
-const SIGN_OUT_CHANNEL = "shopping-list:sign-out";
+const FORGET_CHANNEL = "shopping-list:device-data-forgotten";
 
 /** 先読みと操作記録をやめ、端末の記録と印を消す。操作記録には商品名が残る。 */
 async function forgetDeviceRecords() {
@@ -34,11 +36,20 @@ async function forgetDeviceRecords() {
   services.device.clear();
 }
 
+/** ほかのタブが記録と印を書き戻さず、消したキャッシュを使い続けないよう、読み込み直させる。 */
+function notifyOtherTabs() {
+  if (typeof BroadcastChannel !== "undefined")
+    new BroadcastChannel(FORGET_CHANNEL).postMessage("forgotten");
+}
+
 /** 起動時に決まるログインと所属の状態。サーバーが正本のデータは持たない。 */
 export const useSessionStore = defineStore("session", () => {
   const phase = ref<SessionPhase>("loading");
   const auth = ref<AuthState>({ type: "signed-out", signInFailed: false });
   const membership = ref<Membership>({ type: "none" });
+  /** 所属がなくなったのに、端末のキャッシュに残したグループの内容を消せていない（ui.md S-35）。 */
+  const groupDataLeft = ref(false);
+  let cacheClearFailed = false;
 
   let loading: Promise<void> | undefined;
 
@@ -51,15 +62,13 @@ export const useSessionStore = defineStore("session", () => {
   async function load() {
     try {
       const services = await appServices();
+      cacheClearFailed = !(await services.cache.clearIfRequested());
       auth.value = await resumeSession(services.auth, services.users);
       if (auth.value.type === "signed-in") {
         const uid = auth.value.user.uid;
-        const leftOnDevice =
-          services.device.readSavedLists(uid).size > 0 ||
-          services.device.readRecords(uid).length > 0;
         await applyMembership(
           await services.groups.findMembership(uid),
-          leftOnDevice,
+          await deviceHoldsGroupData(uid),
         );
       }
       phase.value = "ready";
@@ -74,11 +83,13 @@ export const useSessionStore = defineStore("session", () => {
 
   async function createGroup(nickname: string) {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    const { groups } = await appServices();
+    const { groups, cache } = await appServices();
     const uid = auth.value.user.uid;
     const result = await createGroupUseCase(groups, uid, nickname);
-    if (result.ok) membership.value = { type: "member", groupId: result.value };
-    else if (result.error.code === "already-in-group")
+    if (result.ok) {
+      cache.markHoldingGroupData();
+      membership.value = { type: "member", groupId: result.value };
+    } else if (result.error.code === "already-in-group")
       membership.value = await groups.findMembership(uid);
     return result;
   }
@@ -86,22 +97,52 @@ export const useSessionStore = defineStore("session", () => {
   /** 開いている画面で読む権限がなくなったときに、所属を確かめ直す（ADR 0010）。 */
   async function refreshMembership() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
+    const uid = auth.value.user.uid;
     await applyMembership(
-      await (await appServices()).groups.findMembership(auth.value.user.uid),
-      holdsGroupData(membership.value),
+      await (await appServices()).groups.findMembership(uid),
+      await deviceHoldsGroupData(uid),
     );
   }
 
-  /** 所属がなくなっていれば、端末に残したグループの内容を消してから反映する（ui.md S-35）。 */
+  async function deviceHoldsGroupData(uid: UserUid) {
+    const { cache, device } = await appServices();
+    return (
+      holdsGroupData(membership.value) ||
+      cache.holdsGroupData() ||
+      device.readSavedLists(uid).size > 0 ||
+      device.readRecords(uid).length > 0
+    );
+  }
+
+  /**
+   * 所属がなくなっていれば、端末に残したグループの内容を消してから反映する（FR-007、ui.md S-35）。
+   * キャッシュを消すときは読み込み直し、次の起動で消してから所属を読み直すので、ここからは戻らない。
+   */
   async function applyMembership(next: Membership, hadGroup: boolean) {
-    if (shouldForgetGroupData(next, hadGroup)) await forgetDeviceRecords();
+    const { cache } = await appServices();
+    switch (groupDataOnDevice(next, hadGroup, cacheClearFailed)) {
+      case "clear":
+        await forgetDeviceRecords();
+        if (cache.requestClear()) {
+          notifyOtherTabs();
+          return restartApp();
+        }
+        groupDataLeft.value = true;
+        break;
+      case "cannot-clear":
+        await forgetDeviceRecords();
+        groupDataLeft.value = true;
+        break;
+      case "keep":
+        if (holdsGroupData(next)) cache.markHoldingGroupData();
+        break;
+    }
     membership.value = next;
   }
 
-  /** S-35 の［はじめに戻る］。端末に残したグループの内容を消す（ui.md S-35）。 */
+  /** S-35 の［はじめに戻る］。端末のグループの内容は、外れたと分かったときに消している。 */
   async function leaveLostGroup() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    await forgetDeviceRecords();
     membership.value = await clearLostMembership(
       (await appServices()).groups,
       auth.value.user.uid,
@@ -115,8 +156,7 @@ export const useSessionStore = defineStore("session", () => {
 
   /** グループの削除を終えた後。同じ書き込みが所属の印を消している（ADR 0021）。端末に残した内容を消す。 */
   async function groupDeleted() {
-    await forgetDeviceRecords();
-    membership.value = { type: "none" };
+    await applyMembership({ type: "none" }, true);
   }
 
   /** アカウントの削除の前に、Google の画面でログインし直す（FR-009）。 */
@@ -150,7 +190,7 @@ export const useSessionStore = defineStore("session", () => {
     nickname: string,
   ) {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    const { invitations } = await appServices();
+    const { invitations, cache } = await appServices();
     const result = await joinUseCase(
       invitations,
       auth.value.user.uid,
@@ -158,13 +198,16 @@ export const useSessionStore = defineStore("session", () => {
       invitationId,
       nickname,
     );
-    if (result.ok) membership.value = { type: "member", groupId };
+    if (result.ok) {
+      cache.markHoldingGroupData();
+      membership.value = { type: "member", groupId };
+    }
     return result;
   }
 
-  /** 自分で脱退した後。脱退のトランザクションが所属の印も消す（ADR 0010）。 */
-  function leftGroup() {
-    membership.value = { type: "none" };
+  /** 自分で脱退した後。脱退のトランザクションが所属の印も消す（ADR 0010）。端末に残した内容を消す。 */
+  async function leftGroup() {
+    await applyMembership({ type: "none" }, true);
   }
 
   /**
@@ -174,11 +217,12 @@ export const useSessionStore = defineStore("session", () => {
   async function signOut(restartAt: string) {
     try {
       await forgetDeviceRecords();
-      await (await appServices()).auth.signOut();
+      const services = await appServices();
+      // ログアウトでキャッシュを消せなくても、次の起動で消す。
+      services.cache.requestClear();
+      await services.auth.signOut();
     } finally {
-      // ほかのタブが記録と印を書き戻さないよう、ログアウトの後に知らせる。
-      if (typeof BroadcastChannel !== "undefined")
-        new BroadcastChannel(SIGN_OUT_CHANNEL).postMessage("signed-out");
+      notifyOtherTabs();
       window.location.replace(restartAt);
     }
   }
@@ -187,6 +231,7 @@ export const useSessionStore = defineStore("session", () => {
     phase,
     auth,
     membership,
+    groupDataLeft,
     ensureLoaded,
     signIn,
     createGroup,
@@ -221,10 +266,10 @@ export function prefetchWhileMember(
   );
 }
 
-/** ほかのタブでログアウトしたら、このタブの記録と印も消し、ログアウトした状態で読み込み直す。 */
-export function followSignOutElsewhere() {
+/** ほかのタブでログアウトした・グループの内容を消すことにしたら、このタブの記録と印も消し、読み込み直す。 */
+export function followForgettingElsewhere() {
   if (typeof BroadcastChannel === "undefined") return;
-  new BroadcastChannel(SIGN_OUT_CHANNEL).onmessage = async () => {
+  new BroadcastChannel(FORGET_CHANNEL).onmessage = async () => {
     try {
       await forgetDeviceRecords();
     } finally {

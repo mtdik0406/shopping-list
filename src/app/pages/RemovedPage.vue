@@ -22,5 +22,5 @@ async function backToWelcome() {
 </script>
 
 <template>
-  <RemovedScreen @back="backToWelcome" />
+  <RemovedScreen :data-left="session.groupDataLeft" @back="backToWelcome" />
 </template>

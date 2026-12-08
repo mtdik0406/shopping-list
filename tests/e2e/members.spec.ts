@@ -15,6 +15,7 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
+import { cacheContains } from "./support/cache";
 import { signUp } from "./support/groups";
 import {
   type Account,
@@ -247,6 +248,23 @@ async function twoMembersWithLists(page: Page, browser: Browser) {
   return { a, bUid, other, context, items };
 }
 
+/** 管理者のメンバーの画面から、確認して花子を外す。 */
+async function removeHanako(page: Page) {
+  await page.reload();
+  await page.getByRole("button", { name: "外す" }).click();
+  const dialog = page.getByRole("dialog", {
+    name: "花子をグループから外しますか",
+  });
+  await expect(dialog).toContainText("担当 2件");
+  await dialog.getByRole("button", { name: "外す" }).click();
+  await expect(page.getByText("1/2人")).toBeVisible();
+}
+
+/** 所属している間は、先読みした利用中のリストの商品が端末のキャッシュに入る。 */
+async function expectCached(page: Page, name: string) {
+  await expect.poll(async () => cacheContains(page, name)).toBe(true);
+}
+
 test("AC-04 管理者は確認してから相手を外し、相手の担当は管理者に移り、相手は外れた画面になる", async ({
   page,
   browser,
@@ -256,14 +274,8 @@ test("AC-04 管理者は確認してから相手を外し、相手の担当は�
     browser,
   );
   try {
-    await page.reload();
-    await page.getByRole("button", { name: "外す" }).click();
-    const dialog = page.getByRole("dialog", {
-      name: "花子をグループから外しますか",
-    });
-    await expect(dialog).toContainText("担当 2件");
-    await dialog.getByRole("button", { name: "外す" }).click();
-    await expect(page.getByText("1/2人")).toBeVisible();
+    await expectCached(other, "牛乳");
+    await removeHanako(page);
 
     expect(await readAsAdmin(env, items.b1)).toMatchObject({
       assigneeUid: a.uid,
@@ -275,6 +287,32 @@ test("AC-04 管理者は確認してから相手を外し、相手の担当は�
       assigneeUid: bUid,
     });
     await expect(other).toHaveURL(/\/removed$/);
+    await expect(
+      other.getByRole("heading", { name: "グループから外れました" }),
+    ).toBeVisible();
+    // FR-007：外れた画面は、端末に保存した共有データを消してから出す。
+    expect(await cacheContains(other, "牛乳")).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+test("FR-007 閉じている間に外された相手は、次に開いたときに端末の共有データを消してから外れた画面になる", async ({
+  page,
+  browser,
+}) => {
+  const { other, context } = await twoMembersWithLists(page, browser);
+  try {
+    await expectCached(other, "牛乳");
+    await other.close();
+    await removeHanako(page);
+
+    const reopened = await context.newPage();
+    await openApp(reopened, "/lists");
+    await expect(
+      reopened.getByRole("heading", { name: "グループから外れました" }),
+    ).toBeVisible();
+    expect(await cacheContains(reopened, "牛乳")).toBe(false);
   } finally {
     await context.close();
   }
@@ -289,6 +327,7 @@ test("AC-04 一般メンバーは確認してからグループを抜け、担�
     browser,
   );
   try {
+    await expectCached(other, "牛乳");
     await openMembers(other);
     await expect(other.getByRole("button", { name: "外す" })).toHaveCount(0);
     await expect(other.getByLabel("宛先のメールアドレス")).toHaveCount(0);
@@ -298,6 +337,10 @@ test("AC-04 一般メンバーは確認してからグループを抜け、担�
       .getByRole("button", { name: "抜ける" })
       .click();
     await expect(other).toHaveURL(/\/welcome$/);
+    await expect(
+      other.getByRole("heading", { name: "はじめに" }),
+    ).toBeVisible();
+    expect(await cacheContains(other, "牛乳")).toBe(false);
 
     expect(await readAsAdmin(env, `users/${bUid}`)).toMatchObject({
       currentGroupId: null,
