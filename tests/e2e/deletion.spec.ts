@@ -12,6 +12,7 @@ import { paths, randomAutoId, userPath } from "../support/firestore/paths";
 import { remainingUnder } from "../support/firestore/remaining";
 import { joinAsPartner, signUp } from "./support/groups";
 import { seedList } from "./support/lists";
+import { blockListenStream, blockWriteStream } from "./support/network";
 import {
   inNewDevice,
   lookUpAccount,
@@ -204,9 +205,7 @@ test("PoC-04 削除を始めた後に通じなくなると、続きを削除で�
   test.setTimeout(90_000);
   const a = await prepareGroupDeletion(page);
   // 始まりのトランザクション（REST）は通し、配下を読む購読（Listen の stream）を止める。
-  await context.route("**/Listen/channel**", (route) =>
-    route.abort("internetdisconnected"),
-  );
+  await blockListenStream(context);
   await a.start();
 
   await expect(page.getByText("削除を終えられませんでした")).toBeVisible({
@@ -231,9 +230,7 @@ test("PoC-04 削除の途中でページを閉じても、開き直すと続き�
   test.setTimeout(90_000);
   const a = await prepareGroupDeletion(page);
   // 配下を消すまとめた書き込み（Write の stream）を止め、途中で止まった状態でページを閉じる。
-  await context.route("**/Write/channel**", (route) =>
-    route.abort("internetdisconnected"),
-  );
+  await blockWriteStream(context);
   await a.start();
   await expect(page.getByText("削除しています")).toBeVisible();
   await expect.poll(a.status).toBe("deleting");

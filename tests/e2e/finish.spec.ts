@@ -1,5 +1,5 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
@@ -9,7 +9,13 @@ import {
 } from "../support/env";
 import { paths } from "../support/firestore/paths";
 import { joinAsPartner, signUp } from "./support/groups";
-import { blockEmulator } from "./support/network";
+import {
+  blockEmulator,
+  blockWriteStream,
+  goOffline,
+  goOnline,
+  holdCommits,
+} from "./support/network";
 import {
   LIST_NAME,
   seedList,
@@ -56,16 +62,6 @@ async function seed(
       await deleteAsAdmin(env, seeded.listPath);
     },
   };
-}
-
-async function goOffline(context: BrowserContext) {
-  await blockEmulator(context);
-  await context.setOffline(true);
-}
-
-async function goOnline(context: BrowserContext) {
-  await context.setOffline(false);
-  await context.unrouteAll({ behavior: "ignoreErrors" });
 }
 
 const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
@@ -273,9 +269,7 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
   await expect(check(page, "牛乳")).toBeVisible();
 
   // 削除中にするトランザクションは通し、商品を消すまとめた書き込み（Write の stream）だけを止める。
-  await context.route("**/Write/channel**", (route) =>
-    route.abort("internetdisconnected"),
-  );
+  await blockWriteStream(context);
   await (
     await openMore(page)
   )
@@ -300,7 +294,6 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
 
 test("終了を待つ間に画面を離れたら、終えた直後の表示を出さない", async ({
   page,
-  context,
 }) => {
   const a = await signUp(env, page);
   const seeded = await seed(a.groupId, [
@@ -310,14 +303,7 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
   await expect(finishButton(page)).toBeVisible();
 
   // トランザクションのコミットを止めておき、一覧へ戻った後に通す。
-  let release: (() => void) | undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await context.route("**/documents:commit**", async (route) => {
-    await held;
-    await route.continue();
-  });
+  const releaseCommits = await holdCommits(page);
   await finishButton(page).click();
   await page
     .getByRole("dialog", { name: "買い物を終えますか" })
@@ -325,10 +311,8 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
     .click();
   await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await expect(page).toHaveURL(/\/lists$/);
-  const committed = page.waitForResponse("**/documents:commit**");
-  release?.();
   // 終了の結果を受け取り、一覧にも終えたリストが届いてから、終えた直後の表示がないことを確かめる。
-  await committed;
+  await releaseCommits();
   await expect(page.getByRole("button", { name: "履歴 1" })).toBeVisible();
   await expect(
     page.getByRole("dialog", { name: "おつかれさまでした" }),
