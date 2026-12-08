@@ -524,17 +524,18 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
       },
       async (t, { kind, listId, target }, i) => {
         const n = i.toString();
-        const reference = (
-          kind === "list"
-            ? createList(t.b, t.groupId, target, `L${n}`)
-            : kind === "change"
-              ? changeListStore(t.b, t.groupId, listId, target)
-              : createStaple(t.b, t.groupId, {
-                  storeId: target,
-                  name: `卵${n}`,
-                  usualQty: 1,
-                })
-        ).catch(storeNotFound);
+        const addReference = () => {
+          if (kind === "list")
+            return createList(t.b, t.groupId, target, `L${n}`);
+          if (kind === "change")
+            return changeListStore(t.b, t.groupId, listId, target);
+          return createStaple(t.b, t.groupId, {
+            storeId: target,
+            name: `卵${n}`,
+            usualQty: 1,
+          });
+        };
+        const reference = addReference().catch(storeNotFound);
         const outcome = await race<unknown>(
           "P01-11 削除と参照の追加",
           [deleteStore(t.a, t.groupId, target), reference],
@@ -548,7 +549,10 @@ describe("P01-11 参照中の購入先の削除（FR-012）", () => {
           second.status === "fulfilled" &&
           (second.value as { type?: string }).type === "store-not-found";
         const referenced = second.status === "fulfilled" && !missing;
-        const key = `${kind}:削除=${deleted}:参照=${referenced ? "成立" : missing ? "購入先なし" : "拒否"}`;
+        let referenceResult = "拒否";
+        if (referenced) referenceResult = "成立";
+        else if (missing) referenceResult = "購入先なし";
+        const key = `${kind}:削除=${deleted}:参照=${referenceResult}`;
         tally[key] = (tally[key] ?? 0) + 1;
         const exists =
           (await readAsAdmin(env, `groups/${t.groupId}/stores/${target}`)) !==
