@@ -1,7 +1,7 @@
 import type { Result } from "@/shared/utils/result";
 import type { NameError } from "@/shared/domain/name-policy";
 
-/** リスト名が上限を超えたときの文言「名前は50文字以内」（ui.md 6.3）。 */
+/** リスト名が上限を超えたときの文言（ui.md 6.3）。 */
 export function listNameError(
   resolved: Result<unknown, NameError>,
 ): string | undefined {

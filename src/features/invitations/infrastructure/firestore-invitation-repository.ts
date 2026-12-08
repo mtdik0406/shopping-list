@@ -47,11 +47,14 @@ function createdAtOf(snapshot: DocumentSnapshot): Date {
   return value.toDate();
 }
 
+// 作成時刻は使うときに読む。宛先のない・active でない古い招待では、時刻が欠けていても作成を止めない。
 function invitationFields(snapshot: DocumentSnapshot) {
   return {
     status: snapshot.get("status") as InvitationStatus,
     inviteeEmail: (snapshot.get("inviteeEmail") ?? null) as InviteeEmail | null,
-    createdAt: createdAtOf(snapshot),
+    get createdAt() {
+      return createdAtOf(snapshot);
+    },
   };
 }
 
