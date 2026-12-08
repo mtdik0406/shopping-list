@@ -1,6 +1,8 @@
 # shopping-list
 
-家族で共有する買い物リストのPWA（Vue 3 / TypeScript / Firebase）。実装と検証の状況は GitHub の Issue と `docs/validation.md` にある。
+[![CI](https://github.com/mtdik0406/shopping-list/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mtdik0406/shopping-list/actions/workflows/ci.yml)
+
+家族で共有する買い物リストのPWA（Vue 3 / TypeScript / Firebase）。目的と提供価値は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と `docs/validation.md` にある。
 
 ## 文書
 
