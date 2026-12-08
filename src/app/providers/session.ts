@@ -90,7 +90,7 @@ export const useSessionStore = defineStore("session", () => {
       cache.markHoldingGroupData();
       membership.value = { type: "member", groupId: result.value };
     } else if (result.error.code === "already-in-group")
-      membership.value = await groups.findMembership(uid);
+      await refreshMembership();
     return result;
   }
 

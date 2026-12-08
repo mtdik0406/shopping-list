@@ -18,9 +18,10 @@ const services = vi.hoisted(() => {
       cache.holding = true;
     },
     holdsGroupData: () => cache.holding,
+    storable: true,
     requestClear() {
-      cache.requested = true;
-      return true;
+      cache.requested = cache.storable;
+      return cache.storable;
     },
     clearIfRequested() {
       calls.push("clear-cache");
@@ -90,6 +91,7 @@ beforeEach(() => {
     holding: false,
     requested: false,
     clearFails: false,
+    storable: true,
   });
   restarts.count = 0;
 });
@@ -134,6 +136,18 @@ describe("所属がなくなったときの端末のグループの内容", () =
     expect(session.groupDataLeft).toBe(true);
     // 次の起動で消し直す。
     expect(services.cache.requested).toBe(true);
+  });
+
+  it("消す頼みを残せなければ、読み込み直さず、消せていないことを示す", async () => {
+    serverSays({ type: "member", groupId: GROUP });
+    const session = await launch();
+    services.cache.storable = false;
+
+    serverSays({ type: "lost" });
+    await session.refreshMembership();
+    expect(restarts.count).toBe(0);
+    expect(session.membership).toEqual({ type: "lost" });
+    expect(session.groupDataLeft).toBe(true);
   });
 
   it("起動したときに所属がなく、端末にグループの内容が残っていれば消す", async () => {
