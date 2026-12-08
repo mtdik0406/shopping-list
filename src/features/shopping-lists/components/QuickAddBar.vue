@@ -19,6 +19,8 @@ const props = defineProps<{
   storeName: string;
   staples: readonly StapleChoice[];
   items: readonly ListItem[];
+  /** 追加を送り、まだリストに届いていない商品の名前（正規化後）。 */
+  sentKeys?: ReadonlySet<string> | undefined;
   /** 追加できなかった理由。入力欄の上に出す。 */
   error?: string | undefined;
 }>();
@@ -31,7 +33,13 @@ const panelOpen = ref(false);
 
 const typed = computed(() => !isBlankName(text.value));
 const candidates = computed(() =>
-  quickAddCandidates(props.staples, props.storeId, props.items, text.value),
+  quickAddCandidates(
+    props.staples,
+    props.storeId,
+    props.items,
+    text.value,
+    props.sentKeys,
+  ),
 );
 const hasStaples = computed(
   () => staplesOfStore(props.staples, props.storeId).length > 0,
