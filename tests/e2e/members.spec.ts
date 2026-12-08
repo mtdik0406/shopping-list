@@ -15,10 +15,10 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname } from "./support/groups";
+import { signUp } from "./support/groups";
 import {
   type Account,
-  createGroup,
+  inNewDevice,
   newAccount,
   openApp,
   signIn,
@@ -33,30 +33,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await env.cleanup();
 });
-
-async function inNewDevice(
-  browser: Browser,
-  body: (page: Page) => Promise<void>,
-) {
-  const context = await browser.newContext();
-  try {
-    await body(await context.newPage());
-  } finally {
-    await context.close();
-  }
-}
-
-async function signUp(page: Page) {
-  const account = newAccount();
-  await openApp(page);
-  await signIn(page, account);
-  await createGroup(page, account);
-  const { group, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  return { account, uid: adminUid, groupId: group.id as string };
-}
 
 async function openMembers(page: Page) {
   await page.goto("/settings");
@@ -91,11 +67,7 @@ async function openInvitation(
   groupId: string,
   invitationId: string,
 ) {
-  await page.route(
-    /^https:\/\/(unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//,
-    (route) => route.abort(),
-  );
-  await page.goto(`/join/${groupId}/${invitationId}`);
+  await openApp(page, `/join/${groupId}/${invitationId}`);
   await signIn(page, account);
   await expect(page).toHaveURL(new RegExp(`/join/${groupId}/${invitationId}$`));
 }
@@ -125,7 +97,7 @@ test("AC-03 宛先を指定して招待し、宛先の本人だけがリンク�
   page,
   browser,
 }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   const b = newAccount();
   await openMembers(page);
   await expect(page.getByText("1/2人")).toBeVisible();
@@ -187,7 +159,7 @@ test("AC-03 宛先を指定して招待し、宛先の本人だけがリンク�
 test("AC-03 有効な招待は取り消せる。期限が切れた招待は出さず、宛先を消す（FR-004・006）", async ({
   page,
 }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   await openMembers(page);
   const email = newAccount().email;
   await invite(page, email);
@@ -230,7 +202,7 @@ test("AC-03 有効な招待は取り消せる。期限が切れた招待は出�
 
 /** A と B のグループ。利用中のリストに B の担当の商品が2件、終了済みのリストに1件ある。 */
 async function twoMembersWithLists(page: Page, browser: Browser) {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   const b = newAccount();
   await openMembers(page);
   await invite(page, b.email);
@@ -343,7 +315,7 @@ test("AC-04 一般メンバーは確認してからグループを抜け、担�
 });
 
 test("呼び名を変え、ログアウトするとログインの画面に戻る", async ({ page }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   await page.goto("/settings");
   await page.getByRole("button", { name: /^呼び名/ }).click();
   const sheet = page.getByRole("dialog", { name: "呼び名" });

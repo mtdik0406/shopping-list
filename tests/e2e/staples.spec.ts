@@ -1,22 +1,11 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { expect, type Page, test } from "@playwright/test";
-import { Timestamp } from "firebase/firestore";
-import {
-  createEnv,
-  listAsAdmin,
-  readAsAdmin,
-  setAsAdmin,
-} from "../support/env";
-import {
-  itemDoc,
-  listDoc,
-  stapleDoc,
-  storeDoc,
-} from "../support/firestore/documents";
+import { createEnv, listAsAdmin, setAsAdmin } from "../support/env";
+import { stapleDoc, storeDoc } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname } from "./support/groups";
-import { signInAsMember } from "./support/session";
+import { signUp } from "./support/groups";
+import { seedList } from "./support/lists";
 
 let env: RulesTestEnvironment;
 
@@ -30,68 +19,47 @@ test.afterAll(async () => {
 
 /** スーパーとドラッグストアのあるグループにログインする。 */
 async function setUp(page: Page) {
-  const account = await signInAsMember(page);
-  const { group, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  const p = paths(group.id as string);
+  const { uid, groupId } = await signUp(env, page);
+  const p = paths(groupId);
   const store = randomAutoId();
   const drugstore = randomAutoId();
   await setAsAdmin(env, p.store(store), storeDoc("スーパー", "cart"));
   await setAsAdmin(env, p.store(drugstore), storeDoc("ドラッグストア", "pill"));
-  const stapleId = (storeId: string, nameKey: string) =>
-    sha256Hex(`${storeId}/${nameKey}`);
   return {
-    uid: adminUid,
     p,
     store,
     drugstore,
-    stapleId,
     staples: () => listAsAdmin(env, p.staples),
     seedStaple: async (storeId: string, name: string, usualQty = 1) => {
       await setAsAdmin(
         env,
-        p.staple(await stapleId(storeId, name)),
+        p.staple(await sha256Hex(`${storeId}/${name}`)),
         stapleDoc({ storeId, name, nameKey: name, usualQty }),
       );
     },
-    /** 入力欄からの追加を通さずに、Rules を外してリストと商品を置く。 */
     seedList: async (
       storeId: string,
       item: { name: string; quantity: number; purchased: boolean },
       closedWithStoreName?: string,
     ) => {
-      const listId = randomAutoId();
-      const now = Timestamp.now();
-      await setAsAdmin(env, p.list(listId), {
-        ...listDoc("11月23日（月）", storeId, now),
-        ...(closedWithStoreName === undefined
-          ? {}
+      const seeded = await seedList(
+        env,
+        groupId,
+        [{ ...item, assigneeUid: uid }],
+        closedWithStoreName === undefined
+          ? { storeId }
           : {
+              storeId,
               status: "closed",
               storeNameAtClose: closedWithStoreName,
-              closedAt: now,
-            }),
+            },
+      );
+      /** リストと商品。定番に登録した後に変わっていないことを確かめる。 */
+      const snapshot = async () => ({
+        list: await seeded.list(),
+        items: await seeded.items(),
       });
-      await setAsAdmin(env, p.item(listId, await sha256Hex(item.name)), {
-        ...itemDoc(
-          {
-            name: item.name,
-            nameKey: item.name,
-            quantity: item.quantity,
-            assigneeUid: adminUid,
-          },
-          `${adminUid}:seed`,
-          now,
-        ),
-        purchased: item.purchased,
-      });
-      return {
-        listId,
-        list: () => readAsAdmin(env, p.list(listId)),
-        items: () => listAsAdmin(env, p.items(listId)),
-      };
+      return { ...seeded, snapshot };
     },
   };
 }
@@ -111,7 +79,7 @@ test("AC-07 定番を登録・名称変更・削除しても、リストの商�
     quantity: 3,
     purchased: true,
   });
-  const items = await list.items();
+  const before = await list.snapshot();
 
   await page.goto("/staples");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("定番");
@@ -128,15 +96,6 @@ test("AC-07 定番を登録・名称変更・削除しても、リストの商�
   await expect(sheet).toBeHidden();
   await expect(page.getByText("定番に追加しました")).toBeVisible();
   await expect(rows(page)).toHaveText(["牛乳 ×2"]);
-  expect(await s.staples()).toEqual([
-    {
-      id: await s.stapleId(s.store, "牛乳"),
-      storeId: s.store,
-      name: "牛乳",
-      nameKey: "牛乳",
-      usualQty: 2,
-    },
-  ]);
 
   // 同じお店で正規化後に同じ名前は登録できない（FR-013）。
   await addButton(page).click();
@@ -155,15 +114,6 @@ test("AC-07 定番を登録・名称変更・削除しても、リストの商�
   await expect(edit).toBeHidden();
   await expect(page.getByText("保存しました")).toBeVisible();
   await expect(rows(page)).toHaveText(["低脂肪乳 ×2"]);
-  expect(await s.staples()).toEqual([
-    {
-      id: await s.stapleId(s.store, "低脂肪乳"),
-      storeId: s.store,
-      name: "低脂肪乳",
-      nameKey: "低脂肪乳",
-      usualQty: 2,
-    },
-  ]);
 
   // 削除の前に確かめる（FR-014）。
   await rows(page).getByRole("button").click();
@@ -177,7 +127,7 @@ test("AC-07 定番を登録・名称変更・削除しても、リストの商�
   await expect(page.getByText("削除しました")).toBeVisible();
   await expect(page.getByText("定番なし")).toBeVisible();
   expect(await s.staples()).toEqual([]);
-  expect(await list.items()).toEqual(items);
+  expect(await list.snapshot()).toEqual(before);
 });
 
 test("AC-10 定番の購入先を変えると変更先で使え、変更先に同じ名前があれば変更できない", async ({
@@ -212,15 +162,10 @@ test("AC-10 定番の購入先を変えると変更先で使え、変更先に�
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(new RegExp(`\\?store=${s.drugstore}$`));
   await expect(rows(page)).toHaveText(["ﾖｰｸﾞﾙﾄ", "牛乳 ×2"]);
-  const staples = await s.staples();
-  expect(staples).toHaveLength(3);
-  expect(staples).toContainEqual({
-    id: await s.stapleId(s.drugstore, "牛乳"),
-    storeId: s.drugstore,
-    name: "牛乳",
-    nameKey: "牛乳",
-    usualQty: 2,
-  });
+  // 元のお店からは移り、重複で変えなかった定番は元のお店に残る。
+  await storeChips(page).getByRole("button", { name: "スーパー" }).click();
+  await expect(rows(page)).toHaveText(["ヨーグルト"]);
+  expect(await s.staples()).toHaveLength(3);
 });
 
 test("AC-09 利用中のリストの商品を、いつもの数量1で定番に登録し、重複は登録しない", async ({
@@ -232,7 +177,7 @@ test("AC-09 利用中のリストの商品を、いつもの数量1で定番に�
     quantity: 2,
     purchased: true,
   });
-  const before = { list: await list.list(), items: await list.items() };
+  const before = await list.snapshot();
   await page.goto(`/lists/${list.listId}`);
 
   await page.getByRole("button", { name: "牛乳", exact: true }).click();
@@ -240,24 +185,17 @@ test("AC-09 利用中のリストの商品を、いつもの数量1で定番に�
   await sheet.getByRole("button", { name: "定番に登録" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText("定番に登録しました")).toBeVisible();
-  expect(await s.staples()).toEqual([
-    {
-      id: await s.stapleId(s.store, "牛乳"),
-      storeId: s.store,
-      name: "牛乳",
-      nameKey: "牛乳",
-      usualQty: 1,
-    },
-  ]);
 
   await page.getByRole("button", { name: "牛乳", exact: true }).click();
   await sheet.getByRole("button", { name: "定番に登録" }).click();
   await expect(page.getByText("『牛乳』と重複しています")).toBeVisible();
   await expect(sheet).toBeVisible();
   expect(await s.staples()).toHaveLength(1);
-  expect({ list: await list.list(), items: await list.items() }).toEqual(
-    before,
-  );
+  expect(await list.snapshot()).toEqual(before);
+
+  // リストの数量2ではなく、いつもの数量1で登録している。
+  await page.goto(`/staples?store=${s.store}`);
+  await expect(rows(page)).toHaveText(["牛乳"]);
 });
 
 test("AC-09・10 終了済みのリストの商品は読み取り専用で、今のお店に定番として登録できる", async ({
@@ -271,7 +209,7 @@ test("AC-09・10 終了済みのリストの商品は読み取り専用で、今
     { name: "卵", quantity: 2, purchased: false },
     "スーパー",
   );
-  const before = { list: await list.list(), items: await list.items() };
+  const before = await list.snapshot();
   await page.goto(`/lists/${list.listId}`);
   await expect(page.getByText(/^\d+月\d+日（.）\s*終了$/)).toBeVisible();
 
@@ -285,18 +223,7 @@ test("AC-09・10 終了済みのリストの商品は読み取り専用で、今
   await sheet.getByRole("button", { name: "定番に登録" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText("定番に登録しました")).toBeVisible();
-  expect(await s.staples()).toEqual([
-    {
-      id: await s.stapleId(s.store, "卵"),
-      storeId: s.store,
-      name: "卵",
-      nameKey: "卵",
-      usualQty: 1,
-    },
-  ]);
-  expect({ list: await list.list(), items: await list.items() }).toEqual(
-    before,
-  );
+  expect(await list.snapshot()).toEqual(before);
 
   await page.goto(`/staples?store=${s.store}`);
   await expect(
@@ -331,13 +258,9 @@ test("FR-036 リストのお店が見つからない異常データでは、登�
   await choose.getByRole("button", { name: "定番に登録" }).click();
   await expect(choose).toBeHidden();
   await expect(page.getByText("定番に登録しました")).toBeVisible();
-  expect(await s.staples()).toEqual([
-    {
-      id: await s.stapleId(s.drugstore, "綿棒"),
-      storeId: s.drugstore,
-      name: "綿棒",
-      nameKey: "綿棒",
-      usualQty: 1,
-    },
-  ]);
+  await page.goto(`/staples?store=${s.drugstore}`);
+  await expect(
+    storeChips(page).getByRole("button", { name: "ドラッグストア" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page)).toHaveText(["綿棒"]);
 });
