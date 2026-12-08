@@ -27,6 +27,11 @@ import type {
 } from "../application/group-repository";
 import type { GroupId } from "../domain/group-id";
 import type { UserUid } from "../domain/user-uid";
+import {
+  acceptsChanges,
+  type ActiveList,
+  type ClosedList,
+} from "@/features/shopping-lists/domain/list";
 import { isPermissionDenied } from "@/shared/firebase/error-code";
 import { transact } from "@/shared/firebase/transaction";
 import { err, ok } from "@/shared/utils/result";
@@ -81,7 +86,9 @@ async function collectReassignments(
   for (const { list, items: assigned } of found) {
     // 同時に終了したリストの商品の担当を書き換えないよう、リストも読み直す。
     const current = await tx.get(list);
-    if (current.get("status") !== "active") continue;
+    // 削除中などの状態もこの型で読むが、acceptsChanges は active だけを true にするので結果は変わらない。
+    const state = current.data() as ActiveList | ClosedList | undefined;
+    if (state === undefined || !acceptsChanges(state)) continue;
     const items: DocumentReference[] = [];
     for (const item of assigned) {
       // クエリの後に担当が変わった商品は付け替えない。

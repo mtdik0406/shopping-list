@@ -3,6 +3,6 @@ import type { ObserveError } from "@/shared/utils/observer";
 
 export function toObserveError(error: FirestoreError): ObserveError {
   return error.code === "permission-denied"
-    ? { code: "permission-denied" }
+    ? { code: "no-access" }
     : { code: "other", cause: error };
 }
