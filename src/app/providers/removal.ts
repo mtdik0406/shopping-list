@@ -34,10 +34,7 @@ export function useRemovalCheck(viewerUid: UserUid, markFailed: () => void) {
   }
 
   async function fail(error: ObserveError) {
-    if (
-      error.code === "permission-denied" &&
-      (await leaveIfRemoved()) === "removed"
-    )
+    if (error.code === "no-access" && (await leaveIfRemoved()) === "removed")
       return;
     markFailed();
   }

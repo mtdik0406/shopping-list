@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, type Ref, ref, watch } from "vue";
-import { reportFirestoreReachable } from "./connectivity";
+import { reportServerReachable } from "./connectivity";
 import { isSavedList, markSavedList } from "./prefetch";
 import { useRemovalCheck } from "./removal";
 import { appServices } from "./services";
@@ -50,7 +50,7 @@ export function useShoppingList(
   onBeforeUnmount(() => {
     epoch++;
     // 通じているかは、この画面の購読で決めていた。ほかの画面はブラウザの判定と、試みた結果で決める。
-    reportFirestoreReachable(true);
+    reportServerReachable(true);
   });
 
   const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
@@ -71,9 +71,10 @@ export function useShoppingList(
           error: (error) => void fail(error),
         }),
         services.lists.observeCachedItems(groupId, id, {
-          next: ({ items: value, answered, fromCache }) => {
+          next: ({ items: value, server }) => {
+            const answered = server !== "not-answered";
             if (answered) {
-              reportFirestoreReachable(!fromCache);
+              reportServerReachable(server === "reachable");
               markSavedList(viewerUid, id);
             }
             if (showsItems(answered, isSavedList(viewerUid, id)))
