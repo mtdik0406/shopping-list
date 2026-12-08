@@ -59,10 +59,14 @@ jobs:
           key: firebase-emulators-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm run test:rules
 
-  e2e:
-    name: E2E（Playwright）
+  e2e-shard:
+    name: E2E（Playwright ${{ matrix.shard }}/3）
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +84,18 @@ jobs:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm exec playwright install --with-deps --only-shell chromium webkit
-      - run: pnpm run test:e2e
+      - run: pnpm run test:e2e --shard=${{ matrix.shard }}/3
+
+  # ブランチ保護の必須の検査はこの名前を見る。分割の数を変えても必須の検査を変えずに済む。
+  e2e:
+    name: E2E（Playwright）
+    needs: e2e-shard
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ needs.e2e-shard.result != 'success' }}
+        run: exit 1
 
   secrets:
     name: 秘密情報の検出（gitleaks）
