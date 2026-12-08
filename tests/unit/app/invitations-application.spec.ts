@@ -9,6 +9,10 @@ import { ok } from "@/shared/utils/result";
 
 const groupId = "g1" as GroupId;
 const invitationId = "i1" as InvitationId;
+const created = {
+  id: invitationId,
+  createdAt: new Date("2026-11-24T05:30:00Z"),
+};
 const admin = "admin" as UserUid;
 const partner = "partner" as UserUid;
 const alone = { adminUid: admin, memberUids: [admin] };
@@ -17,7 +21,7 @@ const viewer = { uid: admin, email: "Admin@example.com" };
 function repository() {
   return {
     observe: vi.fn(() => () => undefined),
-    create: vi.fn(() => Promise.resolve(ok(invitationId))),
+    create: vi.fn(() => Promise.resolve(ok(created))),
     revoke: vi.fn(() => Promise.resolve(ok(undefined))),
     eraseExpiredInvitee: vi.fn(() => Promise.resolve(ok(undefined))),
     readForInvitee: vi.fn(() =>
@@ -38,7 +42,7 @@ describe("招待の作成（FR-004・010）", () => {
         viewer,
         " B@Example.com ",
       ),
-    ).toEqual(ok(invitationId));
+    ).toEqual(ok(created));
     expect(invitations.create).toHaveBeenCalledWith(groupId, "b@example.com");
   });
 
