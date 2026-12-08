@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useRouter } from "vue-router";
 import RemovedScreen from "@/features/groups/components/RemovedScreen.vue";
-import { showToast } from "@/shared/components/toast";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { useSessionStore } from "../providers/session";
 
 const session = useSessionStore();
@@ -11,11 +11,12 @@ let busy = false;
 async function backToWelcome() {
   if (busy) return;
   busy = true;
+  clearError();
   try {
     await session.leaveLostGroup();
     await router.replace({ name: "welcome" });
   } catch {
-    showToast("はじめに戻れませんでした");
+    showError("はじめに戻れませんでした");
     busy = false;
   }
 }

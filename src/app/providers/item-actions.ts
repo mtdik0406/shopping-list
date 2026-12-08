@@ -16,8 +16,12 @@ import type {
   ListItem,
 } from "@/features/shopping-lists/domain/item";
 import type { StoreId } from "@/features/stores/domain/store";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { duplicateNameMessage } from "@/shared/components/name-error";
 import { showToast } from "@/shared/components/toast";
+
+const SAVE_FAILED = "保存できませんでした";
+const DELETE_FAILED = "削除できませんでした";
 
 /** 商品の購入チェック、編集のシート（編集・削除・定番への登録）と、登録先を選ぶシート（ui.md S-14）。 */
 export function useItemActions(
@@ -84,6 +88,7 @@ export function useItemActions(
     const item = editingItem.value;
     if (saving || state.value.type !== "ready" || !item) return;
     saving = true;
+    clearError();
     try {
       const result = await editListItem(
         services.lists,
@@ -101,15 +106,15 @@ export function useItemActions(
         return;
       }
       if (result.error.code === "item-duplicate") {
-        showToast(duplicateNameMessage(result.error.name));
+        showError(SAVE_FAILED, duplicateNameMessage(result.error.name));
         return;
       }
       if (result.error.code === "offline") {
-        showToast(OFFLINE_REASON);
+        showError(SAVE_FAILED, OFFLINE_REASON);
         return;
       }
       if (result.error.code === "item-replaced") {
-        showToast("商品が削除・追加し直されたため保存できませんでした");
+        showError("商品が削除・追加し直されたため保存できませんでした");
         return;
       }
     } catch {
@@ -117,12 +122,13 @@ export function useItemActions(
     } finally {
       saving = false;
     }
-    showToast("保存できませんでした");
+    showError(SAVE_FAILED);
   }
 
   async function deleteItem(confirmed: ItemIdentity) {
     if (saving || state.value.type !== "ready") return;
     saving = true;
+    clearError();
     try {
       const result = await deleteListItem(
         services.lists,
@@ -136,11 +142,11 @@ export function useItemActions(
         return;
       }
       if (result.error.code === "item-replaced") {
-        showToast("商品が削除・追加し直されたため削除できませんでした");
+        showError("商品が削除・追加し直されたため削除できませんでした");
         return;
       }
       if (result.error.code === "offline") {
-        showToast(OFFLINE_REASON);
+        showError(DELETE_FAILED, OFFLINE_REASON);
         return;
       }
     } catch {
@@ -148,7 +154,7 @@ export function useItemActions(
     } finally {
       saving = false;
     }
-    showToast("削除できませんでした");
+    showError(DELETE_FAILED);
   }
 
   const stapleActions = useStapleActions(() => staples.value);

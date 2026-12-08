@@ -1,14 +1,22 @@
 <script setup lang="ts">
 import "@fontsource/zen-maru-gothic/700.css";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import AppToast from "./shared/components/AppToast.vue";
+import ErrorNotice from "./shared/components/ErrorNotice.vue";
+import { clearError } from "./shared/components/error-notice";
 import AppTabBar from "./app/components/AppTabBar.vue";
 
 const route = useRoute();
+// 失敗の通知は、出した画面を離れたら消す。
+useRouter().afterEach((to, from, failure) => {
+  if (!failure && to.path !== from.path) clearError();
+});
 </script>
 
 <template>
   <div class="app-shell">
+    <!-- 画面の失敗は、どの画面でも同じ場所（画面の上）に出す。モーダルの中の失敗は、そのモーダルに出す。 -->
+    <div class="app-error"><ErrorNotice :layer="0" /></div>
     <RouterView />
     <div class="app-footer" :class="{ 'app-footer-bare': !route.meta.tabBar }">
       <div id="app-footer-action" class="app-footer-action" />
@@ -23,8 +31,16 @@ const route = useRoute();
 <style scoped>
 .app-shell {
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr auto;
   min-height: 100dvh;
+}
+
+.app-error {
+  padding: var(--space-4) var(--space-4) 0;
+}
+
+.app-error:empty {
+  display: none;
 }
 
 .app-footer {

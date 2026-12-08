@@ -165,7 +165,9 @@ test("AC-06 表示の後に参照が作られても、削除は参照を見て�
     .getByRole("dialog", { name: "『スーパー』を削除しますか" })
     .getByRole("button", { name: "削除する" })
     .click();
-  await expect(edit.getByText("使用中のため削除できません")).toBeVisible();
+  const failure = edit.locator(":focus");
+  await expect(failure).toContainText("削除できませんでした");
+  await expect(failure).toContainText("使用中のため削除できません");
   expect(await readAsAdmin(env, p.store(id))).toBeDefined();
 });
 
@@ -209,7 +211,11 @@ test("オンラインと判定していても Emulator に通じないときは�
 
   await blockEmulator(context);
   await edit.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(edit.getByText(OFFLINE)).toBeVisible({ timeout: 30_000 });
+  const failure = edit.locator(":focus");
+  await expect(failure).toContainText("保存できませんでした", {
+    timeout: 30_000,
+  });
+  await expect(failure).toContainText(OFFLINE);
   await expect(edit).toBeVisible();
   await context.unrouteAll({ behavior: "ignoreErrors" });
   expect(await readAsAdmin(env, p.store(id))).toMatchObject({

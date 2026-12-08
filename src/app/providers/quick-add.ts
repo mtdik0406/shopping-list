@@ -20,6 +20,7 @@ import {
   inView,
   itemToFlash,
 } from "@/features/shopping-lists/domain/shopping-view";
+import { showError } from "@/shared/components/error-notice";
 import { nameTooLongMessage } from "@/shared/components/name-error";
 import { showToast } from "@/shared/components/toast";
 import { toNameKey } from "@/shared/domain/product-name";
@@ -52,6 +53,10 @@ export function useQuickAdd(
     quickText.value = "";
     addError.value = undefined;
     flash.value = undefined;
+  });
+  // オフラインの理由は今の状態を示すので、つながったら残さない。
+  watch(offline, (now) => {
+    if (!now && addError.value === OFFLINE_REASON) addError.value = undefined;
   });
 
   function addedMessage({ outcome }: AddedToList): string {
@@ -90,7 +95,7 @@ export function useQuickAdd(
         ),
       );
     } catch {
-      if (shown()) showToast("追加できませんでした");
+      if (shown()) addError.value = "追加できませんでした";
       return;
     } finally {
       adding.delete(key);
@@ -103,9 +108,10 @@ export function useQuickAdd(
         addError.value = nameTooLongMessage(error);
       else if (error.code === "total-exceeds-max")
         addError.value = `合計${String(error.total)}：${String(error.max)}を超えます`;
-      else if (error.code === "offline") showToast(OFFLINE_REASON);
+      else if (error.code === "offline") addError.value = OFFLINE_REASON;
       // 空の名前は入力欄が送らせないので、届いても知らせない。
-      else if (error.code !== "name-empty") showToast("追加できませんでした");
+      else if (error.code !== "name-empty")
+        addError.value = "追加できませんでした";
       return;
     }
     addError.value = undefined;
@@ -118,12 +124,17 @@ export function useQuickAdd(
       addedMessage(added),
       added.outcome.type === "already-applied"
         ? undefined
-        : { label: "取り消す", run: () => void undo(added, name) },
+        : { label: "取り消す", run: () => void undo(added, name, shown) },
     );
   }
 
-  async function undo(added: AddedToList, name: string) {
-    // 取り消しはオンラインの間だけ（ui.md S-12）。
+  async function undo(added: AddedToList, name: string, shown: () => boolean) {
+    // 追加の失敗と同じく入力欄の上に出す。待つ間に画面を離れたら、離れた先に出す。
+    const fail = (message: string) => {
+      if (shown()) addError.value = message;
+      else showError(message, undefined, { focus: false });
+    };
+    // 取り消しはオンラインの間だけ（ui.md S-12）。押せない理由として出す。
     if (offline.value) {
       showToast(OFFLINE_REASON);
       return;
@@ -132,6 +143,7 @@ export function useQuickAdd(
       const result = await undoAddToList(services.lists, added);
       if (result.ok) {
         sentAdditions.forget(name);
+        if (shown()) addError.value = undefined;
         showToast("取り消しました");
         return;
       }
@@ -143,13 +155,13 @@ export function useQuickAdd(
         "list-not-active": undefined,
       }[result.error.code];
       if (reason !== undefined) {
-        showToast(reason);
+        fail(reason);
         return;
       }
     } catch {
       // 下で知らせる。
     }
-    showToast("取り消せませんでした");
+    fail("取り消せませんでした");
   }
 
   return {

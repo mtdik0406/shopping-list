@@ -9,7 +9,7 @@ import type { Membership } from "@/features/groups/application/group-repository"
 import type { GroupOverview } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
-import { currentToast } from "@/shared/components/toast";
+import { currentError } from "@/shared/components/error-notice";
 import type { Observer } from "@/shared/utils/observer";
 import { getButton } from "../get-button";
 import { getByLabel } from "../get-by-label";
@@ -212,9 +212,11 @@ describe("S-33 グループ削除の完了", () => {
     await vi.waitFor(() => {
       expect(router.currentRoute.value.name).toBe("settings");
     });
-    expect(currentToast.value?.message).toBe(
-      "管理者だけがグループを削除できます",
-    );
+    await vi.waitFor(() => {
+      expect(currentError.value?.title).toBe(
+        "管理者だけがグループを削除できます",
+      );
+    });
     wrapper.unmount();
   });
 });

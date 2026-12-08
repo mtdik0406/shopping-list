@@ -11,6 +11,7 @@ import SettingsScreen from "@/features/groups/components/SettingsScreen.vue";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { openCheckCount } from "../providers/sync-checks";
 import { useRemovalCheck } from "../providers/removal";
@@ -35,8 +36,9 @@ const viewer: { uid: UserUid; groupId: GroupId } | undefined =
 
 if (viewer) {
   const services = appServices();
+  // 利用者が始めていない失敗なので、焦点を奪わない。
   const { fail, checkMembers } = useRemovalCheck(viewer.uid, () => {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした", undefined, { focus: false });
   });
   const unsubscribes = [
     services.members.observeMemberUids(viewer.groupId, {
@@ -70,6 +72,7 @@ const nickname = computed(
 async function saveNickname(input: string) {
   if (busy || !viewer) return;
   busy = true;
+  clearError();
   try {
     const result = await updateNickname(
       appServices().members,
@@ -87,7 +90,7 @@ async function saveNickname(input: string) {
   } finally {
     busy = false;
   }
-  showToast("保存できませんでした");
+  showError("保存できませんでした");
 }
 
 const logoutMessage = computed(() =>
