@@ -17,6 +17,7 @@ import type { UserUid } from "@/features/groups/domain/user-uid";
 import { parseNewItem } from "@/features/shopping-lists/domain/item";
 import type { ListId, ListName } from "@/features/shopping-lists/domain/list";
 import { newOpId } from "@/features/shopping-lists/domain/op-id";
+import { MAX_QUANTITY } from "@/features/shopping-lists/domain/quantity";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
 import type { StoreId } from "@/features/stores/domain/store";
 import { toNameKey } from "@/shared/domain/product-name";
@@ -43,7 +44,7 @@ function newItems(count: number) {
     const item = parseNewItem(
       {
         name: `商品${String(i + 1)}`,
-        quantity: (i % 9) + 1,
+        quantity: (i % MAX_QUANTITY) + 1,
         assigneeUid: i % 2 === 0 ? ("A" as UserUid) : ("B" as UserUid),
       },
       MEMBERS,

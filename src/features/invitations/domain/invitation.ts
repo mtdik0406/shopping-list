@@ -42,11 +42,11 @@ export function parseInviteeEmail(
   return ok(email as InviteeEmail);
 }
 
-const LIFETIME_MS = 24 * 60 * 60 * 1000;
+export const INVITATION_LIFETIME_MS = 24 * 60 * 60 * 1000;
 
 /** 作成から24時間。ちょうど24時間で期限切れ（FR-004）。成否はサーバーの時刻で決まり、端末の時刻は表示に使う。 */
 export function invitationExpiresAt(createdAt: Date): Date {
-  return new Date(createdAt.getTime() + LIFETIME_MS);
+  return new Date(createdAt.getTime() + INVITATION_LIFETIME_MS);
 }
 
 export function isInvitationUnexpired(createdAt: Date, now: Date): boolean {

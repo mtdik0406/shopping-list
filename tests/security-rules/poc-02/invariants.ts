@@ -8,6 +8,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { expect } from "vitest";
+import { MAX_GROUP_MEMBERS } from "@/features/groups/domain/group-roster";
 import { INVITATION_TTL } from "../../support/constants";
 
 /** 状態が active で期限内の招待（宛先の有無は問わない）。 */
@@ -20,7 +21,7 @@ export function isUnexpiredActive(invitation: Record<string, unknown>) {
 
 /**
  * 同時の操作の後に、グループについて常に成り立つべきことを確かめる（FR-003〜006）。
- * - メンバーは2人以下で、全員の所属の印がこのグループを指す。
+ * - メンバーは MAX_GROUP_MEMBERS 人以下で、全員の所属の印がこのグループを指す。
  * - メンバー文書の集合が memberUids と一致し、memberUids の先頭が管理者。
  * - activeInvitationId があれば、最後に作った招待を指す。有効な招待があれば、それを指す。
  * - 状態が active で期限内の招待は1件以下。
@@ -34,7 +35,7 @@ export async function expectGroupInvariants(
     const db = context.firestore() as unknown as Firestore;
     const group = await getDoc(doc(db, `groups/${groupId}`));
     const memberUids = group.get("memberUids") as string[];
-    expect(memberUids.length).toBeLessThanOrEqual(2);
+    expect(memberUids.length).toBeLessThanOrEqual(MAX_GROUP_MEMBERS);
     expect(memberUids[0]).toBe(group.get("adminUid"));
     for (const uid of memberUids) {
       expect(
