@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.19
+- 版: v0.9.20
 
 ## リポジトリ推奨構成
 
@@ -83,7 +83,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 - 承認の仕組み：
   - PRのmerge（Dependabotによる開発用依存のパッチ版だけの更新を除く。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`）
   - GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）
-  - `AGENTS.md`・`.claude/`・`.mcp.json`の変更
+  - `AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`の変更
   - MCPサーバー・プラグインの追加
   - この節と「Pull Request運用」の変更
   - CI・lint・型検査・テスト・hookを弱める変更（テストの削除・skipを含む）
@@ -106,6 +106,7 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 - mainへ直接コミットしない。feature branch → PR → CI → レビュー → Squash merge の順に進める。mergeは「承認ゲート」の区分1に当たる（例外は同じ節に書く）。
 - 自動でmergeするDependabotのPRには、Dependabot以外はpushしない。mainに追従させるときは `@dependabot rebase` とコメントする。ほかのコミットが入ると、自動のmergeは解除される。
+- PRを作る前に、差分を `/code-review` で確かめる。レビューの観点はルートの `REVIEW.md` に書く。
 - 次のPRは、作成者とは別のエージェントにレビューさせる。
   - 文書（`docs/`・`AGENTS.md`）を書き換えるPRは、会話の文脈を持たない別のClaudeエージェントにレビューさせる。元の文書と差分を渡し、作成者の方針・結論は渡さない。
   - Security RulesとPoCのPRは、Codexにレビューさせる。差分と、問題・制約を渡し、作成者の方針・結論は渡さない。
