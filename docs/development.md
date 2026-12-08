@@ -25,7 +25,7 @@ firebase.json
 
 業務ルールの置き場所と依存の向きは、次のとおりとする（共有の基準・参照の向き・構成の理由はADR 0008）。
 
-- 業務ルールは、`shared/domain/`に置くもの（下記）を除き、そのルールの持ち主の`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない（例：リストの数量といつもの数量）。意味が同じルールは、`src/`の中では1か所にだけ書く（ADR 0004）。業務ルールの正本は`domain`で、Security Rulesはこれとは別に同じ条件を検証して強制する。境界値の一致は、`tests/security-rules`が`domain`の定数を使って確かめる。
+- 業務ルールは、`shared/domain/`に置くもの（下記）を除き、そのルールの持ち主の`features/*/domain/`に置く。値や処理が同じでも、意味が違うルールは共有しない（例：リストの数量といつもの数量）。意味が同じルールは、`src/`の中では1か所にだけ書く（ADR 0004）。業務ルールの正本は`domain`で、Security Rulesはこれとは別に同じ条件を検証して強制する。数量の上限などの境界値の一致は、`tests/security-rules`が`domain`の定数を使って確かめる。
 - ルールの持ち主は、そのルールが対象にする概念を管理する`features/*`とする。値を入力するだけ、コピーするだけ、または確定するまで一時的に持つだけの`features/*`は持ち主にしない（例：参加の画面の呼び名は、参加するとメンバーの呼び名になる値を入力するだけなので、呼び名の持ち主は`groups`）。
 - `shared/domain/`には、意味が同じ業務ルールで、複数の`features/*`の間で一致していないと要件を満たせないもののうち、持ち主を1つに決められないもの、または持ち主に置くと依存が循環するものだけを置く（例：商品名の長さと同一視、FR-013・FR-015・FR-019・FR-036。名前の前後の空白の除去・空白だけの禁止・文字数の数え方、requirements.md 第5章）。追加するPRには、一致が必要な要件のIDを書く。IDがない要件は、文書名と章で示す。
 - `shared/utils/`には、業務上の意味を持たない汎用の処理だけを置く（例：書記素を数える処理）。
@@ -33,7 +33,7 @@ firebase.json
 - `shared/domain`から参照してよいアプリ内のコードは`shared/domain`と`shared/utils`だけ、`shared/utils`からは`shared/utils`だけとする。`shared/`から`features/`は参照しない。
 - `components`・`application`・`infrastructure`・`shared/firebase`・`shared/components`から参照してよいアプリ内のコードは、下の「層の参照」の表に限る（理由はADR 0020）。判定は`application`に書かず、そのルールを置いた`domain`に書く。
 - Repositoryなど外部とのインターフェース（認証を含む）は、使う`features/*`の`application`に置き、実装は同じ`features/*`の`infrastructure`に置く。`application`は実装を引数で受け、`src/app/providers`が実装を作って渡す。
-- インターフェースの型と失敗は、アプリの意味で書く。Firebase の SDK の語彙（エラーコード、キャッシュ・送信待ちの状態）をそのまま出さず、その解釈は`infrastructure`と`shared/firebase`で行う。
+- インターフェースの型と失敗は、アプリの意味で書く。Firebase の SDK の語彙（エラーコード、キャッシュの状態）をそのまま出さず、その解釈は`infrastructure`と`shared/firebase`で行う。
 - `components`は`application`を呼ばない。`src/app/pages`の画面が`application`を呼び、結果を`components`に渡す。
 - 複数の`features/*`にまたがるユースケースは、利用者が操作する概念を管理する`features/*`の`application`に置き、そこのRepositoryが1つのトランザクションで書く（例：グループの作成は`users`も書くが`groups`に置く）。ほかの`features/*`の状態が要るときは、`src/app`が値を引数で渡す。
 - 複数の`features/*`の状態から開く画面を決める処理（起動時の振り分け）は、`src/app`に置く。業務ルールの判定は`src/app`に書かない。
