@@ -7,6 +7,7 @@ import ShoppingScreen, {
 } from "@/features/shopping-lists/components/ShoppingScreen.vue";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ViewKey } from "@/features/shopping-lists/domain/shopping-view";
+import { getButton } from "../get-button";
 
 const members = [
   { uid: uid("a"), nickname: "太郎" },
@@ -160,15 +161,13 @@ describe("S-12 買い物画面", () => {
 
   it("読み込めなければ再読み込みを出す", async () => {
     const wrapper = screen({ type: "failed" });
-    await wrapper.get("button.app-button").trigger("click");
+    await getButton(wrapper, "再読み込み").trigger("click");
     expect(wrapper.emitted("reload")).toHaveLength(1);
   });
 
   describe("買い物を終える（ui.md S-12）", () => {
     const finishButtons = (wrapper: ReturnType<typeof screen>) =>
-      wrapper
-        .findAll("button.app-button")
-        .filter((b) => b.text() === "買い物を終える");
+      wrapper.findAll("button").filter((b) => b.text() === "買い物を終える");
 
     it("何もチェックしていない間は出さない", () => {
       expect(finishButtons(screen(ready(items.slice(0, 3))))).toHaveLength(0);

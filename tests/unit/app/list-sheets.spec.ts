@@ -222,10 +222,10 @@ describe("S-10 リストの一覧", () => {
     });
     expect(wrapper.text()).toContain("読み込めませんでした");
     expect(wrapper.text()).not.toContain("利用中のリストなし");
-    await wrapper.get("button.app-button").trigger("click");
+    await getButton(wrapper, "再読み込み").trigger("click");
     expect(wrapper.emitted("reload")).toHaveLength(1);
 
-    const create = wrapper.get("button.list-overview-create");
+    const create = getButton(wrapper, "リスト");
     expect(create.attributes("aria-disabled")).toBe("true");
     await create.trigger("click");
     expect(wrapper.emitted("create")).toBeUndefined();
@@ -263,8 +263,8 @@ describe("S-10 リストの一覧", () => {
       "前の店 · 2/3 品",
       "前の店 · 2/3 品",
     ]);
-    expect(wrapper.find(".list-card-bar").exists()).toBe(false);
-    expect(wrapper.find(".list-card-remaining").exists()).toBe(false);
+    expect(wrapper.html()).not.toMatch(/品中\d+品をカゴに入れた/);
+    expect(wrapper.html()).not.toMatch(/あと\d+品/);
 
     await getButton(wrapper, "利用中 0").trigger("click");
     expect(wrapper.emitted("selectTab")).toEqual([["active"]]);
@@ -456,7 +456,7 @@ describe("S-18 未購入を新しいリストへ", () => {
 
     await rows[1]?.trigger("click");
     expect(wrapper.text()).toContain("未購入 1/2");
-    await wrapper.find("button.app-button-primary").trigger("click");
+    await getButton(wrapper, "1品で新しいリストを作成").trigger("click");
     expect(wrapper.emitted("create")).toEqual([
       [{ selectedIds: new Set([itemId("i1")]), name: "" }],
     ]);
@@ -465,8 +465,7 @@ describe("S-18 未購入を新しいリストへ", () => {
   it("1品も選んでいなければ作成を求めない", async () => {
     const wrapper = screen();
     for (const row of wrapper.findAll("button.row")) await row.trigger("click");
-    const create = wrapper.find("button.app-button-primary");
-    expect(create.text()).toBe("0品で新しいリストを作成");
+    const create = getButton(wrapper, "0品で新しいリストを作成");
     expect(create.attributes("aria-disabled")).toBe("true");
     await create.trigger("click");
     expect(wrapper.emitted("create")).toBeUndefined();

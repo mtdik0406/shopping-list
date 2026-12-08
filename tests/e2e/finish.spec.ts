@@ -290,7 +290,8 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
     .click();
   await expect(page).toHaveURL(/\/lists$/);
   await expect(page.getByText("リストを削除しました")).toBeVisible();
-  await expect(page.getByText(LIST_NAME)).toHaveCount(0);
+  // 一覧が届いて描かれてから、相手の削除の知らせがないことを確かめる。
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
   await expect(page.getByText("このリストは削除されました")).toHaveCount(0);
   expect(await seeded.list()).toMatchObject({ status: "deleting" });
 
