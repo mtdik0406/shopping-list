@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
-import { useRouter } from "vue-router";
+import { isNavigationFailure, useRouter } from "vue-router";
 import {
   deletionProgressAfterFailure,
   finishGroupDeletion,
@@ -13,7 +13,7 @@ import {
   canDeleteGroup,
   type GroupRoster,
 } from "@/features/groups/domain/group-roster";
-import { showToast } from "@/shared/components/toast";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useRemovalCheck } from "../providers/removal";
 import { appServices } from "../providers/services";
@@ -45,8 +45,9 @@ const contents = ref<GroupContents>();
 let stopObserving: (() => void) | undefined;
 
 if (stage === "confirm") {
+  // 利用者が始めていない失敗なので、焦点を奪わない。
   const { fail } = useRemovalCheck(viewerUid, () => {
-    showToast("読み込めませんでした");
+    showError("読み込めませんでした", undefined, { focus: false });
   });
   stopObserving = services.members.observeGroup(groupId, {
     next: (overview) => {
@@ -54,8 +55,11 @@ if (stage === "confirm") {
         roster.value = overview.roster;
         return;
       }
-      showToast(NOT_ADMIN);
-      void router.replace({ name: "settings" });
+      // 移った先の画面に出す。画面を移ると通知は消える。
+      void router.replace({ name: "settings" }).then((failure) => {
+        if (!isNavigationFailure(failure))
+          showError(NOT_ADMIN, undefined, { focus: false });
+      });
     },
     error: (error) => void fail(error),
   });
@@ -73,6 +77,7 @@ onBeforeUnmount(() => stopObserving?.());
 
 async function run() {
   state.value = "deleting";
+  clearError();
   try {
     if (groupDeletionStage(session.membership) === "confirm") {
       const current = roster.value;
@@ -84,8 +89,8 @@ async function run() {
         viewerUid,
       );
       if (!started.ok) {
-        showToast(NOT_ADMIN);
-        await router.replace({ name: "settings" });
+        const failure = await router.replace({ name: "settings" });
+        if (!isNavigationFailure(failure)) showError(NOT_ADMIN);
         return;
       }
       stopObserving?.();
@@ -113,7 +118,7 @@ async function recover() {
       return;
     case "not-started":
       state.value = "confirm";
-      showToast("削除できませんでした");
+      showError("削除できませんでした");
       return;
     case "unfinished":
       state.value = "failed";

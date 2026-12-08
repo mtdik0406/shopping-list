@@ -1,6 +1,7 @@
 import { readonly, ref } from "vue";
 import { useSessionStore } from "./session";
 import type { GroupId } from "@/features/groups/domain/group-id";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import type { Result } from "@/shared/utils/result";
 
@@ -10,8 +11,8 @@ interface Messages {
 }
 
 /**
- * 所属中のグループで操作を1つずつ呼び、結果をトーストで知らせる。成立しなければ undefined を返し、
- * 拒否されたときは reasonOf の理由を出す（RISK-08：拒否を成功として扱わない）。
+ * 所属中のグループで操作を1つずつ呼び、成功はトーストで、失敗は時間で消えない通知で知らせる。
+ * 成立しなければ undefined を返し、拒否されたときは reasonOf の理由を添える（RISK-08：拒否を成功として扱わない）。
  */
 export function useActionRunner<E extends { readonly code: string }>(
   reasonOf: (error: E) => string | undefined,
@@ -27,6 +28,7 @@ export function useActionRunner<E extends { readonly code: string }>(
   ): Promise<{ readonly value: T } | undefined> {
     if (busy.value || session.membership.type !== "member") return undefined;
     busy.value = true;
+    clearError();
     try {
       const result = await operation(session.membership.groupId);
       if (result.ok) {
@@ -34,9 +36,9 @@ export function useActionRunner<E extends { readonly code: string }>(
         return { value: result.value };
       }
       if (onError?.(result.error)) return undefined;
-      showToast(reasonOf(result.error) ?? messages.failed);
+      showError(messages.failed, reasonOf(result.error));
     } catch {
-      showToast(messages.failed);
+      showError(messages.failed);
     } finally {
       busy.value = false;
     }

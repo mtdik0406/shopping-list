@@ -2,6 +2,7 @@
 import { X } from "@lucide/vue";
 import { useId, useTemplateRef } from "vue";
 import AppToast from "./AppToast.vue";
+import ErrorNotice from "./ErrorNotice.vue";
 import { useModalDialog } from "./modal-dialog";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -9,7 +10,7 @@ const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ title: string }>();
 
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
-const { layer, onClose } = useModalDialog(dialog, open);
+const { layer, onClose, dismiss } = useModalDialog(dialog, open);
 
 const titleId = useId();
 </script>
@@ -28,11 +29,12 @@ const titleId = useId();
         type="button"
         class="bottom-sheet-close"
         aria-label="閉じる"
-        @click="open = false"
+        @click="dismiss"
       >
         <X :size="24" />
       </button>
     </div>
+    <ErrorNotice v-if="layer > 0" :layer="layer" class="bottom-sheet-error" />
     <slot />
     <AppToast v-if="layer > 0" :layer="layer" placement="top" />
   </dialog>
@@ -68,6 +70,10 @@ const titleId = useId();
   justify-content: space-between;
   gap: var(--space-2);
   margin-bottom: var(--space-3);
+}
+
+.bottom-sheet-error {
+  margin-bottom: var(--space-4);
 }
 
 .bottom-sheet-title {

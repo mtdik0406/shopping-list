@@ -6,6 +6,7 @@ import type { ShoppingList, ShoppingListTarget } from "./shopping-list";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
 import { closeList } from "@/features/shopping-lists/application/close-list";
 import { deleteList } from "@/features/shopping-lists/application/delete-list";
+import type { CloseListError } from "@/features/shopping-lists/application/shopping-list-repository";
 import { carryOverCandidates } from "@/features/shopping-lists/domain/carry-over";
 import {
   acceptsChanges,
@@ -14,17 +15,33 @@ import {
   listProgress,
 } from "@/features/shopping-lists/domain/list";
 import type { StoreId } from "@/features/stores/domain/store";
+import { clearError, showError } from "@/shared/components/error-notice";
 import {
   currentToast,
   dismissToast,
   showToast,
 } from "@/shared/components/toast";
 
+const DELETE_FAILED = "リストを削除できませんでした";
+const CHANGE_STORE_FAILED = "購入先を変更できませんでした";
+
 /** 履歴から開いたリストは、履歴のタブへ戻す（ui.md S-10）。 */
 function listsRoute(list: ActiveList | ClosedList | undefined) {
   return list && !acceptsChanges(list)
     ? { name: "lists", query: { tab: "closed" } }
     : { name: "lists" };
+}
+
+/** 購入先の変更・終了が拒否された理由（ui.md 6.3）。購入先の変更の拒否は、終了の拒否の一部。 */
+function rejectedReason(error: CloseListError): string {
+  switch (error.code) {
+    case "list-not-active":
+      return "このリストは終了しました";
+    case "store-not-found":
+      return "購入先が見つかりません";
+    case "offline":
+      return OFFLINE_REASON;
+  }
 }
 
 /** リストの操作（購入先の変更・引き継ぎ・終了・削除）と、相手の終了・削除の知らせ。 */
@@ -117,9 +134,10 @@ export function useListActions(
     const list = readyList.value;
     if (endingList || !list) return;
     endingList = true;
+    clearError();
     ownClose = true;
     const shown = shoppingList.whileShown();
-    let message = "買い物を終えられませんでした";
+    let reason: string | undefined;
     try {
       const result = await closeList(
         services.lists,
@@ -136,17 +154,14 @@ export function useListActions(
         return;
       }
       ownClose = false;
-      if (result.error.code === "offline") message = OFFLINE_REASON;
-      // 相手が先に終えた。
-      else if (result.error.code === "list-not-active")
-        message = "このリストは終了しました";
+      reason = rejectedReason(result.error);
     } catch {
       if (!shown()) return;
       ownClose = false;
     } finally {
       endingList = false;
     }
-    showToast(message);
+    showError("買い物を終えられませんでした", reason);
   }
 
   function closeSummary(open: boolean) {
@@ -182,6 +197,7 @@ export function useListActions(
     const list = readyList.value;
     if (endingList || !list) return;
     endingList = true;
+    clearError();
     ownDelete = true;
     const shown = shoppingList.whileShown();
     try {
@@ -193,7 +209,7 @@ export function useListActions(
         return;
       }
       ownDelete = false;
-      showToast(OFFLINE_REASON);
+      showError(DELETE_FAILED, OFFLINE_REASON);
       return;
     } catch {
       if (!shown()) return;
@@ -201,17 +217,28 @@ export function useListActions(
     } finally {
       endingList = false;
     }
-    showToast("リストを削除できませんでした");
+    showError(DELETE_FAILED);
   }
 
   function openChangeStore() {
     actionsOpen.value = false;
+    if (offline.value) {
+      showToast(OFFLINE_REASON);
+      return;
+    }
     changeStoreOpen.value = true;
   }
 
   async function changeStore(storeId: StoreId) {
     if (savingStore) return;
+    // オフラインのトランザクションは、通信の不調として諦めるまで長く待つ。
+    if (offline.value) {
+      showError(CHANGE_STORE_FAILED, OFFLINE_REASON);
+      return;
+    }
     savingStore = true;
+    clearError();
+    let reason: string | undefined;
     try {
       const result = await changeListStore(
         services.lists,
@@ -224,12 +251,13 @@ export function useListActions(
         showToast("購入先を変更しました");
         return;
       }
+      reason = rejectedReason(result.error);
     } catch {
       // 下で知らせる。
     } finally {
       savingStore = false;
     }
-    showToast("購入先を変更できませんでした");
+    showError(CHANGE_STORE_FAILED, reason);
   }
 
   return {

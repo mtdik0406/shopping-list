@@ -13,10 +13,10 @@ import type { AssigneeView } from "@/features/shopping-lists/domain/assignee";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ListId } from "@/features/shopping-lists/domain/list";
 import { currentToast, dismissToast } from "@/shared/components/toast";
-import { ok, type Result } from "@/shared/utils/result";
+import { err, ok, type Result } from "@/shared/utils/result";
 
 const services = vi.hoisted(() => ({
-  lists: { addOrMerge: vi.fn() },
+  lists: { addOrMerge: vi.fn(), undoAddition: vi.fn() },
 }));
 
 vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
@@ -39,6 +39,7 @@ function setUp() {
   );
   const listId = ref("l1" as ListId);
   const view = ref<AssigneeView>({ type: "member", uid: a });
+  const offline = ref(false);
   let epoch = 0;
   const state = computed((): ScreenState => ({
     type: "ready",
@@ -63,7 +64,7 @@ function setUp() {
         },
       },
       view,
-      ref(false),
+      offline,
     ),
   );
   if (!quickAdd) throw new Error("composable を作れなかった");
@@ -75,7 +76,7 @@ function setUp() {
   const added = () => {
     resolve(ok({ type: "added", itemId: itemId("牛乳"), name: "牛乳" }));
   };
-  return { quickAdd, view, moveTo, added };
+  return { quickAdd, view, offline, moveTo, added };
 }
 
 describe("追加を待つ間に別のリストに移ったとき", () => {
@@ -126,5 +127,44 @@ describe("追加を待つ間に担当の表示を切り替えたとき", () => {
     await adding;
 
     expect(quickAdd.flash.value?.itemId).toBe(itemId("牛乳"));
+  });
+});
+
+describe("追加・取り消しの失敗", () => {
+  it("オフラインで追加できなければ、入力欄の上に理由を出し、トーストにしない", async () => {
+    const { quickAdd } = setUp();
+    services.lists.addOrMerge.mockResolvedValue(err({ code: "offline" }));
+    await quickAdd.add("牛乳", null);
+
+    expect(quickAdd.addError.value).toBe("オフラインのため使えません");
+    expect(currentToast.value).toBeNull();
+  });
+
+  it("オフラインの理由は、つながったら消す", async () => {
+    const { quickAdd, offline } = setUp();
+    offline.value = true;
+    services.lists.addOrMerge.mockResolvedValue(err({ code: "offline" }));
+    await quickAdd.add("牛乳", null);
+    offline.value = false;
+    await nextTick();
+
+    expect(quickAdd.addError.value).toBeUndefined();
+  });
+
+  it("取り消せなければ、入力欄の上に理由を出す", async () => {
+    const { quickAdd, added } = setUp();
+    services.lists.undoAddition.mockResolvedValue(
+      err({ code: "changed-by-other" }),
+    );
+    const adding = quickAdd.add("牛乳", null);
+    added();
+    await adding;
+    currentToast.value?.action?.run();
+    await flushPromises();
+
+    expect(quickAdd.addError.value).toBe(
+      "相手が変更したため取り消せませんでした",
+    );
+    expect(currentToast.value?.message).toBe("牛乳 を追加");
   });
 });

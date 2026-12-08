@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { useRouter } from "vue-router";
 import WelcomeScreen from "@/features/groups/components/WelcomeScreen.vue";
-import { showToast } from "@/shared/components/toast";
+import { clearError, showError } from "@/shared/components/error-notice";
 import { useSessionStore } from "../providers/session";
 
 const session = useSessionStore();
@@ -19,6 +19,7 @@ async function create(nickname: string) {
   busy = true;
   // 再び拒否されたときに出し直し、焦点を移して読ませる。
   notAllowed.value = false;
+  clearError();
   try {
     const result = await session.createGroup(nickname);
     // 別の端末で先に所属していた場合も、所属を読み直したので振り分けに任せる。
@@ -34,7 +35,7 @@ async function create(nickname: string) {
   } catch {
     // 下で知らせる。
   }
-  showToast("グループを作成できませんでした");
+  showError("グループを作成できませんでした");
   busy = false;
 }
 </script>

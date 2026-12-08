@@ -188,8 +188,10 @@ test("AC-09 利用中のリストの商品を、いつもの数量1で定番に�
 
   await page.getByRole("button", { name: "牛乳", exact: true }).click();
   await sheet.getByRole("button", { name: "定番に登録" }).click();
-  await expect(page.getByText("『牛乳』と重複しています")).toBeVisible();
-  await expect(sheet).toBeVisible();
+  // 失敗はシートの中に時間で消えない通知で出し、焦点を移して読ませる。
+  const failure = sheet.locator(":focus");
+  await expect(failure).toContainText("定番に登録できませんでした");
+  await expect(failure).toContainText("『牛乳』と重複しています");
   expect(await s.staples()).toHaveLength(1);
   expect(await list.snapshot()).toEqual(before);
 
