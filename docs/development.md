@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.20
+- 版: v0.9.21
 
 ## リポジトリ推奨構成
 
@@ -63,7 +63,7 @@ firebase.json
 | `shared/components`                             | `shared/components`、`shared/domain`、`shared/utils`                                                                    |
 | `src/app`（`src/main.ts`・`src/App.vue`を含む） | すべて（Firebase の SDK を除く）。`src/app`はほかから参照しない                                                         |
 
-Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebase`だけとする。`shared/firebase`は初期化とEmulatorへの接続だけを持つ。この表の制限は dependency-cruiser（`.dependency-cruiser.mjs`）で検査する。
+Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebase`だけとする。`shared/firebase`は、初期化とEmulatorへの接続と、Firebase の SDK に共通の処理（エラーの判定・購読とトランザクションのエラーの変換・トランザクションの試し直し）だけを持つ。この表の制限は dependency-cruiser（`.dependency-cruiser.mjs`）で検査する。
 
 ## 承認ゲート
 
