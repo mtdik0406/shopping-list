@@ -241,6 +241,8 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
   // 履歴から開いたリストは、戻ると履歴のタブに戻る。
   await page.goto("/lists?tab=closed");
   await page.getByRole("button", { name: new RegExp(LIST_NAME) }).click();
+  // 終了済みと分かる前に戻ると、戻る先は決められない。人と同じく画面が出てから戻る。
+  await expect(page.getByText(/^\d+月\d+日（.）\s*終了$/)).toBeVisible();
   await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await expect(page).toHaveURL(/\/lists\?tab=closed$/);
   await page.getByRole("button", { name: new RegExp(LIST_NAME) }).click();
