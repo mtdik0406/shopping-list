@@ -1,14 +1,16 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
+import { getButton } from "../get-button";
 import { storeId } from "../domain/ids";
 import StoreEditSheet from "@/features/stores/components/StoreEditSheet.vue";
 import StoreListScreen from "@/features/stores/components/StoreListScreen.vue";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
 import { STORE_ICONS, storeIconOf } from "@/shared/components/store-icons";
-import { currentToast } from "@/shared/components/toast";
+import { currentToast, dismissToast } from "@/shared/components/toast";
 
 afterEach(() => {
   document.body.innerHTML = "";
+  if (currentToast.value) dismissToast(currentToast.value.id);
 });
 
 const stores: StoreOption[] = [
@@ -137,6 +139,52 @@ describe("S-22 購入先のシートの処理中", () => {
   });
 });
 
+describe("S-22 購入先のシートのオフライン", () => {
+  const OFFLINE = "オフラインのため使えません";
+
+  function offlineSheet() {
+    return mount(StoreEditSheet, {
+      attachTo: document.body,
+      props: {
+        open: true,
+        stores,
+        editing: stores[1] ?? null,
+        unavailableReason: OFFLINE,
+      },
+    });
+  }
+
+  it("保存を押すと理由を出し、保存しない", async () => {
+    const wrapper = offlineSheet();
+    const save = getButton(wrapper, "保存");
+    expect(save.attributes("aria-disabled")).toBe("true");
+    await save.trigger("click");
+    expect(currentToast.value?.message).toBe(OFFLINE);
+    await wrapper.get("form").trigger("submit");
+    expect(wrapper.emitted("save")).toBeUndefined();
+  });
+
+  it("削除を押すと理由を出し、確認を開かない", async () => {
+    const wrapper = offlineSheet();
+    const remove = getButton(wrapper, "購入先を削除");
+    expect(remove.attributes("aria-disabled")).toBe("true");
+    await remove.trigger("click");
+    expect(currentToast.value?.message).toBe(OFFLINE);
+    expect(wrapper.get(".confirm-dialog").attributes("open")).toBeUndefined();
+  });
+
+  it("確認を開いた後にオフラインになると、削除せず理由を出す", async () => {
+    const wrapper = editSheet(stores[1] ?? null);
+    await getButton(wrapper, "購入先を削除").trigger("click");
+    await wrapper.setProps({ unavailableReason: OFFLINE });
+    await getButton(wrapper.get(".confirm-dialog"), "削除する").trigger(
+      "click",
+    );
+    expect(wrapper.emitted("delete")).toBeUndefined();
+    expect(currentToast.value?.message).toBe(OFFLINE);
+  });
+});
+
 describe("購入先のアイコン", () => {
   it("12種にない値は、Object のプロパティ名でも「お店」にする", () => {
     for (const key of ["constructor", "toString", "unknown", null])
@@ -191,5 +239,14 @@ describe("S-22 購入先の一覧", () => {
     expect(wrapper.text()).toContain("読み込めませんでした");
     await wrapper.get("button.add").trigger("click");
     expect(wrapper.emitted("add")).toBeUndefined();
+  });
+
+  it("オフラインでは追加を開かず、理由を出す", async () => {
+    const wrapper = screen({ unavailableReason: "オフラインのため使えません" });
+    const add = wrapper.get("button.add");
+    expect(add.attributes("aria-disabled")).toBe("true");
+    await add.trigger("click");
+    expect(wrapper.emitted("add")).toBeUndefined();
+    expect(currentToast.value?.message).toBe("オフラインのため使えません");
   });
 });

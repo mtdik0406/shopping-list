@@ -13,6 +13,7 @@ import {
   DEFAULT_STORE_ICON,
   STORE_ICONS,
 } from "@/shared/components/store-icons";
+import { showToast } from "@/shared/components/toast";
 
 const open = defineModel<boolean>("open", { required: true });
 
@@ -24,6 +25,8 @@ const props = defineProps<{
   inUse?: boolean;
   /** 保存・削除の処理中。 */
   busy?: boolean;
+  /** 保存・削除を押せない理由（オフラインなど）。 */
+  unavailableReason?: string | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -63,26 +66,37 @@ const nameError = computed(() => {
       return undefined;
   }
 });
-const unavailableReason = computed(() => {
-  if (props.busy) return BUSY;
+const writeUnavailableReason = computed(() =>
+  props.busy ? BUSY : props.unavailableReason,
+);
+const saveUnavailableReason = computed(() => {
+  if (writeUnavailableReason.value !== undefined)
+    return writeUnavailableReason.value;
   return checked.value.ok
     ? undefined
     : (nameError.value ?? "名前を入れてください");
 });
-const deleteUnavailableReason = computed(() => {
-  if (props.busy) return BUSY;
-  return props.inUse ? "使用中のため削除できません" : undefined;
-});
+const deleteUnavailableReason = computed(
+  () =>
+    writeUnavailableReason.value ??
+    (props.inUse ? "使用中のため削除できません" : undefined),
+);
 
 const icons = Object.entries(STORE_ICONS);
 
 function submit() {
-  if (props.busy || !checked.value.ok) return;
+  if (saveUnavailableReason.value !== undefined || !checked.value.ok) return;
   emit("save", { name: name.value, iconKey: iconKey.value });
 }
 
+// 確認を開いた後に参照が作られても、拒否は Repository に任せる（AC-06）。
 function confirmDelete() {
-  if (!props.busy && props.editing) emit("delete", props.editing.id);
+  if (!props.editing) return;
+  if (writeUnavailableReason.value !== undefined) {
+    showToast(writeUnavailableReason.value);
+    return;
+  }
+  emit("delete", props.editing.id);
 }
 </script>
 
@@ -122,7 +136,7 @@ function confirmDelete() {
           variant="primary"
           type="submit"
           block
-          :unavailable-reason="unavailableReason"
+          :unavailable-reason="saveUnavailableReason"
         >
           {{ props.editing ? "保存" : "追加" }}
         </AppButton>

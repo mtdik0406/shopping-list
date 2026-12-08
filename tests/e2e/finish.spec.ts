@@ -9,6 +9,7 @@ import {
 } from "../support/env";
 import { paths } from "../support/firestore/paths";
 import { joinAsPartner, signUp } from "./support/groups";
+import { blockEmulator } from "./support/network";
 import {
   LIST_NAME,
   seedList,
@@ -55,14 +56,6 @@ async function seed(
       await deleteAsAdmin(env, seeded.listPath);
     },
   };
-}
-
-/** Emulator への接続だけを断つ。ブラウザはオンラインと判定したまま（ADR 0016）。 */
-async function blockEmulator(context: BrowserContext) {
-  await context.route(
-    `http://${process.env.FIRESTORE_EMULATOR_HOST ?? ""}/**`,
-    (route) => route.abort("internetdisconnected"),
-  );
 }
 
 async function goOffline(context: BrowserContext) {

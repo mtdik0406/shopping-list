@@ -1,5 +1,5 @@
 import type {
-  StoreDuplicate,
+  CreateStoreError,
   StoreRepository,
   UpdateStoreError,
 } from "./store-repository";
@@ -21,7 +21,7 @@ export interface StoreInput {
 function toSaveError(
   error:
     NameError | { readonly code: "store-duplicate"; readonly name: string },
-): NameError | StoreDuplicate {
+): NameError | CreateStoreError {
   return error.code === "store-duplicate" ? { code: "store-duplicate" } : error;
 }
 
@@ -31,7 +31,7 @@ export function addStore(
   groupId: GroupId,
   stores: readonly StoreOption[],
   input: StoreInput,
-): Promise<Result<StoreId, NameError | StoreDuplicate>> {
+): Promise<Result<StoreId, NameError | CreateStoreError>> {
   const name = checkStoreName(stores, null, input.name);
   if (!name.ok) return Promise.resolve(err(toSaveError(name.error)));
   return repository.create(groupId, {

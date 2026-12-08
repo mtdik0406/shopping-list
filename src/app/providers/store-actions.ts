@@ -1,4 +1,5 @@
 import { useActionRunner } from "./action-runner";
+import { OFFLINE_REASON } from "./connectivity";
 import { appServices } from "./services";
 import { deleteStore } from "@/features/stores/application/delete-store";
 import {
@@ -12,6 +13,7 @@ const REASONS: Readonly<Record<string, string>> = {
   "store-duplicate": "同じ名前の購入先があります",
   "store-not-found": "購入先が見つかりません",
   "store-in-use": "使用中のため削除できません",
+  offline: OFFLINE_REASON,
 };
 
 /** 購入先の追加・編集・削除を呼び、結果をトーストで知らせる。成立しなければ undefined を返す。 */

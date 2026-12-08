@@ -15,6 +15,7 @@ import {
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
 import { signUp } from "./support/groups";
+import { blockEmulator } from "./support/network";
 import { enlargeText, expectNoHorizontalScroll } from "./support/screens";
 
 let env: RulesTestEnvironment;
@@ -166,6 +167,54 @@ test("AC-06 表示の後に参照が作られても、削除は参照を見て�
     .click();
   await expect(edit.getByText("使用中のため削除できません")).toBeVisible();
   expect(await readAsAdmin(env, p.store(id))).toBeDefined();
+});
+
+const OFFLINE = "オフラインのため使えません";
+
+test("ブラウザがオフラインと判定している間は、購入先の追加・編集を開かず、オンラインが要ることを示す", async ({
+  page,
+  context,
+}) => {
+  await seedStore(await signInToGroup(page), "スーパー");
+  await page.goto("/settings/stores");
+  await expect(rows(page).first()).toContainText("未使用");
+
+  await context.setOffline(true);
+  await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
+  await addButton(page).click({ force: true });
+  await expect(page.getByText(OFFLINE)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "購入先を追加" })).toHaveCount(
+    0,
+  );
+  await expect(page.getByText(OFFLINE)).toBeHidden();
+
+  await rows(page).first().getByRole("button").click();
+  await expect(page.getByText(OFFLINE)).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "購入先を編集" })).toHaveCount(
+    0,
+  );
+});
+
+test("オンラインと判定していても Emulator に通じないときは、購入先の保存に失敗した後にオンラインが要ることを示す（ADR 0016）", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const p = await signInToGroup(page);
+  const id = await seedStore(p, "スーパー");
+  await page.goto("/settings/stores");
+  await rows(page).first().getByRole("button").click();
+  const edit = page.getByRole("dialog", { name: "購入先を編集" });
+  await edit.getByLabel("名前").fill("DIY");
+
+  await blockEmulator(context);
+  await edit.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(edit.getByText(OFFLINE)).toBeVisible({ timeout: 30_000 });
+  await expect(edit).toBeVisible();
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+  expect(await readAsAdmin(env, p.store(id))).toMatchObject({
+    name: "スーパー",
+  });
 });
 
 test("設定の購入先の行に件数を出し、押すと購入先の画面を開く", async ({

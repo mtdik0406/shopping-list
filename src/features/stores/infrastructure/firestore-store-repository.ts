@@ -17,7 +17,7 @@ import {
 } from "../domain/store";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { toObserveError } from "@/shared/firebase/observe-error";
-import { transact } from "@/shared/firebase/transaction";
+import { online, transact } from "@/shared/firebase/transaction";
 import { err, ok } from "@/shared/utils/result";
 import { sha256Hex } from "@/shared/utils/sha256";
 
@@ -112,34 +112,40 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
     async create(groupId, { name, iconKey }) {
       const store = doc(stores(groupId));
       const index = await nameRef(groupId, name);
-      return transact(db, async (tx) => {
-        if ((await tx.get(index)).exists())
-          return err({ code: "store-duplicate" } as const);
-        tx.set(store, { name, iconKey, revision: 0 });
-        tx.set(index, { storeId: store.id });
-        return ok(store.id as StoreId);
-      });
+      return online(() =>
+        transact(db, async (tx) => {
+          if ((await tx.get(index)).exists())
+            return err({ code: "store-duplicate" } as const);
+          tx.set(store, { name, iconKey, revision: 0 });
+          tx.set(index, { storeId: store.id });
+          return ok(store.id as StoreId);
+        }),
+      );
     },
 
     async update(groupId, storeId, { name, iconKey }) {
       const store = storeRef(groupId, storeId);
       const newIndex = await nameRef(groupId, name);
-      return transact(db, async (tx) => {
-        const current = await tx.get(store);
-        if (!current.exists()) return err({ code: "store-not-found" } as const);
-        const currentName = current.get("name") as string;
-        if (currentName === name) {
-          if (current.get("iconKey") !== iconKey) tx.update(store, { iconKey });
+      return online(() =>
+        transact(db, async (tx) => {
+          const current = await tx.get(store);
+          if (!current.exists())
+            return err({ code: "store-not-found" } as const);
+          const currentName = current.get("name") as string;
+          if (currentName === name) {
+            if (current.get("iconKey") !== iconKey)
+              tx.update(store, { iconKey });
+            return ok(undefined);
+          }
+          if ((await tx.get(newIndex)).exists())
+            return err({ code: "store-duplicate" } as const);
+          const oldIndex = await nameRef(groupId, currentName);
+          tx.update(store, { name, iconKey });
+          tx.delete(oldIndex);
+          tx.set(newIndex, { storeId });
           return ok(undefined);
-        }
-        if ((await tx.get(newIndex)).exists())
-          return err({ code: "store-duplicate" } as const);
-        const oldIndex = await nameRef(groupId, currentName);
-        tx.update(store, { name, iconKey });
-        tx.delete(oldIndex);
-        tx.set(newIndex, { storeId });
-        return ok(undefined);
-      });
+        }),
+      );
     },
 
     // 購入先の版を読んでから参照を探す。探した後に参照が作られると版が進むので、
@@ -156,19 +162,21 @@ export function firestoreStoreRepository(db: Firestore): StoreRepository {
             ),
           )
         ).docs.some((d) => isReference(name, d));
-      return transact(db, async (tx) => {
-        const current = await tx.get(store);
-        if (!current.exists()) return ok(undefined);
-        const [referencedByList, referencedByStaple] = await Promise.all([
-          hasReferenceIn("lists"),
-          hasReferenceIn("staples"),
-        ]);
-        if (referencedByList || referencedByStaple)
-          return err({ code: "store-in-use" } as const);
-        tx.delete(store);
-        tx.delete(await nameRef(groupId, current.get("name") as string));
-        return ok(undefined);
-      });
+      return online(() =>
+        transact(db, async (tx) => {
+          const current = await tx.get(store);
+          if (!current.exists()) return ok(undefined);
+          const [referencedByList, referencedByStaple] = await Promise.all([
+            hasReferenceIn("lists"),
+            hasReferenceIn("staples"),
+          ]);
+          if (referencedByList || referencedByStaple)
+            return err({ code: "store-in-use" } as const);
+          tx.delete(store);
+          tx.delete(await nameRef(groupId, current.get("name") as string));
+          return ok(undefined);
+        }),
+      );
     },
   };
 }

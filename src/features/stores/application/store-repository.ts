@@ -8,12 +8,16 @@ interface StoreFields {
   readonly iconKey: string | null;
 }
 
-export type StoreDuplicate = { readonly code: "store-duplicate" };
+type StoreDuplicate = { readonly code: "store-duplicate" };
+
+type Offline = { readonly code: "offline" };
+
+export type CreateStoreError = StoreDuplicate | Offline;
 
 export type UpdateStoreError =
-  StoreDuplicate | { readonly code: "store-not-found" };
+  StoreDuplicate | { readonly code: "store-not-found" } | Offline;
 
-export type DeleteStoreError = { readonly code: "store-in-use" };
+export type DeleteStoreError = { readonly code: "store-in-use" } | Offline;
 
 /** 書き込みはトランザクションで、オンラインでだけ成立する。 */
 export interface StoreRepository {
@@ -31,7 +35,7 @@ export interface StoreRepository {
   create(
     groupId: GroupId,
     store: StoreFields,
-  ): Promise<Result<StoreId, StoreDuplicate>>;
+  ): Promise<Result<StoreId, CreateStoreError>>;
   update(
     groupId: GroupId,
     storeId: StoreId,
