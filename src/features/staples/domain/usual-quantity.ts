@@ -3,8 +3,8 @@ import { err, ok, type Result } from "@/shared/utils/result";
 
 export type UsualQuantity = Brand<number, "UsualQuantity">;
 
-const MIN_USUAL_QUANTITY = 1;
-const MAX_USUAL_QUANTITY = 9;
+export const MIN_USUAL_QUANTITY = 1;
+export const MAX_USUAL_QUANTITY = 9;
 export const DEFAULT_USUAL_QUANTITY = 1;
 
 export interface UsualQuantityError {
