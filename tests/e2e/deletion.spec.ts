@@ -215,8 +215,12 @@ test("PoC-04 削除を始めた後に通じなくなると、続きを削除で�
   expect(await a.status()).toBe("deleting");
 
   await context.unrouteAll({ behavior: "ignoreErrors" });
-  await page.getByRole("button", { name: "続きを削除" }).click();
-  await expect(page).toHaveURL(/\/welcome$/, { timeout: 30_000 });
+  // SDK がつなぎ直す前に押すと、もう一度失敗する。そのときは押し直す。
+  await expect(async () => {
+    const retry = page.getByRole("button", { name: "続きを削除" });
+    if (await retry.isVisible()) await retry.click();
+    await expect(page).toHaveURL(/\/welcome$/, { timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
   await expectGroupGone(a.groupId, a.uid);
 });
 

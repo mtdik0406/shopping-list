@@ -212,6 +212,10 @@ test("AC-03 期限切れ・取り消した招待のリンクでは、宛先の�
     paths(a.groupId).invitation(expiredId),
     invitationDoc(b.email, Timestamp.fromMillis(Date.now() - 25 * 3600_000)),
   );
+  // 有効な招待として指していても、期限で拒否する。
+  await mergeAsAdmin(env, paths(a.groupId).group, {
+    activeInvitationId: expiredId,
+  });
   // 取り消した招待は宛先を消している（FR-006）。
   const revokedId = randomAutoId();
   await setAsAdmin(env, paths(a.groupId).invitation(revokedId), {

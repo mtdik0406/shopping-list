@@ -30,6 +30,7 @@ const groupId = "g1" as GroupId;
 function repository(membership: Membership) {
   return {
     findMembership: vi.fn(() => Promise.resolve(membership)),
+    confirmMembership: vi.fn(() => Promise.resolve(membership)),
     clearMembership: vi.fn(() => Promise.resolve()),
     create: vi.fn(() => Promise.resolve(ok(groupId))),
     countActiveAssignments: vi.fn(() => Promise.resolve(0)),

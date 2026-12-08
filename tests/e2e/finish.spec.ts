@@ -521,9 +521,9 @@ test("P01-08 前の起動のチェックが相手の削除の後に届くと、�
   expect(await seeded.list()).toBeUndefined();
   expect(await seeded.items()).toEqual([]);
   await page.getByRole("button", { name: "確認" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "反映されていません" }),
-  ).toContainText(`『${LIST_NAME}』は削除済み`);
+  const sheet = page.getByRole("dialog", { name: "反映されていません" });
+  await expect(sheet).toContainText("牛乳");
+  await expect(sheet).toContainText(`『${LIST_NAME}』は削除済み`);
 });
 
 test("全部そろったときの「買い物を終える」は、スクロールしても入力欄の上に出る（ui.md S-12）", async ({

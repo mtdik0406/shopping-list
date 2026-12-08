@@ -48,24 +48,24 @@ test("タブで画面を切り替え、選択中のタブを示す", async ({ pa
   );
 });
 
-// ほかの画面の試験で確かめていない画面。
+// ほかの画面の試験で確かめていない画面と、データが届いてから出る表示。
 const SCREENS = [
-  "/staples",
-  "/settings",
-  "/settings/members",
-  "/settings/data",
-  "/settings/account/delete",
-  "/settings/group/delete",
-];
+  ["/staples", "購入先なし"],
+  ["/settings", "1/2人"],
+  ["/settings/members", "1/2人"],
+  ["/settings/data", "データの取り扱い"],
+  ["/settings/account/delete", "先にグループの削除が必要です"],
+  ["/settings/group/delete", "リスト 0件（履歴を含む）"],
+] as const;
 
 for (const width of [320, 375, 390, 414]) {
-  test(`AC-N04 画面幅 ${String(width)}px・文字200%で、定番・設定・メンバー・削除の画面に横スクロールがない`, async ({
+  test(`AC-N04 画面幅 ${String(width)}px・文字200%で、定番・設定・メンバー・データの取り扱い・削除の画面に横スクロールがない`, async ({
     page,
   }) => {
-    for (const path of SCREENS) {
+    for (const [path, loaded] of SCREENS) {
       await page.goto(path);
       await expect(page).toHaveURL(new RegExp(`${path}$`));
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByText(loaded).first()).toBeVisible();
       await enlargeText(page, width);
       await expectNoHorizontalScroll(page);
     }

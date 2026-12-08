@@ -3,9 +3,11 @@ import {
   type CollectionReference,
   doc,
   type DocumentReference,
+  type DocumentSnapshot,
   type Firestore,
   getCountFromServer,
   getDoc,
+  getDocFromServer,
   getDocs,
   getDocsFromServer,
   query,
@@ -19,7 +21,10 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import type { GroupRepository } from "../application/group-repository";
+import type {
+  GroupRepository,
+  Membership,
+} from "../application/group-repository";
 import type { GroupId } from "../domain/group-id";
 import type { UserUid } from "../domain/user-uid";
 import { isPermissionDenied } from "@/shared/firebase/error-code";
@@ -143,23 +148,34 @@ async function sweepGroup(db: Firestore, groupRef: DocumentReference) {
 }
 
 export function firestoreGroupRepository(db: Firestore): GroupRepository {
+  async function readMembership(
+    uid: UserUid,
+    read: (ref: DocumentReference) => Promise<DocumentSnapshot>,
+  ): Promise<Membership> {
+    const user = await read(doc(db, "users", uid));
+    const groupId = user.get("currentGroupId") as string | null | undefined;
+    if (groupId == null) return { type: "none" };
+    // Rules はメンバーと、削除中のグループの管理者にだけグループを読ませる（ADR 0021）。
+    let group;
+    try {
+      group = await read(doc(db, "groups", groupId));
+    } catch (error) {
+      if (isPermissionDenied(error)) return { type: "lost" };
+      throw error;
+    }
+    return {
+      type: group.get("status") === "deleting" ? "deleting" : "member",
+      groupId: groupId as GroupId,
+    };
+  }
+
   return {
-    async findMembership(uid) {
-      const user = await getDoc(doc(db, "users", uid));
-      const groupId = user.get("currentGroupId") as string | null | undefined;
-      if (groupId == null) return { type: "none" };
-      // Rules はメンバーと、削除中のグループの管理者にだけグループを読ませる（ADR 0021）。
-      let group;
-      try {
-        group = await getDoc(doc(db, "groups", groupId));
-      } catch (error) {
-        if (isPermissionDenied(error)) return { type: "lost" };
-        throw error;
-      }
-      return {
-        type: group.get("status") === "deleting" ? "deleting" : "member",
-        groupId: groupId as GroupId,
-      };
+    findMembership(uid) {
+      return readMembership(uid, getDoc);
+    },
+
+    confirmMembership(uid) {
+      return readMembership(uid, getDocFromServer);
     },
 
     async clearMembership(uid) {
