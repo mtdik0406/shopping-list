@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { getButton } from "../get-button";
 import { itemId, storeId, uid } from "../domain/ids";
 import CarryOverScreen from "@/features/shopping-lists/components/CarryOverScreen.vue";
 import ChangeStoreSheet from "@/features/shopping-lists/components/ChangeStoreSheet.vue";
@@ -14,15 +15,6 @@ import type {
   StoreName,
   StoreOption,
 } from "@/features/stores/domain/store";
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-});
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -49,7 +41,7 @@ describe("S-11 リストを作成", () => {
   it("初めは最初のお店と明日を選び、名前は購入予定日にする", async () => {
     const wrapper = createSheet();
     expect(pressed(wrapper)).toEqual(["スーパー", "明日 24日（火）"]);
-    expect(wrapper.get(".name-value").text()).toBe("11月24日（火）");
+    expect(wrapper.text()).toContain("11月24日（火）");
 
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("create")).toEqual([
@@ -72,15 +64,15 @@ describe("S-11 リストを作成", () => {
     await wrapper.get('[aria-label="12月5日（土）"]').trigger("click");
 
     expect(pressed(wrapper)).toEqual(["スーパー", "5日（土）"]);
-    expect(wrapper.get(".name-value").text()).toBe("12月5日（土）");
+    expect(wrapper.text()).toContain("12月5日（土）");
   });
 
   it("名前が50文字を超えると知らせ、作成できない", async () => {
     const wrapper = createSheet();
-    await wrapper.get(".name-row button").trigger("click");
+    await getButton(wrapper, "変更").trigger("click");
     await wrapper.get("input").setValue("あ".repeat(51));
 
-    expect(wrapper.get(".text-field-error").text()).toBe("名前は50文字以内");
+    expect(wrapper.text()).toContain("名前は50文字以内");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("create")).toBeUndefined();
 
@@ -166,7 +158,7 @@ describe("S-11 リストを作成", () => {
 
   it("選んでいた購入先が消えたら、最初の購入先を選び直す", async () => {
     const wrapper = createSheet();
-    await wrapper.findAll("button[aria-pressed]")[1]?.trigger("click");
+    await getButton(wrapper, "ドラッグストア").trigger("click");
     await wrapper.setProps({ stores: stores.slice(0, 1) });
     expect(pressed(wrapper)).toEqual(["スーパー", "明日 24日（火）"]);
   });
@@ -196,7 +188,7 @@ describe("購入先を変更（ui.md S-15）", () => {
       wrapper.get('button[type="submit"]').attributes("aria-disabled"),
     ).toBe("true");
 
-    await wrapper.findAll("button[aria-pressed]")[1]?.trigger("click");
+    await getButton(wrapper, "ドラッグストア").trigger("click");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("change")).toEqual([["s2"]]);
   });
@@ -210,7 +202,7 @@ describe("購入先を変更（ui.md S-15）", () => {
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("change")).toBeUndefined();
 
-    await wrapper.findAll("button[aria-pressed]")[0]?.trigger("click");
+    await getButton(wrapper, "スーパー").trigger("click");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("change")).toEqual([["s1"]]);
   });
@@ -233,12 +225,10 @@ describe("S-10 リストの一覧", () => {
     await wrapper.get("button.app-button").trigger("click");
     expect(wrapper.emitted("reload")).toHaveLength(1);
 
-    document.documentElement.style.setProperty("--dur-toast", "3200ms");
     const create = wrapper.get("button.list-overview-create");
     expect(create.attributes("aria-disabled")).toBe("true");
     await create.trigger("click");
     expect(wrapper.emitted("create")).toBeUndefined();
-    document.documentElement.style.removeProperty("--dur-toast");
   });
 
   it("履歴は終えた月ごとの見出しで分け、行に進捗バーと残りの数を出さない", async () => {
@@ -276,7 +266,7 @@ describe("S-10 リストの一覧", () => {
     expect(wrapper.find(".list-card-bar").exists()).toBe(false);
     expect(wrapper.find(".list-card-remaining").exists()).toBe(false);
 
-    await wrapper.findAll(".list-overview-tab")[0]?.trigger("click");
+    await getButton(wrapper, "利用中 0").trigger("click");
     expect(wrapper.emitted("selectTab")).toEqual([["active"]]);
   });
 
@@ -349,16 +339,14 @@ describe("S-15 その他", () => {
   });
 
   it("オフラインでは灰色にし、押しても操作しない", async () => {
-    document.documentElement.style.setProperty("--dur-toast", "3200ms");
     const wrapper = mount(ListActionsSheet, {
       attachTo: document.body,
       props: { open: true, list: active, unavailableReason: "使えません" },
     });
-    const finish = wrapper.findAll("button.action")[2];
-    expect(finish?.attributes("aria-disabled")).toBe("true");
-    await finish?.trigger("click");
+    const finish = getButton(wrapper, "買い物を終える");
+    expect(finish.attributes("aria-disabled")).toBe("true");
+    await finish.trigger("click");
     expect(wrapper.emitted("finish")).toBeUndefined();
-    document.documentElement.style.removeProperty("--dur-toast");
   });
 });
 
@@ -475,7 +463,6 @@ describe("S-18 未購入を新しいリストへ", () => {
   });
 
   it("1品も選んでいなければ作成を求めない", async () => {
-    document.documentElement.style.setProperty("--dur-toast", "3200ms");
     const wrapper = screen();
     for (const row of wrapper.findAll("button.row")) await row.trigger("click");
     const create = wrapper.find("button.app-button-primary");
@@ -483,6 +470,5 @@ describe("S-18 未購入を新しいリストへ", () => {
     expect(create.attributes("aria-disabled")).toBe("true");
     await create.trigger("click");
     expect(wrapper.emitted("create")).toBeUndefined();
-    document.documentElement.style.removeProperty("--dur-toast");
   });
 });

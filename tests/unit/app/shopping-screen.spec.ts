@@ -179,7 +179,13 @@ describe("S-12 買い物画面", () => {
       const [button, ...rest] = finishButtons(wrapper);
       expect(rest).toHaveLength(0);
       expect(button?.classes()).toContain("app-button-secondary");
-      expect(wrapper.find(".finish-after-list").exists()).toBe(true);
+      const lastRow = wrapper.findAll("li").at(-1)?.element;
+      expect(
+        lastRow &&
+          button &&
+          lastRow.compareDocumentPosition(button.element) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       await button?.trigger("click");
       expect(wrapper.emitted("finish")).toHaveLength(1);
     });
@@ -192,7 +198,6 @@ describe("S-12 買い物画面", () => {
       const buttons = finishButtons(wrapper);
       expect(buttons).toHaveLength(1);
       expect(buttons[0]?.classes()).toContain("app-button-primary");
-      expect(wrapper.find(".finish-bottom").exists()).toBe(true);
     });
 
     it("全部そろったときのボタンは、footer の上に置いて移す", async () => {
@@ -208,26 +213,23 @@ describe("S-12 買い物画面", () => {
           viewKey: "self",
           footerTarget: "#footer-target",
         },
-        slots: { footer: '<p class="footer-bar">入力欄</p>' },
+        slots: { footer: "<p>入力欄</p>" },
         attachTo: document.body,
       });
       await nextTick();
-      expect([...target.children].map((child) => child.className)).toEqual([
-        "finish-bottom",
-        "footer-bar",
-      ]);
+      expect(
+        [...target.children].map((child) => child.textContent.trim()),
+      ).toEqual(["買い物を終える", "入力欄"]);
       wrapper.unmount();
       target.remove();
     });
 
     it("オフラインでは灰色にし、押しても終えない", async () => {
       const wrapper = screen(ready(items), "self", members, "使えません");
-      document.documentElement.style.setProperty("--dur-toast", "3200ms");
       const [button] = finishButtons(wrapper);
       expect(button?.attributes("aria-disabled")).toBe("true");
       await button?.trigger("click");
       expect(wrapper.emitted("finish")).toBeUndefined();
-      document.documentElement.style.removeProperty("--dur-toast");
     });
 
     it("終了済みでは出さず、「…」は出す", () => {

@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { getButton } from "../get-button";
 import { itemId, stapleId, storeId, uid } from "../domain/ids";
 import ItemEditSheet from "@/features/shopping-lists/components/ItemEditSheet.vue";
 import StapleStoreSheet from "@/features/shopping-lists/components/StapleStoreSheet.vue";
@@ -11,16 +12,6 @@ import type { UsualQuantity } from "@/features/staples/domain/usual-quantity";
 import type { StoreName, StoreOption } from "@/features/stores/domain/store";
 import { currentToast } from "@/shared/components/toast";
 import type { ProductName } from "@/shared/domain/product-name";
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    this.removeAttribute("open");
-  };
-  document.documentElement.style.setProperty("--dur-toast", "3200ms");
-});
 
 afterEach(() => {
   document.body.innerHTML = "";
@@ -119,7 +110,10 @@ describe("S-21 定番の追加・編集のシート", () => {
     expect(pressedStores(wrapper)).toEqual(["スーパー"]);
     expect(wrapper.get(".count").text()).toBe("2");
 
-    await wrapper.findAll('[aria-label="お店"] button')[1]?.trigger("click");
+    await getButton(
+      wrapper.get('[aria-label="お店"]'),
+      "ドラッグストア",
+    ).trigger("click");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("save")).toEqual([
       [{ storeId: "s2", name: "牛乳", usualQty: 2 }],
@@ -183,7 +177,10 @@ describe("S-20 定番", () => {
 
     await rows[1]?.trigger("click");
     expect(wrapper.emitted("edit")).toEqual([["c"]]);
-    await wrapper.findAll('[aria-label="お店"] button')[1]?.trigger("click");
+    await getButton(
+      wrapper.get('[aria-label="お店"]'),
+      "ドラッグストア",
+    ).trigger("click");
     expect(wrapper.emitted("selectStore")).toEqual([["s2"]]);
   });
 
@@ -270,7 +267,10 @@ describe("S-14 登録先のお店を選ぶ（FR-036 の異常データ）", () =
     expect(
       wrapper.get('button[type="submit"]').attributes("aria-disabled"),
     ).toBe("true");
-    await wrapper.findAll('[aria-label="お店"] button')[1]?.trigger("click");
+    await getButton(
+      wrapper.get('[aria-label="お店"]'),
+      "ドラッグストア",
+    ).trigger("click");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("register")).toEqual([["s2"]]);
   });
