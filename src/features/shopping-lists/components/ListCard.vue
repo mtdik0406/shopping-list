@@ -12,6 +12,8 @@ const props = defineProps<{
   progress: ListProgress | undefined;
   /** 履歴の行は進捗バーと残りの数を出さない（ui.md S-10）。 */
   history?: boolean;
+  /** 送れていない購入チェックがある（ui.md S-10）。 */
+  unsent?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{ open: [] }>();
@@ -37,6 +39,7 @@ const percent = computed(() =>
           品</template
         >
       </span>
+      <span v-if="props.unsent" class="list-card-unsent">未送信あり</span>
       <span
         v-if="props.progress && !props.history"
         class="list-card-bar"
@@ -58,6 +61,16 @@ const percent = computed(() =>
 </template>
 
 <style scoped>
+.list-card-unsent {
+  align-self: flex-start;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-pending-soft);
+  color: var(--color-on-pending);
+  font: var(--text-caption);
+  font-weight: 700;
+}
+
 .list-card {
   display: flex;
   align-items: center;

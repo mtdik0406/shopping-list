@@ -18,9 +18,9 @@ export function unreflectedReason(state: ListServerState): UnreflectedReason {
   }
 }
 
-/** サーバーが拒否した購入チェック。利用者が確認するまで知らせ続ける（ui.md 6.1）。 */
+/** 反映されなかった購入チェック。利用者が確認するまで知らせ続ける（ui.md 6.1）。理由が決まらなければ null。 */
 export interface UnreflectedCheck {
   readonly listName: string;
   readonly itemName: string;
-  readonly reason: UnreflectedReason;
+  readonly reason: UnreflectedReason | null;
 }

@@ -10,6 +10,7 @@ import type {
 import type { ActiveList, ClosedList, ListId, ListName } from "../domain/list";
 import type { OpId } from "../domain/op-id";
 import type { Quantity } from "../domain/quantity";
+import type { ServerView } from "../domain/sync-record";
 import type { ListServerState } from "../domain/unreflected";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
@@ -69,7 +70,7 @@ export type AddOutcome =
     }
   | { readonly type: "already-applied" };
 
-export type AddToListError = ListNotActive | TotalExceedsMax;
+export type AddToListError = ListNotActive | TotalExceedsMax | OfflineError;
 
 /** 取り消す追加・合算。合算なら、合算の前の値に戻す。 */
 interface UndoTarget {
@@ -81,6 +82,7 @@ interface UndoTarget {
 /** 取り消しの前に、商品が消えた・相手が変えた・自分が後から変えた。 */
 export type UndoError =
   | ListNotActive
+  | OfflineError
   | { readonly code: "item-not-found" }
   | { readonly code: "changed-by-other" }
   | { readonly code: "changed-by-self" };
@@ -90,9 +92,20 @@ export type ItemReplaced = { readonly code: "item-replaced" };
 
 export type EditItemError =
   | ListNotActive
+  | OfflineError
   | ItemReplaced
   | { readonly code: "item-not-found" }
   | { readonly code: "item-duplicate"; readonly name: string };
+
+/**
+ * 端末のキャッシュの結果も含めた商品。answered：この購読でサーバーが一度応えた。
+ * fromCache：今の結果がキャッシュだけによる（応えた後なら、通じていない）。
+ */
+interface CachedItems {
+  readonly items: readonly ListItem[];
+  readonly answered: boolean;
+  readonly fromCache: boolean;
+}
 
 export interface ShoppingListRepository {
   /** グループのリストを、新しく作った順で購読する。 */
@@ -110,6 +123,12 @@ export interface ShoppingListRepository {
     listId: ListId,
     observer: Observer<readonly ListItem[]>,
   ): Unsubscribe;
+  /** キャッシュだけの結果も知らせる。保存済みのリストをオフラインで開くため（FR-030）。 */
+  observeCachedItems(
+    groupId: GroupId,
+    listId: ListId,
+    observer: Observer<CachedItems>,
+  ): Unsubscribe;
   /**
    * リストを読まずに、同じ書き込みでリストの版を進める（ADR 0011・0016）。
    * サーバーが確定すると終わる。オフラインの間は終わらない。
@@ -123,6 +142,14 @@ export interface ShoppingListRepository {
   ): Promise<Result<void, SetPurchasedError>>;
   /** 端末のキャッシュではなく、サーバーの今の状態を読む。 */
   readServerState(groupId: GroupId, listId: ListId): Promise<ListAccess>;
+  /** 購入チェックの結果を決めるために、商品の最後の操作 ID とリストの状態をサーバーから読む（ADR 0016）。 */
+  readCheckResult(
+    groupId: GroupId,
+    listId: ListId,
+    itemId: ItemId,
+  ): Promise<ServerView>;
+  /** この端末の送信待ちの書き込みが、すべてサーバーに届くと終わる。 */
+  waitForPendingWrites(): Promise<void>;
   /** 同じ書き込みで購入先の版を進める（ADR 0013）。オンラインでだけ成立する。 */
   create(
     groupId: GroupId,
@@ -181,7 +208,7 @@ export interface ShoppingListRepository {
     groupId: GroupId,
     listId: ListId,
     item: ItemIdentity,
-  ): Promise<Result<void, ListNotActive | ItemReplaced>>;
+  ): Promise<Result<void, ListNotActive | ItemReplaced | OfflineError>>;
   /** 利用中のリストだけを変える。商品は変えない（FR-017）。 */
   changeStore(
     groupId: GroupId,

@@ -16,6 +16,8 @@ export interface ListCardView {
   readonly storeName: string;
   readonly iconKey: string | null;
   readonly progress: ListProgress | undefined;
+  /** 送れていない購入チェックがある（ui.md S-10「未送信あり」）。 */
+  readonly unsent?: boolean;
 }
 
 export interface HistoryMonthView {
@@ -119,6 +121,7 @@ function create() {
           :store-name="list.storeName"
           :icon-key="list.iconKey"
           :progress="list.progress"
+          :unsent="list.unsent"
           @open="emit('open', list.id)"
         />
       </li>

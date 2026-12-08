@@ -11,7 +11,13 @@ import { firestoreMemberDirectory } from "@/features/groups/infrastructure/fires
 import type { InvitationRepository } from "@/features/invitations/application/invitation-repository";
 import { firestoreInvitationRepository } from "@/features/invitations/infrastructure/firestore-invitation-repository";
 import type { ShoppingListRepository } from "@/features/shopping-lists/application/shopping-list-repository";
+import type {
+  DeviceRecords,
+  Launches,
+} from "@/features/shopping-lists/application/sync-records";
+import { browserLaunches } from "@/features/shopping-lists/infrastructure/browser-launches";
 import { firestoreShoppingListRepository } from "@/features/shopping-lists/infrastructure/firestore-shopping-list-repository";
+import { localDeviceRecords } from "@/features/shopping-lists/infrastructure/local-device-records";
 import type { StapleRepository } from "@/features/staples/application/staple-repository";
 import { firestoreStapleRepository } from "@/features/staples/infrastructure/firestore-staple-repository";
 import type { StoreRepository } from "@/features/stores/application/store-repository";
@@ -27,6 +33,8 @@ export interface Services {
   readonly stores: StoreRepository;
   readonly invitations: InvitationRepository;
   readonly staples: StapleRepository;
+  readonly device: DeviceRecords;
+  readonly launches: Launches;
 }
 
 let services: Services | undefined;
@@ -44,6 +52,8 @@ export function appServices(): Services {
       stores: firestoreStoreRepository(db),
       invitations: firestoreInvitationRepository(db),
       staples: firestoreStapleRepository(db),
+      device: localDeviceRecords(),
+      launches: browserLaunches(),
     };
   }
   return services;

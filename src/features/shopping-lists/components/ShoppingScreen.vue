@@ -32,6 +32,8 @@ export type ScreenState =
   | { readonly type: "loading" }
   | { readonly type: "missing" }
   | { readonly type: "failed" }
+  /** オフラインで、端末に保存されていないリスト（ui.md 6.2）。 */
+  | { readonly type: "unsaved" }
   | {
       readonly type: "ready";
       readonly list: ActiveList | ClosedList;
@@ -53,6 +55,8 @@ const props = defineProps<{
   footerTarget?: string | undefined;
   /** 追加・合算して光らせる行。seq が変わるたびに光らせ直す。 */
   flash?: { readonly itemId: ItemId; readonly seq: number } | undefined;
+  /** 行に「未送信」を出す商品（ui.md 6.1）。 */
+  unsentIds?: ReadonlySet<ItemId> | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -134,6 +138,19 @@ function flashOf(item: ListItem) {
   return props.flash?.itemId === item.id ? props.flash.seq : undefined;
 }
 
+const UNAVAILABLE_TEXT = {
+  missing: "リストがありません",
+  failed: "読み込めませんでした",
+  unsaved: "オフラインのため開けません",
+} as const;
+
+const unavailable = computed(() => {
+  const { type } = props.state;
+  return type === "missing" || type === "failed" || type === "unsaved"
+    ? type
+    : undefined;
+});
+
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
     ? labelAssignee(item.assigneeUid, props.viewerUid, props.members)
@@ -170,19 +187,10 @@ function assigneeOf(item: ListItem) {
       </button>
     </header>
 
-    <div
-      v-if="props.state.type === 'missing' || props.state.type === 'failed'"
-      class="unavailable"
-    >
-      <p class="unavailable-text">
-        {{
-          props.state.type === "missing"
-            ? "リストがありません"
-            : "読み込めませんでした"
-        }}
-      </p>
+    <div v-if="unavailable" class="unavailable">
+      <p class="unavailable-text">{{ UNAVAILABLE_TEXT[unavailable] }}</p>
       <AppButton
-        v-if="props.state.type === 'failed'"
+        v-if="unavailable !== 'missing'"
         variant="secondary"
         @click="emit('reload')"
       >
@@ -257,6 +265,7 @@ function assigneeOf(item: ListItem) {
             :item="item"
             :assignee="assigneeOf(item)"
             :locked="locked"
+            :unsent="props.unsentIds?.has(item.id) ?? false"
             :flash="flashOf(item)"
             @toggle="emit('toggle', item)"
             @open="emit('open', item)"
@@ -285,6 +294,7 @@ function assigneeOf(item: ListItem) {
               :item="item"
               :assignee="assigneeOf(item)"
               :locked="locked"
+              :unsent="props.unsentIds?.has(item.id) ?? false"
               :flash="flashOf(item)"
               @toggle="emit('toggle', item)"
               @open="emit('open', item)"

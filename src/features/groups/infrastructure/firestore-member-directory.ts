@@ -32,6 +32,8 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
     observeMemberUids(groupId, observer) {
       return onSnapshot(
         doc(db, "groups", groupId),
+        // キャッシュにないことをサーバーが確かめても値は変わらないので、その知らせを受けるため。
+        { includeMetadataChanges: true },
         (snapshot) => {
           // オフラインでキャッシュにないだけのときは、除外と区別できないので知らせない。
           if (!snapshot.exists() && snapshot.metadata.fromCache) return;
