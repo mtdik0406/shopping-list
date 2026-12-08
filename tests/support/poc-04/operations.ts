@@ -22,7 +22,7 @@ export async function startGroupDeletion(db: Firestore, groupId: string) {
   const groupRef = doc(db, p.group);
   await transact(db, async (tx) => {
     const group = await tx.get(groupRef);
-    // 削除中なら始まりは済んでいる。始まりを書き直すと、外した相手を読み直さずに済ませられない。
+    // 削除中なら始まりは済んでいるので、続きは finishGroupDeletion に任せる。
     if (group.get("status") !== "active") return;
     const adminUid = group.get("adminUid") as string;
     const invitationId = group.get("activeInvitationId") as string | null;
