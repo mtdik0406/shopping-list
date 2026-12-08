@@ -45,9 +45,8 @@ export function useShoppingList(
   const members = ref<readonly Member[] | undefined>();
   const stores = ref<readonly StoreOption[]>([]);
   const staples = ref<readonly StapleEntry[]>([]);
-  // 待つ間に画面を離れた・別のリストに移ったら、結果を画面に出さない。
+  // 待つ間に画面を離れた・別のリストに移った・再読み込みしたら、結果を画面に出さない。
   let epoch = 0;
-  const restartHandlers: (() => void)[] = [];
   onBeforeUnmount(() => {
     epoch++;
     // 通じているかは、この画面の購読で決めていた。ほかの画面はブラウザの判定と、試みた結果で決める。
@@ -62,9 +61,6 @@ export function useShoppingList(
     [listId, attempt],
     ([id], _, onCleanup) => {
       epoch++;
-      restartHandlers.forEach((handler) => {
-        handler();
-      });
       failed.value = false;
       opened.value = undefined;
       items.value = undefined;
@@ -187,11 +183,7 @@ export function useShoppingList(
     reload: () => {
       attempt.value++;
     },
-    /** リストを購読し直すたび（別のリスト・再読み込み）に呼ぶ。 */
-    onRestart: (handler: () => void) => {
-      restartHandlers.push(handler);
-    },
-    /** 呼んだ時点と同じリストを表示している間だけ true を返す関数。 */
+    /** 呼んだ後に、画面を離れる・別のリストに移る・再読み込みするまで true を返す関数。 */
     whileShown: () => {
       const mine = epoch;
       return () => mine === epoch;

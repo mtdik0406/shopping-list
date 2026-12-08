@@ -48,10 +48,6 @@ export function useListActions(
   // 自分の終了・削除を、相手の操作として知らせないため。
   let ownClose = false;
   let ownDelete = false;
-  shoppingList.onRestart(() => {
-    ownClose = false;
-    ownDelete = false;
-  });
 
   watch(activeList, (list) => {
     if (list) return;
@@ -66,7 +62,13 @@ export function useListActions(
 
   // オンライン中に相手が終了・削除したら、閲覧のみにする・一覧へ戻す（ui.md 6.1）。
   watch(opened, (next, previous) => {
-    if (previous?.type !== "found" || next === undefined) return;
+    // 購読し直すと undefined になる。前の購読での自分の終了・削除を持ち越さない。
+    if (next === undefined) {
+      ownClose = false;
+      ownDelete = false;
+      return;
+    }
+    if (previous?.type !== "found") return;
     if (next.type === "missing") {
       if (ownDelete) return;
       showToast("このリストは削除されました");
