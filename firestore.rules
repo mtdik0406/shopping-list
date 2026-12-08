@@ -260,6 +260,7 @@ service cloud.firestore {
         allow read: if isAdmin();
         // 宛先の本人は、どのグループにも所属していない間だけ、宛先が残っている招待を1件ずつ読める（期限切れを示すため）。一覧は読めない。
         allow get: if isInvitee(resource.data)
+          && group().status == 'active'
           && get(userPath(request.auth.uid)).data.currentGroupId == null;
 
         // 宛先（FR-004）：前後の空白がなく小文字で、メールアドレスの形の254文字以内。管理者自身ではない。

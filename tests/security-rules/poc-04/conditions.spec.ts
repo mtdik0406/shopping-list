@@ -13,7 +13,7 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
-import { createEnv } from "../../support/env";
+import { createEnv, deleteAsAdmin, setAsAdmin } from "../../support/env";
 import { paths, userPath } from "../../support/firestore/paths";
 import {
   clearMembership,
@@ -81,6 +81,18 @@ describe("グループの削除の始まり（2人）", () => {
     await assertFails(rawStart(s.db("B"), s, { keep: "invitation" }));
   });
 
+  // 管理者のメンバー文書を消せるのは管理者だけなので、その文書がない状態で、始める人の条件だけを試す。
+  it("管理者のメンバー文書がなくても、管理者でないメンバーは始められない", async () => {
+    const s = await twoMembers();
+    await deleteAsAdmin(env, paths(s.groupId).member("A"));
+    const db = s.db("B");
+    const p = paths(s.groupId);
+    const batch = writeBatch(db);
+    batch.update(doc(db, p.group), { status: "deleting", memberUids: ["A"] });
+    batch.delete(doc(db, p.member("B")));
+    await assertFails(batch.commit());
+  });
+
   it("memberUids を管理者だけにしなければ始められない", async () => {
     const s = await twoMembers();
     await assertFails(
@@ -131,6 +143,29 @@ describe("グループの削除の始まり（有効な招待がある）", () =
     await assertFails(deleteDoc(doc(s.db("A"), p.invitation(s.invitationId))));
     await assertFails(deleteDoc(doc(s.db("A"), p.member("A"))));
   });
+});
+
+describe("宛先の本人による招待の読み取り", () => {
+  it("対照：グループが active なら読める", async () => {
+    const s = await groupWithInvitation(env);
+    await assertSucceeds(
+      getDoc(doc(s.db("B"), paths(s.groupId).invitation(s.invitationId))),
+    );
+  });
+
+  it.each([
+    ["deleting", { status: "deleting", memberUids: ["A"] }],
+    ["deleted", { status: "deleted", memberUids: [] }],
+  ] as const)(
+    "宛先が残っていても、グループが %s なら読めない",
+    async (_, group) => {
+      const s = await groupWithInvitation(env);
+      await setAsAdmin(env, paths(s.groupId).group, { ...group });
+      await assertFails(
+        getDoc(doc(s.db("B"), paths(s.groupId).invitation(s.invitationId))),
+      );
+    },
+  );
 });
 
 describe("削除中のグループ", () => {
