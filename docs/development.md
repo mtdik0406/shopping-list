@@ -81,7 +81,9 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 - 要件：要件・受け入れ条件・UI設計の変更・緩和・延期、30日以内消去目標の扱いの変更、PoCがFAILしたときの代替設計
 - 権限・データ：Security Rulesで、`architecture.md`「7. 認証・認可・セキュリティ」に書かれていない許可を加えること、同じ章の検証条件を外す・緩めること、個人データ保持の拡大
 - 承認の仕組み：
-  - PRのmerge（Dependabotによる開発用依存のパッチ版だけの更新を除く。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`）
+  - PRのmerge。次の2つを除く。
+    - Dependabotによる開発用依存のパッチ版だけの更新。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`
+    - AIエージェントのPRで、必須の検査がすべて通り、「Pull Request運用」のレビューの指摘に対応し、「判断事項：なし」であり、`firestore.rules`・`firestore.indexes.json`・`docs/`・`AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`・`.github/`・`package.json` を変えず、テストの削除・skipを含まないもの。エージェントはmergeの直前に `gh pr view <番号> --json files` で変わったファイルを確かめ、当たらなければmergeせずに利用者へ依頼する
   - GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）
   - `AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`の変更
   - MCPサーバー・プラグインの追加

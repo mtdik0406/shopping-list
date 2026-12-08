@@ -13,7 +13,7 @@
 
 何を止めて聞き、何を PR に明記して進め、何を自律的に進めるかは、`docs/development.md`「承認ゲート」に従う。レビューの分担は同じ文書の「Pull Request運用」に従う。
 
-PR の merge と Firebase へのデプロイ（どちらも承認ゲートの区分1。merge の例外は `docs/development.md`「承認ゲート」に書く）は、`.claude/settings.json` の `permissions.deny` でも拒否し、main への push は GitHub のブランチ保護で拒否する。どちらも想定外の呼び出し方までは防がないので、迂回しない。
+PR の merge は承認ゲートの区分1で、例外は `docs/development.md`「承認ゲート」に書く。Firebase へのデプロイ（区分1）は `.claude/settings.json` の `permissions.deny` でも拒否し、main への push は GitHub のブランチ保護で拒否する。どちらも想定外の呼び出し方までは防がないので、迂回しない。
 
 ## 層と境界
 
