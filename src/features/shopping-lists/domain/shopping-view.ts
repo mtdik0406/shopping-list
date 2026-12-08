@@ -59,16 +59,18 @@ type AdditionOutcome =
   | { readonly type: "already-applied" };
 
 /**
- * 追加・合算した行のうち、光らせる行（ui.md S-12）。表示中の担当に出ない行を光らせると、後で表示を切り替えたときに
- * 光るので、出る行だけにする。新しい行の担当は表示中の担当の初期値（FR-022）なので、必ず出る。
+ * 追加・合算した行のうち、光らせる行（ui.md S-12）。view は追加した時点の表示。表示に出ない行を光らせると、
+ * 後で表示を切り替えたときに光るので、出る行だけにする。合算は今の担当を変えない（FR-020）ので、その担当で決める。
  */
 export function itemToFlash(
   outcome: AdditionOutcome,
+  addedAssigneeUid: UserUid,
   view: AssigneeView,
 ): ItemId | undefined {
-  if (outcome.type === "added") return outcome.itemId;
-  if (outcome.type === "merged" && inView(outcome, view)) return outcome.itemId;
-  return undefined;
+  if (outcome.type === "already-applied") return undefined;
+  const assigneeUid =
+    outcome.type === "merged" ? outcome.assigneeUid : addedAssigneeUid;
+  return inView({ assigneeUid }, view) ? outcome.itemId : undefined;
 }
 
 /** 切替に出す件数は未購入の数（ui.md S-12）。 */
