@@ -19,6 +19,10 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  MAX_USUAL_QUANTITY,
+  MIN_USUAL_QUANTITY,
+} from "@/features/staples/domain/usual-quantity";
 import { toNameKey } from "@/shared/domain/product-name";
 import {
   createEnv,
@@ -227,19 +231,19 @@ describe("定番", () => {
     await assertSucceeds(updateDoc(ref, { name: "卵" }));
   });
 
-  it("いつもの数量は 1〜9 の整数だけ。変更でも同じ", async () => {
+  it(`いつもの数量は ${MIN_USUAL_QUANTITY.toString()}〜${MAX_USUAL_QUANTITY.toString()} の整数だけ。変更でも同じ`, async () => {
     const s = await sharedList(env);
-    await assertSucceeds(rawStaple(s, "卵", 1));
-    await assertSucceeds(rawStaple(s, "米", 9));
-    await assertFails(rawStaple(s, "塩", 0));
-    await assertFails(rawStaple(s, "酢", 10));
+    await assertSucceeds(rawStaple(s, "卵", MIN_USUAL_QUANTITY));
+    await assertSucceeds(rawStaple(s, "米", MAX_USUAL_QUANTITY));
+    await assertFails(rawStaple(s, "塩", MIN_USUAL_QUANTITY - 1));
+    await assertFails(rawStaple(s, "酢", MAX_USUAL_QUANTITY + 1));
     await assertFails(rawStaple(s, "油", 1.5));
     const ref = doc(
       s.a,
       `groups/${s.groupId}/staples/${await sha256Hex(`${s.storeId}/卵`)}`,
     );
-    await assertFails(updateDoc(ref, { usualQty: 10 }));
-    await assertSucceeds(updateDoc(ref, { usualQty: 9 }));
+    await assertFails(updateDoc(ref, { usualQty: MAX_USUAL_QUANTITY + 1 }));
+    await assertSucceeds(updateDoc(ref, { usualQty: MAX_USUAL_QUANTITY }));
   });
 
   it("変更で購入先と正規化後の名前は変えられない（新しい文書へ移す）", async () => {

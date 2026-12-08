@@ -98,13 +98,15 @@ export type EditItemError =
   | { readonly code: "item-duplicate"; readonly name: string };
 
 /**
- * 端末のキャッシュの結果も含めた商品。answered：この購読でサーバーが一度応えた。
- * fromCache：今の結果がキャッシュだけによる（応えた後なら、通じていない）。
+ * 購読から分かるサーバーとの通じ方。not-answered：この購読でサーバーがまだ応えていない。
+ * reachable：今の結果がサーバーによる。unreachable：応えた後に、キャッシュだけの結果に変わった。
  */
+export type ServerState = "not-answered" | "reachable" | "unreachable";
+
+/** 端末のキャッシュの結果も含めた商品。 */
 interface CachedItems {
   readonly items: readonly ListItem[];
-  readonly answered: boolean;
-  readonly fromCache: boolean;
+  readonly server: ServerState;
 }
 
 export interface ShoppingListRepository {

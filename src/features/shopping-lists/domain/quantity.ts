@@ -3,7 +3,7 @@ import { err, ok, type Result } from "@/shared/utils/result";
 
 export type Quantity = Brand<number, "Quantity">;
 
-const MIN_QUANTITY = 1;
+export const MIN_QUANTITY = 1;
 export const MAX_QUANTITY = 9;
 export const DEFAULT_QUANTITY = 1;
 

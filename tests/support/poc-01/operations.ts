@@ -13,6 +13,10 @@ import {
   type Firestore,
   type Transaction,
 } from "firebase/firestore";
+import {
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+} from "@/features/shopping-lists/domain/quantity";
 import { parseName } from "@/shared/domain/name-policy";
 import { parseProductName, toNameKey } from "@/shared/domain/product-name";
 import {
@@ -363,8 +367,8 @@ export async function addItem(
   if (
     !name.ok ||
     !Number.isInteger(input.quantity) ||
-    input.quantity < 1 ||
-    input.quantity > 9
+    input.quantity < MIN_QUANTITY ||
+    input.quantity > MAX_QUANTITY
   ) {
     return { type: "invalid" };
   }
@@ -387,7 +391,7 @@ export async function addItem(
         purchased: item.get("purchased") as boolean,
       };
       const total = previous.quantity + input.quantity;
-      if (total > 9) return { type: "total-exceeds-max", total };
+      if (total > MAX_QUANTITY) return { type: "total-exceeds-max", total };
       tx.update(itemRef, {
         quantity: total,
         purchased: false,
