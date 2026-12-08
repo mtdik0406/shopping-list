@@ -19,17 +19,33 @@ const authEmulatorProxy = authEmulator
     }
   : {};
 
+// 開発用プロジェクトへのデプロイ（deploy-dev.yml）では、ホーム画面とタブで本番用と見分けられる名前にする。
+// ホーム画面の名前は端末が末尾を切ることがあるので、見分ける語を先頭に置く。
+const variant = process.env.APP_VARIANT ?? "";
+if (variant !== "" && variant !== "dev")
+  throw new Error(`APP_VARIANT は dev か空にする：${variant}`);
+const appName = variant === "dev" ? "買い物リスト（開発）" : "買い物リスト";
+const appShortName = variant === "dev" ? "開発 買い物リスト" : "買い物リスト";
+const TITLE = /<title>[^<]*<\/title>/;
+
 export default defineConfig({
   server: authEmulatorProxy,
   preview: authEmulatorProxy,
   plugins: [
     vue(),
+    {
+      name: "app-name",
+      transformIndexHtml(html) {
+        if (!TITLE.test(html)) throw new Error("index.html に <title> がない");
+        return html.replace(TITLE, `<title>${appName}</title>`);
+      },
+    },
     VitePWA({
       // autoUpdate は表示中の画面も再読み込みする。反映の時機は src/app/providers/service-worker.ts で決める。
       registerType: "prompt",
       manifest: {
-        name: "買い物リスト",
-        short_name: "買い物リスト",
+        name: appName,
+        short_name: appShortName,
         lang: "ja",
         start_url: "/",
         scope: "/",

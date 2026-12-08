@@ -10,6 +10,10 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  MAX_QUANTITY,
+  MIN_QUANTITY,
+} from "@/features/shopping-lists/domain/quantity";
 import { NON_HASH_ID, REPEAT } from "../../support/constants";
 import { createEnv, listAsAdmin, readAsAdmin } from "../../support/env";
 import { bumpList, itemDoc, opDoc } from "../../support/firestore/documents";
@@ -262,7 +266,9 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
     );
   });
 
-  it(`合算で9を超える追加を同時に送ると、超える方を拒否し、数量は9以下（${REPEAT.toString()}回）`, async () => {
+  it(`合算で${MAX_QUANTITY.toString()}を超える追加を同時に送ると、超える方を拒否し、数量は${MAX_QUANTITY.toString()}以下（${REPEAT.toString()}回）`, async () => {
+    // 片方の合算は上限の1つ下で収まり、両方を合わせると上限を超える（2以上なら超える）。
+    const STEP = 3;
     const s = await sharedList(env);
     await repeatConcurrently(
       env,
@@ -274,21 +280,23 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
           s.storeId,
           `L${i.toString()}`,
         );
-        await add(s, s.a, listId, "牛乳", 5, "A");
+        await add(s, s.a, listId, "牛乳", MAX_QUANTITY - 1 - STEP, "A");
         return listId;
       },
       async (t, listId) => {
         const outcome = await race(
           "P01-02 同時追加（上限）",
           [
-            add(t, t.a, listId, "牛乳", 3, "A"),
-            add(t, t.b, listId, "牛乳", 3, "B"),
+            add(t, t.a, listId, "牛乳", STEP, "A"),
+            add(t, t.b, listId, "牛乳", STEP, "B"),
           ],
           [t.a, t.b],
         );
         const types = outcome.results.map((r) => value(r).type).sort();
         expect(types).toEqual(["merged", "total-exceeds-max"]);
-        expect((await items(t, listId))[0]).toMatchObject({ quantity: 8 });
+        expect((await items(t, listId))[0]).toMatchObject({
+          quantity: MAX_QUANTITY - 1,
+        });
       },
     );
   });
@@ -310,16 +318,16 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
 });
 
 describe("P01-03 上限と名称変更の重複（FR-018・020）", () => {
-  it("合算で9を超える追加と、名称変更での重複は拒否し、既存の値を変えない", async () => {
+  it(`合算で${MAX_QUANTITY.toString()}を超える追加と、名称変更での重複は拒否し、既存の値を変えない`, async () => {
     const s = await sharedList(env);
-    const milk = await add(s, s.a, s.listId, "牛乳", 9, "A");
+    const milk = await add(s, s.a, s.listId, "牛乳", MAX_QUANTITY, "A");
     const egg = await add(s, s.a, s.listId, "卵", 1, "B");
     if (milk.type !== "added" || egg.type !== "added") throw new Error("setup");
     const before = await items(s, s.listId);
 
     expect(await add(s, s.b, s.listId, "牛乳", 1, "B")).toEqual({
       type: "total-exceeds-max",
-      total: 10,
+      total: MAX_QUANTITY + 1,
     });
     expect(
       await renameItem(
@@ -354,11 +362,11 @@ describe("P01-03 上限と名称変更の重複（FR-018・020）", () => {
     });
   });
 
-  it("読まずに直接書いても、数量を10以上・0以下・整数以外にできない", async () => {
+  it(`読まずに直接書いても、数量を${(MAX_QUANTITY + 1).toString()}以上・${(MIN_QUANTITY - 1).toString()}以下・整数以外にできない`, async () => {
     const s = await sharedList(env);
-    const milk = await add(s, s.a, s.listId, "牛乳", 9, "A");
+    const milk = await add(s, s.a, s.listId, "牛乳", MAX_QUANTITY, "A");
     if (milk.type !== "added") throw new Error(milk.type);
-    for (const quantity of [10, 0, 1.5]) {
+    for (const quantity of [MAX_QUANTITY + 1, MIN_QUANTITY - 1, 1.5]) {
       const batch = writeBatch(s.b);
       batch.update(
         doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${milk.itemId}`),
@@ -378,7 +386,7 @@ describe("P01-03 上限と名称変更の重複（FR-018・020）", () => {
     ok.update(
       doc(s.b, `groups/${s.groupId}/lists/${s.listId}/items/${milk.itemId}`),
       {
-        quantity: 8,
+        quantity: MAX_QUANTITY - 1,
         updatedAt: serverTimestamp(),
         lastOpId: "B:x",
       },

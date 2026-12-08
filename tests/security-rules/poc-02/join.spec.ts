@@ -5,6 +5,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import { doc, getDoc, Timestamp, updateDoc } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { MAX_GROUP_MEMBERS } from "@/features/groups/domain/group-roster";
 import { EXPIRED_AGE, REPEAT } from "../../support/constants";
 import {
   createEnv,
@@ -258,12 +259,13 @@ describe("P02-11 参加成立後の招待", () => {
   it("グループが2人の間は、招待の作成も参加もできない", async () => {
     const s = await groupWithInvitation(env);
     await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
+    expect(await memberUids(s.groupId)).toHaveLength(MAX_GROUP_MEMBERS);
     await assertFails(createInvitation(s.db("A"), s.groupId, "c@example.com"));
     // 使用済みの招待で、宛先と同じメールアドレスを名乗る別の利用者も参加できない。
     await assertFails(
       rawJoin(s.db("D", 0, token("B")), "D", s.groupId, s.invitationId),
     );
-    // 人数の条件だけで拒否されることを確かめるため、2人のまま有効な招待を置く（通常の操作では作れない状態）。
+    // 人数の条件だけで拒否されることを確かめるため、上限の人数のまま有効な招待を置く（通常の操作では作れない状態）。
     await setAsAdmin(
       env,
       `groups/${s.groupId}/invitations/${"d".repeat(20)}`,
