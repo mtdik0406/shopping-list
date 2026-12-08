@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
@@ -47,7 +47,6 @@ import {
   listProgress,
 } from "@/features/shopping-lists/domain/list";
 import { carryOverCandidates } from "@/features/shopping-lists/domain/carry-over";
-import { arrivedKeys } from "@/features/shopping-lists/domain/quick-add";
 import { DEFAULT_QUANTITY } from "@/features/shopping-lists/domain/quantity";
 import {
   inView,
@@ -77,6 +76,7 @@ import {
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { trackPendingCheck } from "../providers/pending-checks";
 import { useRemovalCheck } from "../providers/removal";
+import { useSentAdditions } from "../providers/sent-additions";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStapleActions } from "../providers/staple-actions";
@@ -124,6 +124,7 @@ const unavailableReason = computed(() =>
   offline.value ? OFFLINE_REASON : undefined,
 );
 const unreflected = useUnreflected(viewerUid);
+const sentAdditions = useSentAdditions(items);
 const quickText = ref("");
 const addError = ref<string | undefined>();
 const flash = ref<{ itemId: ItemId; seq: number } | undefined>();
@@ -134,8 +135,6 @@ let saving = false;
 let itemSheetSeq = 0;
 // 送信中の追加の名前（正規化後）。確定するまで入力欄を空にしないので、同じ名前を続けて送ると合算してしまう。
 const adding = new Set<string>();
-// 追加を送り、まだリストに届いていない名前（正規化後）。候補から先に外す。
-const sentKeys = reactive(new Set<string>());
 
 const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
   failed.value = true;
@@ -145,7 +144,6 @@ watch(
   [listId, attempt],
   ([id], _, onCleanup) => {
     epoch++;
-    sentKeys.clear();
     failed.value = false;
     ownClose = false;
     ownDelete = false;
@@ -427,12 +425,6 @@ async function remove() {
 
 const target = () => ({ groupId, listId: listId.value, viewerUid });
 
-function forgetArrived() {
-  for (const key of arrivedKeys(sentKeys, items.value ?? []))
-    sentKeys.delete(key);
-}
-watch(items, forgetArrived);
-
 function addedMessage({ outcome }: AddedToList): string {
   if (outcome.type === "added") return `${outcome.name} を追加`;
   if (outcome.type === "already-applied") return "追加しました";
@@ -449,30 +441,30 @@ async function add(name: string, quantity: number | null) {
   const key = toNameKey(name);
   if (adding.has(key) || state.value.type !== "ready") return;
   adding.add(key);
-  sentKeys.add(key);
   const submitted = quickText.value;
   let result;
   try {
-    result = await addToList(
-      services.lists,
-      target(),
-      state.value.list,
-      {
-        name,
-        quantity: quantity ?? DEFAULT_QUANTITY,
-        assigneeUid: defaultAssignee(assigneeView.value, viewerUid),
-      },
-      memberUids.value,
+    result = await sentAdditions.track(
+      name,
+      addToList(
+        services.lists,
+        target(),
+        state.value.list,
+        {
+          name,
+          quantity: quantity ?? DEFAULT_QUANTITY,
+          assigneeUid: defaultAssignee(assigneeView.value, viewerUid),
+        },
+        memberUids.value,
+      ),
     );
   } catch {
-    sentKeys.delete(key);
     showToast("追加できませんでした");
     return;
   } finally {
     adding.delete(key);
   }
   if (!result.ok) {
-    sentKeys.delete(key);
     const { error } = result;
     if (error.code === "name-too-long")
       addError.value = nameTooLongMessage(error);
@@ -481,7 +473,6 @@ async function add(name: string, quantity: number | null) {
     else if (error.code !== "name-empty") showToast("追加できませんでした");
     return;
   }
-  forgetArrived();
   addError.value = undefined;
   if (quickText.value === submitted) quickText.value = "";
   const added = result.value;
@@ -499,14 +490,15 @@ async function add(name: string, quantity: number | null) {
     addedMessage(added),
     added.outcome.type === "already-applied"
       ? undefined
-      : { label: "取り消す", run: () => void undo(added) },
+      : { label: "取り消す", run: () => void undo(added, name) },
   );
 }
 
-async function undo(added: AddedToList) {
+async function undo(added: AddedToList, name: string) {
   try {
     const result = await undoAddToList(services.lists, added);
     if (result.ok) {
+      sentAdditions.forget(name);
       showToast("取り消しました");
       return;
     }
@@ -713,7 +705,7 @@ async function changeStore(storeId: StoreId) {
         :store-name="store?.name ?? ''"
         :staples="staples"
         :items="state.items"
-        :sent-keys="sentKeys"
+        :sent-keys="sentAdditions.keys.value"
         :error="addError"
         @add="add"
         @update:text="addError = undefined"

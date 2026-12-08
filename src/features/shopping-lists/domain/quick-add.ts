@@ -18,8 +18,7 @@ export function staplesOfStore<T extends StapleChoice>(
 }
 
 /**
- * 入力欄の候補は、リストの購入先の定番のうち、リストにないもの（FR-015、ui.md S-12）。
- * 追加を送った商品は、リストに届く前から外す。届いた時に外すと、次の候補を押している間に候補が詰まり、押した指の下から逃げる。
+ * 入力欄の候補は、リストの購入先の定番のうち、リストにも追加を送った名前（sentKeys）にもないもの（FR-015、ui.md S-12）。
  * 入力した文字を、正規化後の名前に含むものに絞る。
  */
 export function quickAddCandidates<T extends StapleChoice>(
@@ -37,7 +36,7 @@ export function quickAddCandidates<T extends StapleChoice>(
   });
 }
 
-/** 追加を送った名前のうち、リストに届いたもの。候補から外し続けなくてよい。 */
+/** 追加を送った名前のうち、リストにあるもの。 */
 export function arrivedKeys(
   sentKeys: Iterable<string>,
   items: readonly ListItem[],
