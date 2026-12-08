@@ -6,6 +6,7 @@ import {
 } from "vue-router";
 import { type Access, redirectFor, type SessionState } from "./access";
 import { rememberJoin, takeRememberedJoin } from "./join-return";
+import { discardUnusedReauthentication } from "./reauthentication";
 import { useSessionStore } from "../providers/session";
 
 declare module "vue-router" {
@@ -150,3 +151,6 @@ export const router = createRouter({
   routes,
 });
 installSessionGuard(router);
+discardUnusedReauthentication(router, () =>
+  useSessionStore().takeReauthentication(),
+);

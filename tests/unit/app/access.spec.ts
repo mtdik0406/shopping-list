@@ -67,6 +67,10 @@ describe("招待のリンク（ui.md 3.3）", () => {
     },
   );
 
+  it("グループの削除中なら、招待より先にグループ削除を開く", () => {
+    expect(redirectFor("invited", deleting)).toBe("group-delete");
+  });
+
   it("未ログインならログインへ、読み込めなければ再読み込みの案内へ", () => {
     expect(redirectFor("invited", signedOut)).toBe("login");
     expect(redirectFor("invited", failed)).toBe("unavailable");

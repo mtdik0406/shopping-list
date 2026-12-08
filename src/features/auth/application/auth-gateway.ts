@@ -37,6 +37,8 @@ export interface AuthGateway {
 export interface UserRegistry {
   /** アプリの利用者として登録する。登録済みなら何もしない（FR-001）。 */
   register(uid: UserUid): Promise<void>;
-  /** 利用者の文書を消す。所属の印がない本人だけが消せる（FR-009、ADR 0021）。 */
+  /** サーバーに利用者の文書があるか。オフラインでは失敗する。 */
+  isRegistered(uid: UserUid): Promise<boolean>;
+  /** 利用者の文書を消す。所属の印がない本人だけが消せ、ない文書の削除は拒否される（FR-009、ADR 0021）。 */
   remove(uid: UserUid): Promise<void>;
 }

@@ -55,8 +55,11 @@ export function redirectFor(
   const access = accessOf(session);
   const allowed: readonly Access[] =
     typeof required === "string" ? [required] : required;
+  // 削除中のグループの管理者は、招待のリンクより先に削除の続きを消す（ui.md 3.3）。
   if (allowed.includes("invited"))
-    return access === "failed" || access === "signed-out"
+    return access === "failed" ||
+      access === "signed-out" ||
+      access === "deleting"
       ? HOME[access]
       : undefined;
   return allowed.includes(access) ? undefined : HOME[access];

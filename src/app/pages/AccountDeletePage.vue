@@ -29,6 +29,8 @@ const deleting = ref(false);
 const confirming = ref(false);
 
 if (membership.type === "member") {
+  // 所属中は削除できないので、ログインし直して戻った印があっても使わずに捨てる。
+  void session.takeReauthentication();
   const { fail, checkMembers } = useRemovalCheck(viewerUid, () => {
     showToast("読み込めませんでした");
   });

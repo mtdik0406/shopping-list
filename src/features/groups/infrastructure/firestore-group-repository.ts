@@ -15,6 +15,7 @@ import {
   serverTimestamp,
   type Transaction,
   updateDoc,
+  waitForPendingWrites,
   where,
   writeBatch,
 } from "firebase/firestore";
@@ -277,6 +278,10 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
       // Rules は配下が空かを確かめられないので、1回たどって何も見つからなくなるまで読み直す（ADR 0021）。
       let found: number;
       do {
+        // サーバーから読んでも、送信待ちの書き込み（ほかのタブのものを含む）は結果に反映される。
+        // 送信待ちの削除が隠した文書を見落とし、その削除より先に削除済みの印が確定すると消せなくなるので、
+        // 送信待ちが確定するのを待ってから読む。
+        await waitForPendingWrites(db);
         found = await sweepGroup(db, groupRef);
       } while (found > 0);
       // 送信待ちにすると、端末のキャッシュでは所属の印が消え、確定する前に消し終えたように見える。
