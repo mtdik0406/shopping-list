@@ -198,6 +198,22 @@ test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し�
   await expect(rows(page)).toHaveText(named("生卵"));
 });
 
+test("AC-12 追加の担当は表示中の担当の人で、「すべて」では自分にする", async ({
+  page,
+}) => {
+  const s = await setUp(page);
+
+  await page.goto(`/lists/${s.listId}?who=partner`);
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  expect(await s.item("卵")).toMatchObject({ assigneeUid: PARTNER_UID });
+
+  await page.goto(`/lists/${s.listId}?who=all`);
+  await type(page, "パン");
+  await expect(page.getByText("パン を追加")).toBeVisible();
+  expect(await s.item("パン")).toMatchObject({ assigneeUid: s.uid });
+});
+
 test("Enter を続けて押しても、1回だけ追加する", async ({ page }) => {
   const s = await setUp(page);
   await input(page).fill("卵");

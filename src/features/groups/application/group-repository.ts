@@ -27,7 +27,10 @@ export type CreateGroupError = {
 };
 
 export interface GroupRepository {
+  /** オフラインでも起動できるよう、通じなければ端末のキャッシュから読む。 */
   findMembership(uid: UserUid): Promise<Membership>;
+  /** サーバーから読む。キャッシュの古い所属で判定しないよう、通じなければ失敗する。 */
+  confirmMembership(uid: UserUid): Promise<Membership>;
   clearMembership(uid: UserUid): Promise<void>;
   /** グループ・管理者のメンバー・所属の印を1つのトランザクションで書く（ADR 0010）。 */
   create(

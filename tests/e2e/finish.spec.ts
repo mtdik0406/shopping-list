@@ -497,6 +497,40 @@ test("P01-08 オフラインのチェックが相手の削除の後に届くと�
   await expect(sheet).toContainText(`『${LIST_NAME}』は削除済み`);
 });
 
+test("P01-08 前の起動のチェックが相手の削除の後に届くと、反映されていないことを示す", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+
+  await goOffline(context);
+  await check(page, "牛乳").click();
+  await expect(editRow(page, "牛乳")).toContainText("未送信");
+  await seeded.deleteAsPartner();
+  // ページだけを読み込み直せるようにする。再読み込みで、書き込みの結果を知らせる Promise は失われる（ADR 0016）。
+  await context.setOffline(false);
+  await page.reload();
+  await expect(editRow(page, "牛乳")).toContainText("未送信", {
+    timeout: 30_000,
+  });
+  await context.unrouteAll({ behavior: "ignoreErrors" });
+
+  await expect(page).toHaveURL(/\/lists$/, { timeout: 30_000 });
+  await expect(page.getByText("1件 反映されていません")).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(await seeded.list()).toBeUndefined();
+  expect(await seeded.items()).toEqual([]);
+  await page.getByRole("button", { name: "確認" }).click();
+  const sheet = page.getByRole("dialog", { name: "反映されていません" });
+  await expect(sheet).toContainText("牛乳");
+  await expect(sheet).toContainText(`『${LIST_NAME}』は削除済み`);
+});
+
 test("全部そろったときの「買い物を終える」は、スクロールしても入力欄の上に出る（ui.md S-12）", async ({
   page,
 }) => {
