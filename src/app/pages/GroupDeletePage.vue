@@ -98,11 +98,13 @@ async function run() {
       session.groupDeletionStarted(groupId);
     }
     await finishGroupDeletion(services.groups, groupId, viewerUid);
-    await session.groupDeleted();
-    await router.replace({ name: "welcome" });
   } catch {
     await recover();
+    return;
   }
+  // 消し終えた後の端末の後始末は、失敗しても削除は変わらないので、session が示す。
+  await session.groupDeleted();
+  await router.replace({ name: "welcome" });
 }
 
 /** 消し終えたかを所属の印で確かめ直す。所属がなくなれば、読み直しが端末のグループの内容も消している。 */

@@ -44,6 +44,7 @@ async function create(nickname: string) {
   <WelcomeScreen
     :initial-nickname="initialNickname"
     :not-allowed="notAllowed"
+    :data-left="session.groupDataLeft"
     @create="create"
     @delete-account="router.push({ name: 'account-delete' })"
   />

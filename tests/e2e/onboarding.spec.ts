@@ -110,11 +110,22 @@ test("AC-24 除外を検知すると「グループから外れました」を�
   await mergeAsAdmin(env, `users/${adminUid}`, {
     currentGroupId: otherGroupId,
   });
+  await page.evaluate((uid) => {
+    localStorage.setItem(`shopping-list:saved-lists:${uid}`, "[]");
+  }, adminUid);
   await page.reload();
   await expect(page).toHaveURL(/\/removed$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "グループから外れました",
   );
+  // 端末に残したグループの内容（操作記録・保存済みの印）は、外れた画面を出す前に消す（ui.md S-35）。
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith("shopping-list:"),
+      ),
+    ),
+  ).toEqual([]);
 
   // ［はじめに戻る］を押すまでは印を残し、開き直しても同じ画面を出す。
   await page.goto("/welcome");
@@ -123,22 +134,11 @@ test("AC-24 除外を検知すると「グループから外れました」を�
     currentGroupId: otherGroupId,
   });
 
-  // 端末に残したグループの内容（操作記録・保存済みの印）も消す（ui.md S-35）。
-  await page.evaluate((uid) => {
-    localStorage.setItem(`shopping-list:saved-lists:${uid}`, "[]");
-  }, adminUid);
   await page.getByRole("button", { name: "はじめに戻る" }).click();
   await expect(page).toHaveURL(/\/welcome$/);
   expect(await readAsAdmin(env, `users/${adminUid}`)).toMatchObject({
     currentGroupId: null,
   });
-  expect(
-    await page.evaluate(() =>
-      Object.keys(localStorage).filter((key) =>
-        key.startsWith("shopping-list:"),
-      ),
-    ),
-  ).toEqual([]);
 });
 
 test("AC-24 所属の印が指すグループがなくなっていても、［はじめに戻る］で印を消してはじめに進む", async ({

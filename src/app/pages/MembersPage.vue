@@ -279,24 +279,28 @@ async function leave() {
   if (busy || !overview.value) return;
   busy = true;
   clearError();
+  let left = false;
   try {
-    const result = await leaveGroup(
-      services.groups,
-      groupId,
-      overview.value.roster,
-      viewer.uid,
-    );
-    if (result.ok) {
-      session.leftGroup();
-      await router.replace({ name: "welcome" });
-      return;
-    }
+    left = (
+      await leaveGroup(
+        services.groups,
+        groupId,
+        overview.value.roster,
+        viewer.uid,
+      )
+    ).ok;
   } catch {
     // 下で知らせる。
   } finally {
     busy = false;
   }
-  showError("グループから抜けられませんでした");
+  if (!left) {
+    showError("グループから抜けられませんでした");
+    return;
+  }
+  // 抜けた後の端末の後始末は、失敗しても抜けたことは変わらないので、session が示す。
+  await session.leftGroup();
+  await router.replace({ name: "welcome" });
 }
 </script>
 

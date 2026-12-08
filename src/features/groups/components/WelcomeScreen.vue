@@ -5,11 +5,14 @@ import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import { nameTooLongMessage } from "@/shared/components/name-error";
 import ErrorBanner from "@/shared/components/ErrorBanner.vue";
+import GroupDataLeftBanner from "./GroupDataLeftBanner.vue";
 
 const props = defineProps<{
   initialNickname: string;
   /** 許可リストにいないため、作成が拒否された。 */
   notAllowed?: boolean;
+  /** 抜けた・グループを削除した後に、端末に保存したグループの内容を消せていない。 */
+  dataLeft?: boolean;
 }>();
 const emit = defineEmits<{ create: [nickname: string]; deleteAccount: [] }>();
 
@@ -38,6 +41,7 @@ function submit() {
       title="このアカウントではグループを作成できません"
       description="招待を受けて参加してください"
     />
+    <GroupDataLeftBanner v-if="props.dataLeft" class="welcome-banner" />
     <form class="welcome-form" @submit.prevent="submit">
       <AppTextField
         v-model="nickname"

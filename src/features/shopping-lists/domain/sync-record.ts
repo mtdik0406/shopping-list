@@ -76,7 +76,9 @@ function sameItem(a: Pick<SyncRecord, "listId" | "itemId">, b: typeof a) {
   return a.listId === b.listId && a.itemId === b.itemId;
 }
 
-function countItems(records: readonly SyncRecord[]): number {
+function countItems(
+  records: readonly Pick<SyncRecord, "listId" | "itemId">[],
+): number {
   return new Set(records.map((r) => `${r.listId}/${r.itemId}`)).size;
 }
 
@@ -215,6 +217,17 @@ export function listsWithUnsent(
 /** ログアウトで失われる、結果の決まっていないチェックの数（ui.md S-36）。 */
 export function countOpen(records: readonly SyncRecord[]): number {
   return countItems(records.filter(isOpen));
+}
+
+/**
+ * 所属がなくなって反映されないチェックの数（ui.md S-35）。結果の決まっていないものと、所属がなく拒否されて
+ * 記録から消したもの（denied）を、同じ商品は1つと数える。
+ */
+export function countLostToRemoval(
+  records: readonly SyncRecord[],
+  denied: readonly Pick<SyncRecord, "listId" | "itemId">[],
+): number {
+  return countItems([...records.filter(isOpen), ...denied]);
 }
 
 /** 同期状態の帯（ui.md 6.1・6.2）。 */
