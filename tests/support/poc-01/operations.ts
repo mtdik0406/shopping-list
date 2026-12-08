@@ -33,7 +33,7 @@ import { counted, recordRetry } from "../retries";
  * Rules の拒否を返すことがある（validation.md PoC-01）。拒否されたら読み直して数回まで試し直し、
  * 読み直した状態で操作が成り立たなければ、その理由を返す。
  */
-async function transact<T>(
+export async function transact<T>(
   db: Firestore,
   body: (tx: Transaction) => Promise<T>,
 ): Promise<T> {
