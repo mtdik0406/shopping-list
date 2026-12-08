@@ -21,7 +21,7 @@ export interface StoreInput {
 function toSaveError(
   error:
     NameError | { readonly code: "store-duplicate"; readonly name: string },
-): NameError | StoreDuplicate {
+): NameError | CreateStoreError {
   return error.code === "store-duplicate" ? { code: "store-duplicate" } : error;
 }
 

@@ -15,6 +15,7 @@ import {
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
 import { signUp } from "./support/groups";
+import { blockEmulator } from "./support/network";
 import { enlargeText, expectNoHorizontalScroll } from "./support/screens";
 
 let env: RulesTestEnvironment;
@@ -168,18 +169,16 @@ test("AC-06 表示の後に参照が作られても、削除は参照を見て�
   expect(await readAsAdmin(env, p.store(id))).toBeDefined();
 });
 
-test("オフラインでは購入先を追加・編集・保存せず、オンラインが要ることを示す", async ({
+const OFFLINE = "オフラインのため使えません";
+
+test("ブラウザがオフラインと判定している間は、購入先の追加・編集を開かず、オンラインが要ることを示す", async ({
   page,
   context,
 }) => {
-  test.setTimeout(90_000);
-  const OFFLINE = "オフラインのため使えません";
-  const p = await signInToGroup(page);
-  const id = await seedStore(p, "スーパー");
+  await seedStore(await signInToGroup(page), "スーパー");
   await page.goto("/settings/stores");
   await expect(rows(page).first()).toContainText("未使用");
 
-  // ブラウザがオフラインと判定している間は、灰色にして試みない。
   await context.setOffline(true);
   await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
   await addButton(page).click({ force: true });
@@ -188,22 +187,27 @@ test("オフラインでは購入先を追加・編集・保存せず、オン�
     0,
   );
   await expect(page.getByText(OFFLINE)).toBeHidden();
+
   await rows(page).first().getByRole("button").click();
   await expect(page.getByText(OFFLINE)).toBeVisible();
   await expect(page.getByRole("dialog", { name: "購入先を編集" })).toHaveCount(
     0,
   );
-  await context.setOffline(false);
-  await expect(page.getByText(OFFLINE)).toBeHidden();
+});
 
-  // オンラインと判定していても Emulator に通じないときは、試みて失敗した後に同じ表示にする（ADR 0016）。
+test("オンラインと判定していても Emulator に通じないときは、購入先の保存に失敗した後にオンラインが要ることを示す（ADR 0016）", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const p = await signInToGroup(page);
+  const id = await seedStore(p, "スーパー");
+  await page.goto("/settings/stores");
   await rows(page).first().getByRole("button").click();
   const edit = page.getByRole("dialog", { name: "購入先を編集" });
   await edit.getByLabel("名前").fill("DIY");
-  await context.route(
-    `http://${process.env.FIRESTORE_EMULATOR_HOST ?? ""}/**`,
-    (route) => route.abort("internetdisconnected"),
-  );
+
+  await blockEmulator(context);
   await edit.getByRole("button", { name: "保存", exact: true }).click();
   await expect(edit.getByText(OFFLINE)).toBeVisible({ timeout: 30_000 });
   await expect(edit).toBeVisible();

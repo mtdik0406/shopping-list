@@ -13,6 +13,7 @@ import {
   DEFAULT_STORE_ICON,
   STORE_ICONS,
 } from "@/shared/components/store-icons";
+import { showToast } from "@/shared/components/toast";
 
 const open = defineModel<boolean>("open", { required: true });
 
@@ -65,18 +66,21 @@ const nameError = computed(() => {
       return undefined;
   }
 });
+const writeUnavailableReason = computed(() =>
+  props.busy ? BUSY : props.unavailableReason,
+);
 const saveUnavailableReason = computed(() => {
-  if (props.busy) return BUSY;
-  if (props.unavailableReason !== undefined) return props.unavailableReason;
+  if (writeUnavailableReason.value !== undefined)
+    return writeUnavailableReason.value;
   return checked.value.ok
     ? undefined
     : (nameError.value ?? "名前を入れてください");
 });
-const deleteUnavailableReason = computed(() => {
-  if (props.busy) return BUSY;
-  if (props.unavailableReason !== undefined) return props.unavailableReason;
-  return props.inUse ? "使用中のため削除できません" : undefined;
-});
+const deleteUnavailableReason = computed(
+  () =>
+    writeUnavailableReason.value ??
+    (props.inUse ? "使用中のため削除できません" : undefined),
+);
 
 const icons = Object.entries(STORE_ICONS);
 
@@ -85,8 +89,14 @@ function submit() {
   emit("save", { name: name.value, iconKey: iconKey.value });
 }
 
+// 確認を開いた後に参照が作られても、拒否は Repository に任せる（AC-06）。
 function confirmDelete() {
-  if (!props.busy && props.editing) emit("delete", props.editing.id);
+  if (!props.editing) return;
+  if (writeUnavailableReason.value !== undefined) {
+    showToast(writeUnavailableReason.value);
+    return;
+  }
+  emit("delete", props.editing.id);
 }
 </script>
 
