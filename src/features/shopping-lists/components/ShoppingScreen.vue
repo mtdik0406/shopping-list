@@ -98,15 +98,16 @@ const showsDoneCard = computed(
 );
 const isEmptyList = computed(() => ready.value?.items.length === 0);
 
+function tabLabel(key: ViewKey): string {
+  if (key === "self") return "自分";
+  if (key === "partner") return partner.value?.nickname ?? "";
+  return "すべて";
+}
+
 const tabs = computed(() => {
   return availableViews(partner.value?.uid).map((key) => ({
     key,
-    label:
-      key === "self"
-        ? "自分"
-        : key === "partner"
-          ? (partner.value?.nickname ?? "")
-          : "すべて",
+    label: tabLabel(key),
     count: ready.value
       ? countUnpurchased(
           ready.value.items,
