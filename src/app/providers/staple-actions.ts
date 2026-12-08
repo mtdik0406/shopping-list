@@ -11,6 +11,7 @@ import {
 } from "@/features/staples/application/save-staple";
 import type { StapleId } from "@/features/staples/domain/staple";
 import type { StoreId } from "@/features/stores/domain/store";
+import { duplicateNameMessage } from "@/shared/components/name-error";
 
 type Failure =
   | { readonly code: "staple-duplicate"; readonly name: string }
@@ -18,7 +19,7 @@ type Failure =
 
 function reasonOf(error: Failure): string | undefined {
   if (error.code === "staple-duplicate" && "name" in error)
-    return `『${error.name}』と重複しています`;
+    return duplicateNameMessage(error.name);
   return {
     "store-not-found": "購入先が見つかりません",
     "staple-not-found": "定番が見つかりません",

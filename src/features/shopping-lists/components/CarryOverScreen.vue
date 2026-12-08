@@ -2,6 +2,7 @@
 import { Check, ChevronLeft, Lock } from "@lucide/vue";
 import { computed, ref } from "vue";
 import ListNameField from "./ListNameField.vue";
+import { listNameError } from "./list-name-error";
 import MemberAvatar from "./MemberAvatar.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
 import { carryOverCandidates } from "../domain/carry-over";
@@ -86,12 +87,9 @@ const storeLine = computed(() =>
 
 const purchaseDate = computed(() => nextDay(props.today));
 const dateName = computed(() => formatCalendarDate(purchaseDate.value));
-const nameError = computed(() => {
-  const resolved = resolveListName(name.value, purchaseDate.value);
-  return !resolved.ok && resolved.error.code === "name-too-long"
-    ? `名前は${String(resolved.error.max)}文字以内`
-    : undefined;
-});
+const nameError = computed(() =>
+  listNameError(resolveListName(name.value, purchaseDate.value)),
+);
 const createUnavailable = computed(() => {
   if (props.unavailableReason !== undefined) return props.unavailableReason;
   if (selectedIds.value.size === 0) return "1品以上選んでください";

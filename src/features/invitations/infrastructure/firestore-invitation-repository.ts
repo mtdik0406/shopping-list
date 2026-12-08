@@ -18,7 +18,7 @@ import {
   type InvitationId,
   type InvitationStatus,
   type InviteeEmail,
-  isInvitationUnexpired,
+  isInvitationPending,
 } from "../domain/invitation";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { isGroupFull } from "@/features/groups/domain/group-roster";
@@ -47,6 +47,14 @@ function createdAtOf(snapshot: DocumentSnapshot): Date {
   return value.toDate();
 }
 
+function invitationFields(snapshot: DocumentSnapshot) {
+  return {
+    status: snapshot.get("status") as InvitationStatus,
+    inviteeEmail: (snapshot.get("inviteeEmail") ?? null) as InviteeEmail | null,
+    createdAt: createdAtOf(snapshot),
+  };
+}
+
 export function firestoreInvitationRepository(
   db: Firestore,
 ): InvitationRepository {
@@ -63,13 +71,7 @@ export function firestoreInvitationRepository(
             observer.next(null);
             return;
           }
-          observer.next({
-            id: invitationId,
-            status: snapshot.get("status") as InvitationStatus,
-            inviteeEmail: (snapshot.get("inviteeEmail") ??
-              null) as InviteeEmail | null,
-            createdAt: createdAtOf(snapshot),
-          });
+          observer.next({ id: invitationId, ...invitationFields(snapshot) });
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -100,12 +102,9 @@ export function firestoreInvitationRepository(
           if (previousId !== null) {
             const previousRef = invitationRef(groupId, previousId);
             const previous = await tx.get(previousRef);
-            const hasInvitee = previous.get("inviteeEmail") !== undefined;
-            if (hasInvitee) {
-              const stillValid =
-                previous.get("status") === "active" &&
-                isInvitationUnexpired(createdAtOf(previous), new Date());
-              if (stillValid)
+            const fields = invitationFields(previous);
+            if (fields.inviteeEmail !== null) {
+              if (isInvitationPending(fields, new Date()))
                 return err({ code: "invitation-exists" } as const);
               // 期限切れの判定はサーバーの時刻による。期限内なら Rules が拒否する（FR-006）。
               attempt.erasing = true;

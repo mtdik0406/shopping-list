@@ -6,8 +6,10 @@ import {
   getDoc,
   getDocs,
   query,
+  type QueryDocumentSnapshot,
   runTransaction,
   serverTimestamp,
+  type Transaction,
   updateDoc,
   where,
 } from "firebase/firestore";
@@ -20,6 +22,68 @@ import { err, ok } from "@/shared/utils/result";
 // 操作 ID は書き込んだ本人の UID で始める（ADR 0014。firestore.rules の ownOpId）。
 function opIdOf(uid: UserUid): string {
   return `${uid}:${crypto.randomUUID()}`;
+}
+
+interface Assignments {
+  readonly list: DocumentReference;
+  readonly items: readonly QueryDocumentSnapshot[];
+}
+
+/** 利用中のリストの、対象者が担当の商品。FR-007 の件数と、脱退・除外で付け替える範囲を同じ条件にする。 */
+async function findAssignments(
+  db: Firestore,
+  groupId: GroupId,
+  uid: UserUid,
+): Promise<Assignments[]> {
+  const lists = await getDocs(
+    query(
+      collection(db, "groups", groupId, "lists"),
+      where("status", "==", "active"),
+    ),
+  );
+  return Promise.all(
+    lists.docs.map(async (list) => ({
+      list: list.ref,
+      items: (
+        await getDocs(
+          query(collection(list.ref, "items"), where("assigneeUid", "==", uid)),
+        )
+      ).docs,
+    })),
+  );
+}
+
+interface Reassignment {
+  readonly list: DocumentReference;
+  readonly revision: number;
+  readonly items: readonly DocumentReference[];
+}
+
+// トランザクションはクエリを読めないので、クエリで集めた商品を1件ずつ読み直す（ADR 0010）。
+async function collectReassignments(
+  tx: Transaction,
+  found: readonly Assignments[],
+  uid: UserUid,
+): Promise<Reassignment[]> {
+  const changes: Reassignment[] = [];
+  for (const { list, items: assigned } of found) {
+    // 同時に終了したリストの商品の担当を書き換えないよう、リストも読み直す。
+    const current = await tx.get(list);
+    if (current.get("status") !== "active") continue;
+    const items: DocumentReference[] = [];
+    for (const item of assigned) {
+      // クエリの後に担当が変わった商品は付け替えない。
+      const latest = await tx.get(item.ref);
+      if (latest.get("assigneeUid") === uid) items.push(item.ref);
+    }
+    if (items.length > 0)
+      changes.push({
+        list,
+        revision: current.get("revision") as number,
+        items,
+      });
+  }
+  return changes;
 }
 
 export function firestoreGroupRepository(db: Firestore): GroupRepository {
@@ -76,26 +140,8 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
     },
 
     async countActiveAssignments(groupId, uid) {
-      const lists = await getDocs(
-        query(
-          collection(db, "groups", groupId, "lists"),
-          where("status", "==", "active"),
-        ),
-      );
-      const counts = await Promise.all(
-        lists.docs.map(
-          async (list) =>
-            (
-              await getDocs(
-                query(
-                  collection(list.ref, "items"),
-                  where("assigneeUid", "==", uid),
-                ),
-              )
-            ).size,
-        ),
-      );
-      return counts.reduce((sum, n) => sum + n, 0);
+      const found = await findAssignments(db, groupId, uid);
+      return found.reduce((sum, { items }) => sum + items.length, 0);
     },
 
     removeMember(groupId, actorUid, targetUid) {
@@ -106,38 +152,11 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
         // 別の端末で先に脱退・除外が成立していれば、書くことはない。
         if (!memberUids.includes(targetUid)) return;
         const adminUid = group.get("adminUid") as UserUid;
-        // トランザクションはクエリを読めないので、商品はクエリで集めてから1件ずつ読み直す（ADR 0010）。
-        const lists = await getDocs(
-          query(collection(groupRef, "lists"), where("status", "==", "active")),
+        const changes = await collectReassignments(
+          tx,
+          await findAssignments(db, groupId, targetUid),
+          targetUid,
         );
-        const changes: {
-          list: DocumentReference;
-          revision: number;
-          items: DocumentReference[];
-        }[] = [];
-        for (const list of lists.docs) {
-          // 同時に終了したリストの商品の担当を書き換えないよう、リストも読み直す。
-          const current = await tx.get(list.ref);
-          if (current.get("status") !== "active") continue;
-          const assigned = await getDocs(
-            query(
-              collection(list.ref, "items"),
-              where("assigneeUid", "==", targetUid),
-            ),
-          );
-          const items: DocumentReference[] = [];
-          for (const item of assigned.docs) {
-            // クエリの後に担当が変わった商品は付け替えない。
-            const latest = await tx.get(item.ref);
-            if (latest.get("assigneeUid") === targetUid) items.push(item.ref);
-          }
-          if (items.length > 0)
-            changes.push({
-              list: list.ref,
-              revision: current.get("revision") as number,
-              items,
-            });
-        }
         for (const { list, revision, items } of changes) {
           for (const ref of items)
             tx.update(ref, {

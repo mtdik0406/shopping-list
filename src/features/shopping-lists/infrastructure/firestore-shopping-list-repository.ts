@@ -90,8 +90,18 @@ function estimatedTime(
   return value instanceof Timestamp ? value : null;
 }
 
-function closedAtOf(snapshot: DocumentSnapshot): Date | null {
-  return estimatedTime(snapshot, "closedAt")?.toDate() ?? null;
+type ListWithClosedAt =
+  | (ActiveList & { readonly closedAt: null })
+  | (ClosedList & { readonly closedAt: Date });
+
+/** 終了済みなのに終了の時刻がない異常データは null。扱いは呼び出し側が決める。 */
+function withClosedAt(
+  snapshot: DocumentSnapshot,
+  list: ActiveList | ClosedList,
+): ListWithClosedAt | null {
+  if (list.status === "active") return { ...list, closedAt: null };
+  const closedAt = estimatedTime(snapshot, "closedAt")?.toDate() ?? null;
+  return closedAt === null ? null : { ...list, closedAt };
 }
 
 function createdAtMillis(snapshot: DocumentSnapshot): number {
@@ -128,6 +138,22 @@ function newList(name: string, storeId: StoreId) {
   };
 }
 
+function newItem(
+  item: Pick<ListItem, "name" | "quantity" | "assigneeUid">,
+  opId: string,
+) {
+  return {
+    name: item.name,
+    nameKey: toNameKey(item.name),
+    quantity: item.quantity,
+    assigneeUid: item.assigneeUid,
+    purchased: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    lastOpId: opId,
+  };
+}
+
 // 版は読んだ値に1を足さず increment で進める。読んだ後に版が進んだときに、再試行できる失敗にするため。
 function bump(tx: Transaction, list: DocumentReference) {
   tx.update(list, { revision: increment(1), updatedAt: serverTimestamp() });
@@ -158,12 +184,9 @@ export function firestoreShoppingListRepository(
               .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
               .flatMap((d): ListEntry[] => {
                 const list = toList(d);
-                const id = d.id as ListId;
-                if (list?.status === "active")
-                  return [{ ...list, id, closedAt: null }];
-                const closedAt = closedAtOf(d);
+                const entry = list && withClosedAt(d, list);
                 // 終了の時刻がない異常データは、履歴に並べられないので出さない。
-                return list && closedAt ? [{ ...list, id, closedAt }] : [];
+                return entry ? [{ ...entry, id: d.id as ListId }] : [];
               }),
           );
         },
@@ -184,19 +207,15 @@ export function firestoreShoppingListRepository(
             observer.next({ type: "missing" });
             return;
           }
-          if (list.status === "active") {
-            observer.next({ type: "found", list, closedAt: null });
-            return;
-          }
-          const closedAt = closedAtOf(snapshot);
-          if (closedAt === null) {
+          const entry = withClosedAt(snapshot, list);
+          if (entry === null) {
             observer.error({
               code: "other",
               cause: new Error(`終了の時刻がない: ${snapshot.ref.path}`),
             });
             return;
           }
-          observer.next({ type: "found", list, closedAt });
+          observer.next({ type: "found", list, closedAt: entry.closedAt });
         },
         (error) => {
           observer.error(toObserveError(error));
@@ -297,16 +316,7 @@ export function firestoreShoppingListRepository(
         tx.update(store, { revision: increment(1) });
         // 商品の作成は、新しいリストと同じ書き込みのときだけ、リストの版を進めずに Rules が許す。
         items.forEach((item, i) => {
-          tx.set(doc(list, "items", itemIds[i] as string), {
-            name: item.name,
-            nameKey: toNameKey(item.name),
-            quantity: item.quantity,
-            assigneeUid: item.assigneeUid,
-            purchased: false,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            lastOpId: opId,
-          });
+          tx.set(doc(list, "items", itemIds[i] as string), newItem(item, opId));
         });
         return ok(id);
       });
@@ -346,16 +356,7 @@ export function firestoreShoppingListRepository(
             },
           } as const);
         }
-        tx.set(itemDoc, {
-          name: item.name,
-          nameKey: toNameKey(item.name),
-          quantity: item.quantity,
-          assigneeUid: item.assigneeUid,
-          purchased: false,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          lastOpId: opId,
-        });
+        tx.set(itemDoc, newItem(item, opId));
         tx.set(opDoc, { itemId, createdAt: serverTimestamp() });
         bump(tx, list);
         return ok({ type: "added", itemId, name: item.name } as const);

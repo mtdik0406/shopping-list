@@ -11,7 +11,10 @@ import {
 } from "../domain/item";
 import { parseQuantity } from "../domain/quantity";
 import type { UserUid } from "@/features/groups/domain/user-uid";
-import { nameTooLongMessage } from "@/shared/components/name-error";
+import {
+  duplicateNameMessage,
+  nameTooLongMessage,
+} from "@/shared/components/name-error";
 import AppButton from "@/shared/components/AppButton.vue";
 import AppTextField from "@/shared/components/AppTextField.vue";
 import BottomSheet from "@/shared/components/BottomSheet.vue";
@@ -93,8 +96,7 @@ const nameError = computed(() => {
   if (checked.value.ok) return undefined;
   const { error } = checked.value;
   if (error.code === "name-too-long") return nameTooLongMessage(error);
-  if (error.code === "item-duplicate")
-    return `『${error.name}』と重複しています`;
+  if (error.code === "item-duplicate") return duplicateNameMessage(error.name);
   return undefined;
 });
 

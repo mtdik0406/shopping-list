@@ -63,6 +63,18 @@ export interface Invitation {
   readonly createdAt: Date;
 }
 
+/** 宛先があり、active で、期限内の招待。グループに1つだけ持てる（FR-004・FR-006）。 */
+export function isInvitationPending(
+  invitation: Pick<Invitation, "status" | "inviteeEmail" | "createdAt">,
+  now: Date,
+): boolean {
+  return (
+    invitation.status === "active" &&
+    invitation.inviteeEmail !== null &&
+    isInvitationUnexpired(invitation.createdAt, now)
+  );
+}
+
 /**
  * S-31 の招待の欄。期限が切れた招待は表示せず、宛先が残っていれば消す（FR-006、ui.md S-31）。
  * グループが2人の間は作成できない（FR-004）。
@@ -85,11 +97,9 @@ export function invitationPanel(
   stillValid = false,
 ): InvitationPanel {
   if (isGroupFull(roster)) return { type: "hidden" };
-  const hasActiveInvitee =
-    invitation?.status === "active" && invitation.inviteeEmail !== null;
-  if (!hasActiveInvitee) return { type: "can-invite", eraseExpired: null };
-  const treatAsExpired =
-    !stillValid && !isInvitationUnexpired(invitation.createdAt, now);
+  if (invitation?.status !== "active" || invitation.inviteeEmail === null)
+    return { type: "can-invite", eraseExpired: null };
+  const treatAsExpired = !stillValid && !isInvitationPending(invitation, now);
   if (treatAsExpired)
     return { type: "can-invite", eraseExpired: invitation.id };
   return {

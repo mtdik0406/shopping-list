@@ -59,7 +59,10 @@ import type { StapleEntry } from "@/features/staples/application/staple-reposito
 import { toNameKey } from "@/shared/domain/product-name";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
-import { nameTooLongMessage } from "@/shared/components/name-error";
+import {
+  duplicateNameMessage,
+  nameTooLongMessage,
+} from "@/shared/components/name-error";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import {
   currentToast,
@@ -546,7 +549,7 @@ async function saveItem(changes: ItemChanges, openedItem: ItemIdentity) {
       return;
     }
     if (result.error.code === "item-duplicate") {
-      showToast(`『${result.error.name}』と重複しています`);
+      showToast(duplicateNameMessage(result.error.name));
       return;
     }
     if (result.error.code === "item-replaced") {
