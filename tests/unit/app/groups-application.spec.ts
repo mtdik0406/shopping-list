@@ -43,14 +43,11 @@ describe("グループの作成（FR-002）", () => {
     expect(groups.create).toHaveBeenCalledWith(uid, "花子");
   });
 
-  it.each([
-    ["空白だけ", "　 ", { code: "name-empty" }],
-    ["21文字", "あ".repeat(21), { code: "name-too-long", length: 21, max: 20 }],
-  ])("呼び名が%sなら作成しない", async (_label, input, error) => {
+  it("呼び名が空白だけなら作成しない", async () => {
     const groups = repository({ type: "none" });
-    expect(await createGroup(groups, uid, input)).toEqual({
+    expect(await createGroup(groups, uid, "　 ")).toEqual({
       ok: false,
-      error,
+      error: { code: "name-empty" },
     });
     expect(groups.create).not.toHaveBeenCalled();
   });

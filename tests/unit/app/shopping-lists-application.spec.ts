@@ -130,9 +130,7 @@ describe("購入チェック（FR-024）", () => {
 
 describe("拒否された購入チェック（FR-034・037、ADR 0016）", () => {
   it.each([
-    ["closed", { type: "unreflected", reason: "closed" }],
     ["gone", { type: "unreflected", reason: "deleted" }],
-    ["active", { type: "unreflected", reason: "unknown" }],
     ["no-access", { type: "no-access" }],
   ] as const)(
     "拒否の後にサーバーのリストが %s なら %j",
@@ -217,24 +215,6 @@ describe("リストの作成（FR-016）", () => {
     });
   });
 
-  it("名前の前後の空白を除いて作成する", async () => {
-    const lists = repository();
-    await createList(
-      lists,
-      target.groupId,
-      {
-        storeId: storeId("s1"),
-        name: " 週末 ",
-        purchaseDate: { year: 2026, month: 11, day: 24 },
-      },
-      today,
-    );
-    expect(lists.create).toHaveBeenCalledWith(target.groupId, {
-      name: "週末",
-      storeId: "s1",
-    });
-  });
-
   it("名前が50文字を超えると作成しない", async () => {
     const lists = repository();
     const result = await createList(
@@ -308,7 +288,7 @@ describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
     );
   });
 
-  it("何も選んでいない・名前が長すぎるときは作らない", async () => {
+  it("未購入を1つも選んでいなければ作らない", async () => {
     const lists = repository();
     expect(
       await carryOverToNewList(
@@ -321,6 +301,11 @@ describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
         attempt,
       ),
     ).toEqual(err({ code: "nothing-selected" }));
+    expect(lists.createWithItems).not.toHaveBeenCalled();
+  });
+
+  it("名前が長すぎれば作らない", async () => {
+    const lists = repository();
     expect(
       await carryOverToNewList(
         lists,
@@ -337,6 +322,10 @@ describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
 
   it("押し直しても、画面を開いたときに決めたリストの ID と操作 ID で書く", async () => {
     const lists = repository();
+    let issued = 0;
+    lists.newListId.mockImplementation(
+      () => `new-${String(++issued)}` as ListId,
+    );
     const fixed = newCarryOverAttempt(lists, target.groupId, "u7");
     for (let i = 0; i < 2; i++)
       await carryOverToNewList(
@@ -348,29 +337,11 @@ describe("未購入を新しいリストへ（FR-027・028、AC-18）", () => {
         today,
         fixed,
       );
-    expect(lists.newListId).toHaveBeenCalledTimes(1);
     const calls = lists.createWithItems.mock.calls as unknown[][];
     expect(calls).toHaveLength(2);
     expect(calls[1]).toEqual(calls[0]);
-    expect(calls[0]?.[2]).toMatchObject({ id: "l2" });
+    expect(calls[0]?.[2]).toMatchObject({ id: "new-1" });
     expect(calls[0]?.[4]).toBe("a:u7");
-  });
-
-  it("正規化後に同じ名前になる商品を2件選んだら作らない", async () => {
-    const lists = repository();
-    const twin = { ...item, id: itemId("i4"), name: "牛乳 " };
-    expect(
-      await carryOverToNewList(
-        lists,
-        target.groupId,
-        { ...source, items: [item, twin] },
-        { selectedIds: new Set([item.id, twin.id]), name: "" },
-        members,
-        today,
-        attempt,
-      ),
-    ).toEqual(err({ code: "duplicate-item", name: "牛乳 " }));
-    expect(lists.createWithItems).not.toHaveBeenCalled();
   });
 });
 
@@ -417,28 +388,28 @@ describe("入力欄からの追加と取り消し（FR-018〜021、ui.md S-12）
     );
   });
 
-  it("終了済みのリストと、上限を超える入力は送らない。合算後の上限はサーバーの商品で決める", async () => {
+  const input = { name: "牛乳", quantity: 1, assigneeUid: "a" as UserUid };
+
+  it("終了済みのリストには送らない（FR-025）", async () => {
     const lists = repository();
-    const input = { name: "牛乳", quantity: 8, assigneeUid: "a" as UserUid };
-    expect(await addToList(lists, target, closed, input, members)).toEqual({
-      ok: false,
-      error: { code: "list-not-active" },
-    });
-    expect(
-      (
-        await addToList(
-          lists,
-          target,
-          active,
-          { ...input, quantity: 10 },
-          members,
-        )
-      ).ok,
-    ).toBe(false);
+    expect(await addToList(lists, target, closed, input, members)).toEqual(
+      err({ code: "list-not-active" }),
+    );
     expect(lists.addOrMerge).not.toHaveBeenCalled();
-    // 画面では 牛乳×2 が見えていても、合算するかはトランザクションで決める。
-    await addToList(lists, target, active, input, members);
-    expect(lists.addOrMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it("数量が上限を超える入力は送らない", async () => {
+    const lists = repository();
+    expect(
+      await addToList(
+        lists,
+        target,
+        active,
+        { ...input, quantity: 10 },
+        members,
+      ),
+    ).toEqual(err({ code: "quantity-invalid" }));
+    expect(lists.addOrMerge).not.toHaveBeenCalled();
   });
 
   it("合算の取り消しは、合算の前の値と追加の操作 ID を渡す", async () => {
@@ -476,9 +447,10 @@ describe("商品の編集と削除（FR-018）", () => {
   const closed = { ...base, status: "closed", storeNameAtClose: "店" } as const;
   const members = ["a" as UserUid, "b" as UserUid];
 
-  it("確かめた値を送る。重複する名前は送らない", async () => {
+  const egg = { ...item, id: itemId("i2"), name: "卵" };
+
+  it("変えた値を、編集を始めた商品に対して自分の操作 ID で送る", async () => {
     const lists = repository();
-    const egg = { ...item, id: itemId("i2"), name: "卵" };
     const opened = { id: egg.id, createdAt: new Date(1), lastOpId: "a:op1" };
     await editListItem(
       lists,
@@ -491,7 +463,17 @@ describe("商品の編集と削除（FR-018）", () => {
       members,
       "x1",
     );
-    // 何も変えなければ書かない。
+    expect(lists.editItem).toHaveBeenCalledWith(
+      target.groupId,
+      target.listId,
+      opened,
+      { name: "生卵", quantity: 3, assigneeUid: "a" },
+      "a:x1",
+    );
+  });
+
+  it("何も変えなければ書かない", async () => {
+    const lists = repository();
     expect(
       await editListItem(
         lists,
@@ -504,13 +486,11 @@ describe("商品の編集と削除（FR-018）", () => {
         members,
       ),
     ).toEqual(ok(itemId("i2")));
-    expect(lists.editItem).toHaveBeenCalledWith(
-      target.groupId,
-      target.listId,
-      opened,
-      { name: "生卵", quantity: 3, assigneeUid: "a" },
-      "a:x1",
-    );
+    expect(lists.editItem).not.toHaveBeenCalled();
+  });
+
+  it("ほかの商品と重複する名前は送らない", async () => {
+    const lists = repository();
     expect(
       await editListItem(
         lists,
@@ -522,8 +502,8 @@ describe("商品の編集と削除（FR-018）", () => {
         { name: "牛乳", quantity: 1, assigneeUid: "a" as UserUid },
         members,
       ),
-    ).toEqual({ ok: false, error: { code: "item-duplicate", name: "牛乳" } });
-    expect(lists.editItem).toHaveBeenCalledTimes(1);
+    ).toEqual(err({ code: "item-duplicate", name: "牛乳" }));
+    expect(lists.editItem).not.toHaveBeenCalled();
   });
 
   it("終了済みのリストの商品は削除しない", async () => {

@@ -1,13 +1,5 @@
 import { mount } from "@vue/test-utils";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import AppToast from "@/shared/components/AppToast.vue";
 import {
@@ -15,9 +7,6 @@ import {
   leaveToastLayer,
   showToast,
 } from "@/shared/components/toast";
-import { loadTokens } from "./load-tokens";
-
-beforeAll(loadTokens);
 
 beforeEach(() => {
   vi.useFakeTimers();

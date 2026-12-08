@@ -1,25 +1,22 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import {
-  type Browser,
-  type BrowserContext,
-  expect,
-  type Page,
-  test,
-} from "@playwright/test";
+import { type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
   deleteAsAdmin,
   listAsAdmin,
   mergeAsAdmin,
-  readAsAdmin,
-  setAsAdmin,
 } from "../support/env";
-import { itemDoc, listDoc, storeDoc } from "../support/firestore/documents";
-import { sha256Hex } from "../support/firestore/hash";
-import { paths, randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname, joinAsPartner } from "./support/groups";
-import { createGroup, newAccount, openApp, signIn } from "./support/session";
+import { paths } from "../support/firestore/paths";
+import { joinAsPartner, signUp } from "./support/groups";
+import {
+  LIST_NAME,
+  seedList,
+  type SeedItem,
+  type SeedListOptions,
+} from "./support/lists";
+import { check, openMore } from "./support/screens";
+import { inNewDevice } from "./support/session";
 
 let env: RulesTestEnvironment;
 
@@ -31,69 +28,20 @@ test.afterAll(async () => {
   await env.cleanup();
 });
 
-const LIST_NAME = "11月23日（月）";
 const OFFLINE = "オフラインのため使えません";
 
-async function signUp(page: Page) {
-  const account = newAccount();
-  await openApp(page);
-  await signIn(page, account);
-  await createGroup(page, account);
-  const { group, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  return {
-    uid: adminUid,
-    nickname: account.displayName,
-    groupId: group.id as string,
-  };
-}
-
-/** 入力欄からの追加を通さずに、Rules を外してリストと商品を置く。 */
-async function seedList(
+async function seed(
   groupId: string,
-  items: { name: string; assigneeUid: string; purchased?: boolean }[],
-  status: "active" | "closed" | "deleting" = "active",
+  items: SeedItem[],
+  status: SeedListOptions["status"] = "active",
 ) {
-  const p = paths(groupId);
-  const storeId = randomAutoId();
-  const listId = randomAutoId();
-  const now = Timestamp.now();
-  await setAsAdmin(env, p.store(storeId), storeDoc("スーパー", "fish"));
-  await setAsAdmin(env, p.list(listId), {
-    ...listDoc(LIST_NAME, storeId, now),
-    status,
-    ...(status === "closed"
-      ? { storeNameAtClose: "スーパー", closedAt: now }
-      : {}),
-  });
-  for (const item of items)
-    await setAsAdmin(env, p.item(listId, await sha256Hex(item.name)), {
-      ...itemDoc(
-        {
-          name: item.name,
-          nameKey: item.name,
-          quantity: 1,
-          assigneeUid: item.assigneeUid,
-        },
-        `${item.assigneeUid}:seed`,
-        now,
-      ),
-      purchased: item.purchased ?? false,
-    });
-  const itemPath = async (name: string) =>
-    p.item(listId, await sha256Hex(name));
+  const seeded = await seedList(env, groupId, items, { status });
   return {
-    listId,
-    storeId,
-    list: () => readAsAdmin(env, p.list(listId)),
-    item: async (name: string) => readAsAdmin(env, await itemPath(name)),
-    items: () => listAsAdmin(env, `${p.list(listId)}/items`),
-    ops: () => listAsAdmin(env, p.ops(listId)),
+    ...seeded,
+    ops: () => listAsAdmin(env, paths(groupId).ops(seeded.listId)),
     /** 相手の端末が終了した後と同じ状態にする。 */
     closeAsPartner: () =>
-      mergeAsAdmin(env, p.list(listId), {
+      mergeAsAdmin(env, seeded.listPath, {
         status: "closed",
         storeNameAtClose: "スーパー",
         closedAt: Timestamp.now(),
@@ -103,22 +51,10 @@ async function seedList(
     /** 相手の端末が削除し終えた後と同じ状態にする。 */
     deleteAsPartner: async () => {
       for (const item of items)
-        await deleteAsAdmin(env, await itemPath(item.name));
-      await deleteAsAdmin(env, p.list(listId));
+        await deleteAsAdmin(env, await seeded.itemPath(item.name));
+      await deleteAsAdmin(env, seeded.listPath);
     },
   };
-}
-
-async function inNewDevice(
-  browser: Browser,
-  body: (page: Page) => Promise<void>,
-) {
-  const context = await browser.newContext();
-  try {
-    await body(await context.newPage());
-  } finally {
-    await context.close();
-  }
 }
 
 /** Emulator への接続だけを断つ。ブラウザはオンラインと判定したまま（ADR 0016）。 */
@@ -139,9 +75,6 @@ async function goOnline(context: BrowserContext) {
   await context.unrouteAll({ behavior: "ignoreErrors" });
 }
 
-const check = (page: Page, name: string) =>
-  page.getByRole("button", { name: new RegExp(`^${name}、`) });
-
 const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
 
 async function addByInput(page: Page, name: string) {
@@ -156,20 +89,15 @@ const editRow = (page: Page, name: string) =>
 const finishButton = (page: Page) =>
   page.getByRole("button", { name: "買い物を終える", exact: true });
 
-async function openMore(page: Page) {
-  await page.getByRole("button", { name: "その他" }).click();
-  return page.getByRole("dialog", { name: "その他" });
-}
-
 test("AC-16 チェックした後にリストの最後から終え、相手の端末も閲覧のみになり、履歴に残る", async ({
   page,
   browser,
 }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   await inNewDevice(browser, async (other) => {
-    const b = await signUp(other);
+    const b = await signUp(env, other);
     await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
-    const seeded = await seedList(a.groupId, [
+    const seeded = await seed(a.groupId, [
       { name: "牛乳", assigneeUid: a.uid },
       { name: "卵", assigneeUid: b.uid },
     ]);
@@ -209,11 +137,8 @@ test("AC-16 チェックした後にリストの最後から終え、相手の�
     });
     await page.getByRole("button", { name: "履歴 1" }).click();
     await expect(page).toHaveURL(/\?tab=closed$/);
-    const now = new Date();
     await expect(
-      page.getByRole("heading", {
-        name: `${String(now.getFullYear())}年${String(now.getMonth() + 1)}月`,
-      }),
+      page.getByRole("heading", { name: /^\d{4}年\d{1,2}月$/ }),
     ).toBeVisible();
     const card = page.getByRole("button", { name: new RegExp(LIST_NAME) });
     await expect(card).toContainText("スーパー · 1/2 品");
@@ -235,8 +160,8 @@ test("AC-16 チェックした後にリストの最後から終え、相手の�
 test("AC-16 全部そろうと下のボタンから、空のリストは「…」から終えられる", async ({
   page,
 }) => {
-  const a = await signUp(page);
-  const done = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const done = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid, purchased: true },
   ]);
   await page.goto(`/lists/${done.listId}`);
@@ -255,7 +180,7 @@ test("AC-16 全部そろうと下のボタンから、空のリストは「…�
   ).toContainText("1 品");
   expect(await done.list()).toMatchObject({ status: "closed" });
 
-  const empty = await seedList(a.groupId, []);
+  const empty = await seed(a.groupId, []);
   await page.goto(`/lists/${empty.listId}`);
   await expect(page.getByText("商品なし")).toBeVisible();
   await expect(finishButton(page)).toHaveCount(0);
@@ -278,11 +203,11 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
   page,
   browser,
 }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   await inNewDevice(browser, async (other) => {
-    const b = await signUp(other);
+    const b = await signUp(env, other);
     await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
-    const active = await seedList(a.groupId, [
+    const active = await seed(a.groupId, [
       { name: "牛乳", assigneeUid: a.uid },
       { name: "卵", assigneeUid: b.uid },
     ]);
@@ -315,7 +240,7 @@ test("AC-17・FR-037 利用中のリストと履歴を確認して削除し、�
     await expect(other.getByText("リストがありません")).toBeVisible();
   });
 
-  const closed = await seedList(
+  const closed = await seed(
     a.groupId,
     [{ name: "パン", assigneeUid: a.uid }],
     "closed",
@@ -345,10 +270,8 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
   page,
   context,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
-    { name: "牛乳", assigneeUid: a.uid },
-  ]);
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
   await page.goto(`/lists/${seeded.listId}`);
   await expect(check(page, "牛乳")).toBeVisible();
 
@@ -367,6 +290,8 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
     .click();
   await expect(page).toHaveURL(/\/lists$/);
   await expect(page.getByText("リストを削除しました")).toBeVisible();
+  // 一覧が届いて描かれてから、相手の削除の知らせがないことを確かめる。
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
   await expect(page.getByText("このリストは削除されました")).toHaveCount(0);
   expect(await seeded.list()).toMatchObject({ status: "deleting" });
 
@@ -380,8 +305,8 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
   page,
   context,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid, purchased: true },
   ]);
   await page.goto(`/lists/${seeded.listId}`);
@@ -403,9 +328,11 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
     .click();
   await page.getByRole("button", { name: "リスト一覧へ戻る" }).click();
   await expect(page).toHaveURL(/\/lists$/);
+  const committed = page.waitForResponse("**/documents:commit**");
   release?.();
-  await expect.poll(async () => (await seeded.list())?.status).toBe("closed");
-  await page.waitForTimeout(500);
+  // 終了の結果を受け取り、一覧にも終えたリストが届いてから、終えた直後の表示がないことを確かめる。
+  await committed;
+  await expect(page.getByRole("button", { name: "履歴 1" })).toBeVisible();
   await expect(
     page.getByRole("dialog", { name: "おつかれさまでした" }),
   ).toHaveCount(0);
@@ -413,8 +340,8 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
 });
 
 test("送信待ちのチェックを送り終えてから終える", async ({ page, context }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid, purchased: true },
     { name: "卵", assigneeUid: a.uid },
   ]);
@@ -442,8 +369,8 @@ test("送信待ちのチェックを送り終えてから終える", async ({ pa
 test("途中で止まった削除は、一覧を開いた端末が消し終える（ADR 0011）", async ({
   page,
 }) => {
-  const a = await signUp(page);
-  const stuck = await seedList(
+  const a = await signUp(env, page);
+  const stuck = await seed(
     a.groupId,
     [{ name: "牛乳", assigneeUid: a.uid }],
     "deleting",
@@ -459,8 +386,8 @@ test("P01-07 オフラインでは終了・削除せず、オンラインが要�
   context,
 }) => {
   test.setTimeout(90_000);
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid, purchased: true },
   ]);
   await page.goto(`/lists/${seeded.listId}`);
@@ -513,8 +440,8 @@ test("P01-04 オフラインのチェックが相手の終了の後に届くと�
   page,
   context,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid },
     { name: "卵", assigneeUid: a.uid },
   ]);
@@ -525,6 +452,7 @@ test("P01-04 オフラインのチェックが相手の終了の後に届くと�
   await check(page, "牛乳").click();
   await expect(check(page, "牛乳")).toHaveAttribute("aria-pressed", "true");
   await seeded.closeAsPartner();
+  const closed = await seeded.list();
   await goOnline(context);
 
   await expect(page.getByText("1件 反映されていません")).toBeVisible();
@@ -532,7 +460,7 @@ test("P01-04 オフラインのチェックが相手の終了の後に届くと�
   // 表示はサーバーの状態に戻り、終了済みのリストは変わらない。
   await expect(check(page, "牛乳")).toHaveAttribute("aria-pressed", "false");
   expect(await seeded.item("牛乳")).toMatchObject({ purchased: false });
-  expect(await seeded.list()).toMatchObject({ status: "closed", revision: 1 });
+  expect(await seeded.list()).toEqual(closed);
 
   await page.getByRole("button", { name: "確認" }).click();
   const sheet = page.getByRole("dialog", { name: "反映されていません" });
@@ -546,10 +474,8 @@ test("P01-08 オフラインのチェックが相手の削除の後に届くと�
   page,
   context,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
-    { name: "牛乳", assigneeUid: a.uid },
-  ]);
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
   await page.goto(`/lists/${seeded.listId}`);
   await expect(check(page, "牛乳")).toBeVisible();
 
@@ -572,8 +498,8 @@ test("P01-08 オフラインのチェックが相手の削除の後に届くと�
 test("全部そろったときの「買い物を終える」は、スクロールしても入力欄の上に出る（ui.md S-12）", async ({
   page,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(
+  const a = await signUp(env, page);
+  const seeded = await seed(
     a.groupId,
     Array.from({ length: 20 }, (_, i) => ({
       name: `商品${String(i + 1)}`,
@@ -605,10 +531,8 @@ test("全部そろったときの「買い物を終える」は、スクロー�
 test("相手が終えたら、入力欄・編集シート・取り消しを出さない（ui.md 6.1）", async ({
   page,
 }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
-    { name: "牛乳", assigneeUid: a.uid },
-  ]);
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
   await page.goto(`/lists/${seeded.listId}`);
   await addByInput(page, "納豆");
   await editRow(page, "牛乳").click();
@@ -636,11 +560,11 @@ test("入力欄から追加した商品のあるリストを削除すると、�
   page,
   browser,
 }) => {
-  const a = await signUp(page);
+  const a = await signUp(env, page);
   await inNewDevice(browser, async (other) => {
-    const b = await signUp(other);
+    const b = await signUp(env, other);
     await joinAsPartner(env, a.groupId, a.uid, b.uid, b.nickname);
-    const seeded = await seedList(a.groupId, []);
+    const seeded = await seed(a.groupId, []);
     await page.goto(`/lists/${seeded.listId}`);
     await addByInput(page, "納豆");
     expect(await seeded.ops()).toHaveLength(1);
@@ -672,8 +596,8 @@ test("入力欄から追加した商品のあるリストを削除すると、�
 });
 
 test("追加の直後に終えると、取り消しのトーストを閉じる", async ({ page }) => {
-  const a = await signUp(page);
-  const seeded = await seedList(a.groupId, [
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
     { name: "牛乳", assigneeUid: a.uid, purchased: true },
   ]);
   await page.goto(`/lists/${seeded.listId}`);

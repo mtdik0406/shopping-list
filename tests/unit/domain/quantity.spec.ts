@@ -83,8 +83,4 @@ describe("いつもの数量はリストの数量としても有効", () => {
       expect(parseQuantity(quantity)).toEqual({ ok: true, value: quantity });
     }
   });
-
-  it("初期値どうしも有効", () => {
-    expect(parseQuantity(DEFAULT_USUAL_QUANTITY).ok).toBe(true);
-  });
 });

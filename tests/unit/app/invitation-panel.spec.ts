@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import InvitationPanel from "@/features/invitations/components/InvitationPanel.vue";
 import type {
   InvitationId,
@@ -11,18 +11,6 @@ const active = (id: string) => ({
   id: id as InvitationId,
   inviteeEmail: "b@example.com" as InviteeEmail,
   expiresAt: new Date(2026, 10, 24, 14, 30),
-});
-
-// jsdom は showModal() を持たない。
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    if (!this.open) return;
-    this.removeAttribute("open");
-    this.dispatchEvent(new Event("close"));
-  };
 });
 
 describe("S-31 の招待の欄", () => {

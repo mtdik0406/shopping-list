@@ -1,15 +1,7 @@
 // S-31 で招待を作成したときに開くメール（FR-004）。
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import MembersPage from "@/app/pages/MembersPage.vue";
 import { useSessionStore } from "@/app/providers/session";
@@ -26,6 +18,7 @@ import type {
 } from "@/features/invitations/domain/invitation";
 import type { Observer } from "@/shared/utils/observer";
 import { ok } from "@/shared/utils/result";
+import { getButton } from "../get-button";
 
 const services = vi.hoisted(() => ({
   members: {
@@ -44,17 +37,6 @@ vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
 
 const ADMIN = "a" as UserUid;
 const opened: string[] = [];
-
-beforeAll(() => {
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute("open", "");
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    if (!this.open) return;
-    this.removeAttribute("open");
-    this.dispatchEvent(new Event("close"));
-  };
-});
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -142,10 +124,7 @@ describe("S-31 招待の作成", () => {
 
     await wrapper.get("form input").setValue("b@example.com");
     await wrapper.get("form").trigger("submit");
-    await wrapper
-      .findAll("dialog[open] button")
-      .find((b) => b.text() === "招待する")
-      ?.trigger("click");
+    await getButton(wrapper.get("dialog[open]"), "招待する").trigger("click");
     await flushPromises();
 
     expect(opened).toHaveLength(1);

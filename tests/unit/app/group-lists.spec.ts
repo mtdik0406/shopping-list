@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
-import { storeId } from "../domain/ids";
+import { itemId, storeId, uid } from "../domain/ids";
 import { useGroupLists } from "@/app/providers/group-lists";
 import { useSessionStore } from "@/app/providers/session";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
@@ -60,16 +60,29 @@ describe("一覧の進捗の購読", () => {
       },
     );
 
+    const milk: ListItem = {
+      id: itemId("i1"),
+      name: "牛乳",
+      quantity: 1,
+      assigneeUid: uid("a"),
+      purchased: true,
+      createdAt: null,
+      lastOpId: "a:op",
+    };
     const scope = effectScope();
-    scope.run(() => useGroupLists(ref(false)));
+    const groupLists = scope.run(() => useGroupLists(ref(false)));
+    const progress = () => groupLists?.progress.value.get(entry.id);
     listsObserver?.next([entry]);
-    expect(services.lists.observeItems).toHaveBeenCalledTimes(1);
+    itemObservers[0]?.next([milk]);
+    expect(progress()).toEqual({ total: 1, purchased: 1, remaining: 0 });
 
     itemObservers[0]?.error({ code: "other", cause: new Error("x") });
+    expect(progress()).toBeUndefined();
     expect(unsubscribes[0]).toHaveBeenCalled();
 
     listsObserver?.next([entry]);
-    expect(services.lists.observeItems).toHaveBeenCalledTimes(2);
+    itemObservers[1]?.next([milk, { ...milk, purchased: false }]);
+    expect(progress()).toEqual({ total: 2, purchased: 1, remaining: 1 });
     scope.stop();
   });
 });

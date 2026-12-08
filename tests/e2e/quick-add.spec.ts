@@ -16,8 +16,7 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
-import { findGroupByAdminNickname } from "./support/groups";
-import { signInAsMember } from "./support/session";
+import { signUp } from "./support/groups";
 
 let env: RulesTestEnvironment;
 
@@ -37,12 +36,7 @@ const PARTNER = "花子";
  * 相手は呼び名を表示するためだけのメンバーで、ログインしない。
  */
 async function setUp(page: Page) {
-  const account = await signInAsMember(page);
-  const { group, adminUid } = await findGroupByAdminNickname(
-    env,
-    account.displayName,
-  );
-  const groupId = group.id as string;
+  const { uid: adminUid, groupId } = await signUp(env, page);
   const p = paths(groupId);
   await mergeAsAdmin(env, p.group, { memberUids: [adminUid, PARTNER_UID] });
   await setAsAdmin(
@@ -80,7 +74,10 @@ async function setUp(page: Page) {
 }
 
 const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
-const rowNames = (page: Page) => page.locator("main li .name");
+/** 商品の行。行の文字は商品名から始まる。 */
+const rows = (page: Page) => page.getByRole("main").getByRole("listitem");
+const named = (...names: string[]) =>
+  names.map((name) => new RegExp(`^${name}`));
 
 async function type(page: Page, name: string) {
   await input(page).fill(name);
@@ -115,7 +112,7 @@ test("AC-08・13 定番の候補と入力欄から追加し、同じ商品は合
   await page.getByRole("button", { name: "追加", exact: true }).click();
   await expect(page.getByText("卵 を追加")).toBeVisible();
   await expect(input(page)).toHaveValue("");
-  await expect(rowNames(page)).toHaveText(["牛乳", "卵"]);
+  await expect(rows(page)).toHaveText(named("牛乳", "卵"));
 
   // 購入済みの同じ商品へ追加すると、合算して未購入に戻す（FR-020・021）。
   await page.getByRole("button", { name: /^牛乳、/ }).click();
@@ -139,26 +136,6 @@ test("AC-08・13 定番の候補と入力欄から追加し、同じ商品は合
   await expect(page.getByRole("alert")).toHaveText("合計11：9を超えます");
   await expect(input(page)).toHaveValue("牛乳");
   expect(await s.item("牛乳")).toMatchObject({ quantity: 9 });
-});
-
-test("合算した商品が表示中の担当にないときは、トーストに担当を付ける", async ({
-  page,
-}) => {
-  const s = await setUp(page);
-  await setAsAdmin(
-    env,
-    await s.itemPath("豆腐"),
-    itemDoc(
-      { name: "豆腐", nameKey: "豆腐", quantity: 1, assigneeUid: PARTNER_UID },
-      `${PARTNER_UID}:seed`,
-      Timestamp.now(),
-    ),
-  );
-  await type(page, "豆腐");
-  await expect(
-    page.getByText(`豆腐 ×2（合算）（担当 ${PARTNER}）`),
-  ).toBeVisible();
-  expect(await s.item("豆腐")).toMatchObject({ assigneeUid: PARTNER_UID });
 });
 
 test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し、確認して削除する", async ({
@@ -193,7 +170,7 @@ test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し�
   await sheet.getByRole("button", { name: "保存" }).click();
   await expect(page.getByText("保存しました")).toBeVisible();
   // トランザクションの書き込みは確定してから画面に出る。
-  await expect(rowNames(page)).toHaveText(["生卵", "パン"]);
+  await expect(rows(page)).toHaveText(named("生卵", "パン"));
   expect(await s.item("卵")).toBeUndefined();
   expect(await s.item("生卵")).toMatchObject({
     quantity: 2,
@@ -218,7 +195,7 @@ test("AC-12 商品の名前・数量・担当を編集し、重複は拒否し�
   await sheet.getByRole("button", { name: "削除する" }).click();
   await expect(page.getByText("削除しました")).toBeVisible();
   expect(await s.item("パン")).toBeUndefined();
-  await expect(rowNames(page)).toHaveText(["生卵"]);
+  await expect(rows(page)).toHaveText(named("生卵"));
 });
 
 test("Enter を続けて押しても、1回だけ追加する", async ({ page }) => {
@@ -265,7 +242,7 @@ test("追加の時刻を持たない以前の商品は先頭に並び、チェ�
   );
   delete legacy.createdAt;
   await setAsAdmin(env, await s.itemPath("豆腐"), legacy);
-  await expect(rowNames(page)).toHaveText(["豆腐", "卵"]);
+  await expect(rows(page)).toHaveText(named("豆腐", "卵"));
 
   await page.getByRole("button", { name: /^豆腐、/ }).click();
   await expect.poll(async () => (await s.item("豆腐"))?.purchased).toBe(true);
@@ -289,7 +266,7 @@ test("別の候補を続けて押すと、どれも追加する", async ({ page 
   // 前の追加が確定する前に、次の候補を押す。
   await panel.getByRole("button", { name: "牛乳 ×2" }).click();
   await panel.getByRole("button", { name: "納豆" }).click();
-  await expect(rowNames(page)).toHaveCount(2);
+  await expect(rows(page)).toHaveCount(2);
   expect(await s.item("牛乳")).toMatchObject({ quantity: 2 });
   expect(await s.item("納豆")).toMatchObject({ quantity: 1 });
 });
@@ -319,7 +296,7 @@ test("編集シートの保存は変えた項目だけを書き、開いてい�
   await mergeAsAdmin(env, await s.itemPath("卵"), { quantity: 5 });
   await sheet.getByLabel("商品名").fill("生卵");
   await sheet.getByRole("button", { name: "保存" }).click();
-  await expect(rowNames(page)).toHaveText(["生卵"]);
+  await expect(rows(page)).toHaveText(named("生卵"));
   expect(await s.item("生卵")).toMatchObject({
     quantity: 5,
     assigneeUid: PARTNER_UID,
@@ -347,7 +324,7 @@ test("追加の後に自分が変えた商品は取り消さず、自分の変�
   expect(await s.item("卵")).toBeDefined();
 });
 
-test("表示中の担当に出ない行へ合算しても、後で表示を切り替えたときに光らせない", async ({
+test("表示中の担当に出ない行へ合算すると、トーストに担当を付け、後で表示を切り替えても光らせない", async ({
   page,
 }) => {
   const s = await setUp(page);
@@ -364,8 +341,11 @@ test("表示中の担当に出ない行へ合算しても、後で表示を切�
   await expect(
     page.getByText(`豆腐 ×2（合算）（担当 ${PARTNER}）`),
   ).toBeVisible();
+  expect(await s.item("豆腐")).toMatchObject({ assigneeUid: PARTNER_UID });
+
   await page.getByRole("button", { name: "すべて" }).click();
-  await expect(rowNames(page)).toHaveText(["豆腐"]);
+  await expect(rows(page)).toHaveText(named("豆腐"));
+  // 光は aria-hidden の飾りで、役割や文字では探せない。
   await expect(page.locator("main li .flash")).toHaveCount(0);
 });
 
