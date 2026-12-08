@@ -178,6 +178,7 @@ service cloud.firestore {
         && request.resource.data.status == 'deleting'
         && request.resource.data.memberUids == [resource.data.adminUid]
         && !existsAfter(memberPath(groupId, resource.data.adminUid))
+        // グループは最大2人（FR-003）なので、管理者のほかは memberUids[1] だけ。
         && (resource.data.memberUids.size() == 1
           || !existsAfter(memberPath(groupId, resource.data.memberUids[1])))
         && (resource.data.activeInvitationId == null

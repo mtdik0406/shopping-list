@@ -22,6 +22,7 @@ export async function startGroupDeletion(db: Firestore, groupId: string) {
   const groupRef = doc(db, p.group);
   await transact(db, async (tx) => {
     const group = await tx.get(groupRef);
+    // 削除中なら始まりは済んでいる。始まりを書き直すと、外した相手を読み直さずに済ませられない。
     if (group.get("status") !== "active") return;
     const adminUid = group.get("adminUid") as string;
     const invitationId = group.get("activeInvitationId") as string | null;
@@ -80,14 +81,20 @@ export async function deleteGroup(db: Firestore, uid: string, groupId: string) {
 
 /**
  * 起動したときの続き（ui.md 3.3）。所属の印が指すグループが削除中なら、管理者は続きを消す。
- * グループを読めなければ（外された・削除済み）、所属の印を消す。
+ * グループを読めなければ（外された・削除済み）、所属の印を消す。オフラインなどほかの失敗は投げる。
  */
 export async function resumeGroupDeletion(db: Firestore, uid: string) {
   const groupId = (await getDoc(doc(db, userPath(uid)))).get(
     "currentGroupId",
   ) as string | null;
   if (groupId === null) return;
-  const group = await getDoc(doc(db, paths(groupId).group)).catch(() => null);
+  const group = await getDoc(doc(db, paths(groupId).group)).catch(
+    (error: unknown) => {
+      if ((error as { code?: unknown }).code === "permission-denied")
+        return null;
+      throw error;
+    },
+  );
   if (group === null) {
     await clearMembership(db, uid);
     return;

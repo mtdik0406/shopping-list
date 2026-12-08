@@ -5,7 +5,9 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   collection,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocs,
   getDocsFromServer,
@@ -15,7 +17,7 @@ import {
 } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { REPEAT } from "../../support/constants";
-import { createEnv, device } from "../../support/env";
+import { createEnv, device, readAsAdmin } from "../../support/env";
 import {
   bumpList,
   groupDoc,
@@ -183,6 +185,24 @@ describe("削除の中断と再開", () => {
       await expectGroupGone(env, s.groupId, ["A", "B"]);
     },
   );
+
+  it("オフラインで開くと、再開は失敗し、所属の印を消しに行かない", async () => {
+    const s = await groupWithInvitation(env);
+    await startGroupDeletion(s.db("A"), s.groupId);
+    const a = device(env, "A", 1);
+    await getDoc(doc(a, userPath("A")));
+    await disableNetwork(a);
+    try {
+      await expect(resumeGroupDeletion(a, "A")).rejects.toMatchObject({
+        code: "unavailable",
+      });
+    } finally {
+      await enableNetwork(a);
+    }
+    expect((await readAsAdmin(env, userPath("A")))?.currentGroupId).toBe(
+      s.groupId,
+    );
+  }, 30_000);
 });
 
 describe("削除の始まりと同時の操作", () => {

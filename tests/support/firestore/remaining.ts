@@ -23,20 +23,37 @@ async function owner(url: string, init: RequestInit = {}): Promise<unknown> {
 }
 
 async function collectionIds(documentPath: string): Promise<string[]> {
-  const body = (await owner(`${base()}/${documentPath}:listCollectionIds`, {
-    method: "POST",
-    body: "{}",
-  })) as { collectionIds?: string[] };
-  return body.collectionIds ?? [];
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const body = (await owner(`${base()}/${documentPath}:listCollectionIds`, {
+      method: "POST",
+      body: JSON.stringify(pageToken ? { pageToken } : {}),
+    })) as { collectionIds?: string[]; nextPageToken?: string };
+    ids.push(...(body.collectionIds ?? []));
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return ids;
 }
 
 async function documentNames(collectionPath: string): Promise<string[]> {
-  const body = (await owner(
-    `${base()}/${collectionPath}?showMissing=true&pageSize=1000`,
-  )) as { documents?: { name: string }[] };
-  return (body.documents ?? []).map((d) =>
-    d.name.slice(d.name.indexOf("/documents/") + "/documents/".length),
-  );
+  const names: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const token = pageToken
+      ? `&pageToken=${encodeURIComponent(pageToken)}`
+      : "";
+    const body = (await owner(
+      `${base()}/${collectionPath}?showMissing=true&pageSize=1000${token}`,
+    )) as { documents?: { name: string }[]; nextPageToken?: string };
+    names.push(
+      ...(body.documents ?? []).map((d) =>
+        d.name.slice(d.name.indexOf("/documents/") + "/documents/".length),
+      ),
+    );
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return names;
 }
 
 /** 文書（あれば）と、その下のすべての文書のパス。親のないサブコレクションの文書も含む。 */
