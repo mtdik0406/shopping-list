@@ -97,7 +97,10 @@ export type EditItemError =
   | { readonly code: "item-not-found" }
   | { readonly code: "item-duplicate"; readonly name: string };
 
-/** not-answered はこの購読でサーバーがまだ応えていない、unreachable は応えた後に通じなくなった。 */
+/**
+ * 購読から分かるサーバーとの通じ方。not-answered：この購読でサーバーがまだ応えていない。
+ * reachable：今の結果がサーバーによる。unreachable：応えた後に、キャッシュだけの結果に変わった。
+ */
 export type ServerState = "not-answered" | "reachable" | "unreachable";
 
 /** 端末のキャッシュの結果も含めた商品。 */

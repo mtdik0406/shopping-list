@@ -3,6 +3,7 @@ import { computed, readonly, ref } from "vue";
 export const OFFLINE_REASON = "オフラインのため使えません";
 
 const browserOffline = ref(!navigator.onLine);
+// サーバーが一度応えた購読が、キャッシュだけの結果に変わった間は true。
 const serverUnreachable = ref(false);
 
 function update() {

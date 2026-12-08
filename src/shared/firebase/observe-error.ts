@@ -1,8 +1,8 @@
-import type { FirestoreError } from "firebase/firestore";
+import { isPermissionDenied } from "./error-code";
 import type { ObserveError } from "@/shared/utils/observer";
 
-export function toObserveError(error: FirestoreError): ObserveError {
-  return error.code === "permission-denied"
+export function toObserveError(error: unknown): ObserveError {
+  return isPermissionDenied(error)
     ? { code: "no-access" }
     : { code: "other", cause: error };
 }
