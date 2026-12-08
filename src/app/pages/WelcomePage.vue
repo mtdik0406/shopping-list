@@ -44,5 +44,6 @@ async function create(nickname: string) {
     :initial-nickname="initialNickname"
     :not-allowed="notAllowed"
     @create="create"
+    @delete-account="router.push({ name: 'account-delete' })"
   />
 </template>

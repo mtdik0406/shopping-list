@@ -5,12 +5,21 @@ import type { Result } from "@/shared/utils/result";
 
 /**
  * 利用者の所属。lost は、所属の印（users.currentGroupId）が残っているのにグループを読めない状態
- * （除外された後。ADR 0010）。
+ * （除外された後・グループの削除が始まった後の相手。ADR 0010・0021）。
+ * deleting は、管理者が始めたグループの削除が終わっていない状態（ADR 0021）。
  */
 export type Membership =
   | { readonly type: "none" }
   | { readonly type: "member"; readonly groupId: GroupId }
+  | { readonly type: "deleting"; readonly groupId: GroupId }
   | { readonly type: "lost" };
+
+/** グループの削除で消える共有データの件数（ui.md S-33）。lists は履歴を含む。 */
+export interface GroupContents {
+  readonly lists: number;
+  readonly staples: number;
+  readonly stores: number;
+}
 
 /** not-allowed は、許可リスト（allowedCreators）に載っていない利用者が作ろうとしたとき。 */
 export type CreateGroupError = {
@@ -36,4 +45,15 @@ export interface GroupRepository {
     actorUid: UserUid,
     targetUid: UserUid,
   ): Promise<void>;
+  countContents(groupId: GroupId): Promise<GroupContents>;
+  /**
+   * グループの削除の始まり（FR-008）。状態を deleting にして管理者のほかを外し、全員のメンバー文書と
+   * 最後に作った招待を1つのトランザクションで消す。始まっていれば何もしない（ADR 0021）。
+   */
+  startDeletion(groupId: GroupId): Promise<void>;
+  /**
+   * 削除中のグループの配下を消し、サーバーから読み直して空になったら、グループの文書を削除済みの印にして
+   * 管理者の所属の印を消す（ADR 0021）。途中で止まっても、もう一度呼べば続きを消す。
+   */
+  finishDeletion(groupId: GroupId, adminUid: UserUid): Promise<void>;
 }
