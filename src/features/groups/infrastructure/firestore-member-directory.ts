@@ -47,7 +47,7 @@ export function firestoreMemberDirectory(db: Firestore): MemberDirectory {
       return onSnapshot(
         doc(db, "groups", groupId),
         (snapshot) => {
-          // オフラインでキャッシュにないだけのときは、除外と区別できないので知らせない。
+          // 文書がないときは知らせる値がない。グループの削除・除外は、同じ文書を購読する observeMemberUids で検知する。
           if (!snapshot.exists()) return;
           observer.next({
             roster: {

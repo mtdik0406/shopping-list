@@ -3,6 +3,7 @@ import {
   collection,
   deleteField,
   doc,
+  type DocumentReference,
   type DocumentSnapshot,
   type Firestore,
   getDoc,
@@ -25,6 +26,16 @@ import type { UserUid } from "@/features/groups/domain/user-uid";
 import { isPermissionDenied } from "@/shared/firebase/error-code";
 import { toObserveError } from "@/shared/firebase/observe-error";
 import { err, ok } from "@/shared/utils/result";
+
+// トランザクションの書き込みはサーバーの時刻を返さないので、作成した招待を読み直す。
+// 招待はもうできているので、読み直せなくても失敗とは扱わず、端末の時刻で見積もる。
+async function serverCreatedAt(ref: DocumentReference): Promise<Date> {
+  try {
+    return createdAtOf(await getDoc(ref));
+  } catch {
+    return new Date();
+  }
+}
 
 // 作成直後はサーバーの時刻が決まっていないので、端末の見積もりを使う。
 function createdAtOf(snapshot: DocumentSnapshot): Date {
@@ -72,8 +83,9 @@ export function firestoreInvitationRepository(
       // 前の招待の宛先を消そうとした試みが拒否されたかを catch で見分ける。let だと、関数の中での書き換えを
       // 型の検査が追えず、catch では常に false とみなされるので、オブジェクトで持つ。
       const attempt = { erasing: false };
+      let result;
       try {
-        return await runTransaction(db, async (tx) => {
+        result = await runTransaction(db, async (tx) => {
           // 競合すると SDK がこの関数を実行し直すので、試みごとに戻す。
           attempt.erasing = false;
           const current = await tx.get(group);
@@ -106,7 +118,7 @@ export function firestoreInvitationRepository(
             status: "active",
           });
           tx.update(group, { activeInvitationId: created.id });
-          return ok(created.id as InvitationId);
+          return ok(undefined);
         });
       } catch (error) {
         // 端末の時刻が進んでいて、サーバーの時刻では前の招待がまだ有効だった。
@@ -114,6 +126,11 @@ export function firestoreInvitationRepository(
           return err({ code: "invitation-exists" } as const);
         throw error;
       }
+      if (!result.ok) return result;
+      return ok({
+        id: created.id as InvitationId,
+        createdAt: await serverCreatedAt(created),
+      });
     },
 
     revoke(groupId, invitationId) {
