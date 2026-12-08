@@ -14,6 +14,7 @@ export async function goOffline(context: BrowserContext) {
   await context.setOffline(true);
 }
 
+/** オンラインに戻す。goOffline のほか、この context のすべての route も外す。 */
 export async function goOnline(context: BrowserContext) {
   await context.setOffline(false);
   await context.unrouteAll({ behavior: "ignoreErrors" });
@@ -37,12 +38,12 @@ export async function blockWriteStream(context: BrowserContext) {
  * トランザクションのコミット（REST）を、返す関数を呼ぶまで止める。
  * 返す関数は、止めたコミットを通し、その応答を待つ。
  */
-export async function holdCommits(context: BrowserContext, page: Page) {
+export async function holdCommits(page: Page) {
   let release: (() => void) | undefined;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await context.route("**/documents:commit**", async (route) => {
+  await page.context().route("**/documents:commit**", async (route) => {
     await held;
     await route.continue();
   });

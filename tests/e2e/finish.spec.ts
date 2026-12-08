@@ -294,7 +294,6 @@ test("削除中にした後に通じなくなっても、待たずに一覧へ�
 
 test("終了を待つ間に画面を離れたら、終えた直後の表示を出さない", async ({
   page,
-  context,
 }) => {
   const a = await signUp(env, page);
   const seeded = await seed(a.groupId, [
@@ -304,7 +303,7 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
   await expect(finishButton(page)).toBeVisible();
 
   // トランザクションのコミットを止めておき、一覧へ戻った後に通す。
-  const releaseCommits = await holdCommits(context, page);
+  const releaseCommits = await holdCommits(page);
   await finishButton(page).click();
   await page
     .getByRole("dialog", { name: "買い物を終えますか" })
