@@ -34,6 +34,16 @@ for (const width of [320, 375, 390, 414]) {
   });
 }
 
+test("内容が短い画面でも、下部タブを画面の下端に出す", async ({ page }) => {
+  await page.goto("/lists");
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
+
+  const bottom = await page
+    .getByRole("navigation", { name: "メイン" })
+    .evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(bottom).toBeCloseTo(page.viewportSize()?.height ?? 0, 0);
+});
+
 test("タブで画面を切り替え、選択中のタブを示す", async ({ page }) => {
   await page.goto("/lists");
   const nav = page.getByRole("navigation", { name: "メイン" });
