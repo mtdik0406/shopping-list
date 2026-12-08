@@ -83,7 +83,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 - 承認の仕組み：
   - PRのmerge。次の2つを除く。
     - Dependabotによる開発用依存のパッチ版だけの更新。そのPRは、必須の検査がすべて通るとGitHubが自動でmergeする。対象の条件は `.github/dependabot.yml` と `.github/workflows/dependabot-auto-merge.yml`
-    - AIエージェントのPRで、必須の検査がすべて通り、「Pull Request運用」のレビューの指摘に対応し、「判断事項：なし」であり、`firestore.rules`・`firestore.indexes.json`・`docs/`・`AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`・`.github/`・`package.json` を変えず、テストの削除・skipを含まないもの。エージェントはmergeの直前に `gh pr view <番号> --json files` で変わったファイルを確かめ、当たらなければmergeせずに利用者へ依頼する
+    - AIエージェントが自分で作ったPRで、区分1・区分2のどれにも当たらず（PR本文が「判断事項：なし」）、必須の検査がすべて通り、`/code-review` の指摘に対応し、変えたファイルが `src/`・`tests/unit/`・`tests/e2e/` の下だけのもの。エージェントはmergeの直前に `gh pr diff <番号> --name-only` で変えたファイルを確かめ、条件を満たさなければmergeせずに利用者へ依頼する。mergeは、確かめたコミットを `--match-head-commit` で指定して行う
   - GitHubのリポジトリ設定の変更（承認済みのブランチ保護を除く）
   - `AGENTS.md`・`REVIEW.md`・`.claude/`・`.mcp.json`の変更
   - MCPサーバー・プラグインの追加
