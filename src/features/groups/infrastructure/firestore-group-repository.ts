@@ -9,6 +9,7 @@ import {
   getDocs,
   getDocsFromServer,
   query,
+  type Query,
   type QueryDocumentSnapshot,
   runTransaction,
   serverTimestamp,
@@ -239,12 +240,18 @@ export function firestoreGroupRepository(db: Firestore): GroupRepository {
 
     async countContents(groupId) {
       const groupRef = doc(db, "groups", groupId);
-      const count = async (name: string) =>
-        (await getCountFromServer(collection(groupRef, name))).data().count;
+      const count = async (q: Query) =>
+        (await getCountFromServer(q)).data().count;
       const [lists, staples, stores] = await Promise.all([
-        count("lists"),
-        count("staples"),
-        count("stores"),
+        // 削除中のリストは消える途中なので数えない（ADR 0011）。
+        count(
+          query(
+            collection(groupRef, "lists"),
+            where("status", "in", ["active", "closed"]),
+          ),
+        ),
+        count(collection(groupRef, "staples")),
+        count(collection(groupRef, "stores")),
       ]);
       return { lists, staples, stores };
     },

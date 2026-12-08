@@ -2,7 +2,9 @@
 import { onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
 import {
+  deletionProgressAfterFailure,
   finishGroupDeletion,
+  groupDeletionStage,
   startGroupDeletion,
 } from "@/features/groups/application/delete-group";
 import type { GroupContents } from "@/features/groups/application/group-repository";
@@ -32,22 +34,28 @@ if (
 const viewerUid = session.auth.user.uid;
 const groupId = session.membership.groupId;
 
+const NOT_ADMIN = "管理者だけがグループを削除できます";
+
+const stage = groupDeletionStage(session.membership);
 const state = ref<"confirm" | "deleting" | "failed">(
-  session.membership.type === "deleting" ? "deleting" : "confirm",
+  stage === "continue" ? "deleting" : "confirm",
 );
 const roster = ref<GroupRoster>();
 const contents = ref<GroupContents>();
 let stopObserving: (() => void) | undefined;
 
-if (state.value === "confirm") {
+if (stage === "confirm") {
   const { fail } = useRemovalCheck(viewerUid, () => {
     showToast("読み込めませんでした");
   });
   stopObserving = services.members.observeGroup(groupId, {
     next: (overview) => {
-      if (canDeleteGroup(overview.roster, viewerUid))
+      if (canDeleteGroup(overview.roster, viewerUid)) {
         roster.value = overview.roster;
-      else void router.replace({ name: "settings" });
+        return;
+      }
+      showToast(NOT_ADMIN);
+      void router.replace({ name: "settings" });
     },
     error: (error) => void fail(error),
   });
@@ -66,7 +74,7 @@ onBeforeUnmount(() => stopObserving?.());
 async function run() {
   state.value = "deleting";
   try {
-    if (session.membership.type === "member") {
+    if (groupDeletionStage(session.membership) === "confirm") {
       const current = roster.value;
       if (!current) throw new Error("グループを読み込む前に削除した");
       const started = await startGroupDeletion(
@@ -76,6 +84,7 @@ async function run() {
         viewerUid,
       );
       if (!started.ok) {
+        showToast(NOT_ADMIN);
         await router.replace({ name: "settings" });
         return;
       }
@@ -91,23 +100,22 @@ async function run() {
   }
 }
 
-/** 消し終えたかを所属の印で確かめ直す。別の端末で先に消し終えていれば、印はもうない。 */
+/** 消し終えたかを所属の印で確かめ直す。所属がなくなれば、読み直しが端末のグループの内容も消している。 */
 async function recover() {
   try {
     await session.refreshMembership();
   } catch {
     // 確かめられなければ、消し終えていないものとして示す。
   }
-  switch (session.membership.type) {
-    case "none":
-      await session.groupDeleted();
+  switch (deletionProgressAfterFailure(session.membership)) {
+    case "finished":
       await router.replace({ name: "welcome" });
       return;
-    case "member":
+    case "not-started":
       state.value = "confirm";
       showToast("削除できませんでした");
       return;
-    default:
+    case "unfinished":
       state.value = "failed";
   }
 }

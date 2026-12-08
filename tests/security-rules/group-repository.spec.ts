@@ -1,7 +1,12 @@
 // アプリのグループの Repository（src/features/groups/infrastructure）の脱退・除外と削除を、Emulator の Rules に対して確かめる。
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createEnv, deleteAsAdmin, listAsAdmin } from "../support/env";
+import {
+  createEnv,
+  deleteAsAdmin,
+  listAsAdmin,
+  mergeAsAdmin,
+} from "../support/env";
 import { paths } from "../support/firestore/paths";
 import {
   addItem,
@@ -100,6 +105,15 @@ describe("グループの削除（FR-008、ADR 0021）", () => {
       staples: 1,
       stores: 1,
     });
+  });
+
+  it("削除中のリストは、消える途中なので数えない", async () => {
+    const s = await populatedGroup(env, { member: true });
+    await mergeAsAdmin(env, paths(s.groupId).list(s.activeListId), {
+      status: "deleting",
+    });
+    const repo = firestoreGroupRepository(s.db("A"));
+    expect((await repo.countContents(s.groupId as GroupId)).lists).toBe(1);
   });
 
   it("始めてから消し終えると、削除済みの印のほかに何も残らず、管理者の所属の印が消える", async () => {

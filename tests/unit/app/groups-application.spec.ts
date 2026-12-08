@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createGroup } from "@/features/groups/application/create-group";
-import { startGroupDeletion } from "@/features/groups/application/delete-group";
+import {
+  deletionProgressAfterFailure,
+  groupDeletionStage,
+  startGroupDeletion,
+} from "@/features/groups/application/delete-group";
 import type {
   GroupRepository,
   Membership,
@@ -10,7 +14,11 @@ import {
   removeMember,
 } from "@/features/groups/application/leave-or-remove";
 import type { MemberDirectory } from "@/features/groups/application/member-directory";
-import { clearLostMembership } from "@/features/groups/application/membership";
+import {
+  clearLostMembership,
+  holdsGroupData,
+  shouldForgetGroupData,
+} from "@/features/groups/application/membership";
 import { updateNickname } from "@/features/groups/application/update-nickname";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
@@ -145,5 +153,40 @@ describe("呼び名の変更（FR-002・005）", () => {
       error: { code: "name-empty" },
     });
     expect(members.updateNickname).not.toHaveBeenCalled();
+  });
+});
+
+describe("グループの削除の進み具合（ADR 0021、ui.md 3.3）", () => {
+  it("削除中なら確認せずに続きを消し、所属中なら確認から始める", () => {
+    expect(groupDeletionStage({ type: "deleting", groupId })).toBe("continue");
+    expect(groupDeletionStage({ type: "member", groupId })).toBe("confirm");
+  });
+
+  it.each<[Membership, string]>([
+    [{ type: "none" }, "finished"],
+    [{ type: "member", groupId }, "not-started"],
+    [{ type: "deleting", groupId }, "unfinished"],
+  ])("失敗の後に読み直した所属が %j なら %s", (membership, progress) => {
+    expect(deletionProgressAfterFailure(membership)).toBe(progress);
+  });
+});
+
+describe("所属がなくなったときの端末のグループの内容（ui.md S-35）", () => {
+  it("グループの内容を持っていて、読み直すと所属がなければ消す", () => {
+    expect(shouldForgetGroupData({ type: "none" }, true)).toBe(true);
+  });
+
+  it.each<[Membership, boolean]>([
+    [{ type: "none" }, false],
+    [{ type: "member", groupId }, true],
+    [{ type: "lost" }, true],
+  ])("所属 %j・内容 %s なら消さない", (membership, hadGroup) => {
+    expect(shouldForgetGroupData(membership, hadGroup)).toBe(false);
+  });
+
+  it("所属中と削除中は、グループの内容を持ちうる", () => {
+    expect(holdsGroupData({ type: "member", groupId })).toBe(true);
+    expect(holdsGroupData({ type: "deleting", groupId })).toBe(true);
+    expect(holdsGroupData({ type: "none" })).toBe(false);
   });
 });

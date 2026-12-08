@@ -6,7 +6,11 @@ import { deleteAccount as deleteAccountUseCase } from "@/features/auth/applicati
 import { resumeSession } from "@/features/auth/application/session";
 import { createGroup as createGroupUseCase } from "@/features/groups/application/create-group";
 import type { Membership } from "@/features/groups/application/group-repository";
-import { clearLostMembership } from "@/features/groups/application/membership";
+import {
+  clearLostMembership,
+  holdsGroupData,
+  shouldForgetGroupData,
+} from "@/features/groups/application/membership";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { joinByInvitation as joinUseCase } from "@/features/invitations/application/join-by-invitation";
 import type { InvitationId } from "@/features/invitations/domain/invitation";
@@ -48,10 +52,16 @@ export const useSessionStore = defineStore("session", () => {
     try {
       const services = await appServices();
       auth.value = await resumeSession(services.auth, services.users);
-      if (auth.value.type === "signed-in")
-        membership.value = await services.groups.findMembership(
-          auth.value.user.uid,
+      if (auth.value.type === "signed-in") {
+        const uid = auth.value.user.uid;
+        const leftOnDevice =
+          services.device.readSavedLists(uid).size > 0 ||
+          services.device.readRecords(uid).length > 0;
+        await applyMembership(
+          await services.groups.findMembership(uid),
+          leftOnDevice,
         );
+      }
       phase.value = "ready";
     } catch {
       phase.value = "failed";
@@ -76,9 +86,16 @@ export const useSessionStore = defineStore("session", () => {
   /** 開いている画面で読む権限がなくなったときに、所属を確かめ直す（ADR 0010）。 */
   async function refreshMembership() {
     if (auth.value.type !== "signed-in") throw new Error("ログインしていない");
-    membership.value = await (
-      await appServices()
-    ).groups.findMembership(auth.value.user.uid);
+    await applyMembership(
+      await (await appServices()).groups.findMembership(auth.value.user.uid),
+      holdsGroupData(membership.value),
+    );
+  }
+
+  /** 所属がなくなっていれば、端末に残したグループの内容を消してから反映する（ui.md S-35）。 */
+  async function applyMembership(next: Membership, hadGroup: boolean) {
+    if (shouldForgetGroupData(next, hadGroup)) await forgetDeviceRecords();
+    membership.value = next;
   }
 
   /** S-35 の［はじめに戻る］。端末に残したグループの内容を消す（ui.md S-35）。 */

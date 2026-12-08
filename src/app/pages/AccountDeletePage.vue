@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
+import { stepAfterReauthentication } from "@/features/auth/application/delete-account";
 import AccountDeleteScreen from "@/features/groups/components/AccountDeleteScreen.vue";
 import {
   type AccountDeletionPrerequisite,
@@ -49,11 +50,11 @@ if (membership.type === "member") {
 
 /** Google の画面でログインし直して戻ったら、確認済みなので続けて削除する（FR-009）。 */
 async function continueAfterReauthentication() {
-  switch (await session.takeReauthentication()) {
-    case "succeeded":
+  switch (stepAfterReauthentication(await session.takeReauthentication())) {
+    case "delete":
       await remove();
       return;
-    case "failed":
+    case "notify-failed":
       showToast("本人を確かめられませんでした");
       return;
     case "none":

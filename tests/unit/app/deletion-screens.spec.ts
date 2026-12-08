@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import AccountDeleteScreen from "@/features/groups/components/AccountDeleteScreen.vue";
 import GroupDeleteScreen from "@/features/groups/components/GroupDeleteScreen.vue";
 import { getButton } from "../get-button";
+import { getByLabel, getRegion } from "../get-by-label";
 
 const contents = { lists: 3, staples: 2, stores: 1 };
 
@@ -12,7 +13,8 @@ describe("S-33 グループ削除", () => {
     const wrapper = mount(GroupDeleteScreen, {
       props: { state: "confirm", contents },
     });
-    expect(wrapper.findAll("li").map((li) => li.text())).toEqual([
+    const region = getRegion(wrapper, "削除されるもの");
+    expect(region.findAll("li").map((li) => li.text())).toEqual([
       "リスト 3件（履歴を含む）",
       "定番 2件・購入先 1件",
       "メンバー・招待",
@@ -28,7 +30,7 @@ describe("S-33 グループ削除", () => {
     await button.trigger("click");
     expect(wrapper.emitted("delete")).toBeUndefined();
 
-    await wrapper.get("input[type=checkbox]").setValue(true);
+    await getByLabel(wrapper, "元に戻せないことを確認").setValue(true);
     expect(button.attributes("aria-disabled")).toBeUndefined();
     await button.trigger("click");
     expect(wrapper.emitted("delete")).toHaveLength(1);
@@ -42,7 +44,7 @@ describe("S-33 グループ削除", () => {
         unavailableReason: "オフラインのため使えません",
       },
     });
-    await wrapper.get("input[type=checkbox]").setValue(true);
+    await getByLabel(wrapper, "元に戻せないことを確認").setValue(true);
     await getButton(wrapper, "グループを削除").trigger("click");
     expect(wrapper.emitted("delete")).toBeUndefined();
   });
@@ -107,6 +109,8 @@ describe("S-34 アカウント削除", () => {
       props: { prerequisite: "none", deleting: true },
     });
     expect(wrapper.get("[role=status]").text()).toBe("削除しています");
-    expect(wrapper.text()).not.toContain("アカウントを削除しますか");
+    expect(
+      wrapper.findAll("button").some((b) => b.text() === "アカウントを削除"),
+    ).toBe(false);
   });
 });

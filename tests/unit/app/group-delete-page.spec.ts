@@ -9,8 +9,10 @@ import type { Membership } from "@/features/groups/application/group-repository"
 import type { GroupOverview } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
+import { currentToast } from "@/shared/components/toast";
 import type { Observer } from "@/shared/utils/observer";
 import { getButton } from "../get-button";
+import { getByLabel } from "../get-by-label";
 
 const services = vi.hoisted(() => ({
   members: { observeGroup: vi.fn() },
@@ -92,7 +94,7 @@ describe("S-33 グループ削除の完了", () => {
     services.groups.finishDeletion.mockResolvedValue(undefined);
     const { wrapper, router } = await openPage();
 
-    await wrapper.get("input[type=checkbox]").setValue(true);
+    await getByLabel(wrapper, "元に戻せないことを確認").setValue(true);
     await getButton(wrapper, "グループを削除").trigger("click");
     await flushPromises();
 
@@ -118,6 +120,13 @@ describe("S-33 グループ削除の完了", () => {
       "削除を終えられませんでした",
     );
     expect(router.currentRoute.value.path).toBe("/settings/group/delete");
+
+    services.groups.finishDeletion.mockResolvedValue(undefined);
+    await getButton(wrapper, "続きを削除").trigger("click");
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.name).toBe("welcome");
+    });
+    expect(services.groups.finishDeletion).toHaveBeenCalledTimes(2);
     wrapper.unmount();
   });
 
@@ -133,6 +142,31 @@ describe("S-33 グループ削除の完了", () => {
       expect(router.currentRoute.value.name).toBe("welcome");
     });
     expect(session.membership).toEqual({ type: "none" });
+    wrapper.unmount();
+  });
+
+  it("一般メンバーが開くと、管理者だけが削除できることを知らせて設定へ戻す", async () => {
+    document.documentElement.style.setProperty("--dur-toast", "3200ms");
+    signIn({ type: "member", groupId: GROUP });
+    services.members.observeGroup.mockImplementation(
+      (_: GroupId, observer: Observer<GroupOverview>) => {
+        observer.next({
+          roster: {
+            adminUid: "other" as UserUid,
+            memberUids: ["other" as UserUid, ADMIN],
+          },
+          activeInvitationId: null,
+        });
+        return () => undefined;
+      },
+    );
+    const { wrapper, router } = await openPage();
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.name).toBe("settings");
+    });
+    expect(currentToast.value?.message).toBe(
+      "管理者だけがグループを削除できます",
+    );
     wrapper.unmount();
   });
 });

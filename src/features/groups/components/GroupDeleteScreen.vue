@@ -22,6 +22,7 @@ const emit = defineEmits<{ back: []; delete: []; retry: [] }>();
 
 const confirmed = ref(false);
 const checkId = useId();
+const targetsId = useId();
 
 function count(value: number | undefined): string {
   return value === undefined ? "" : ` ${String(value)}件`;
@@ -42,8 +43,8 @@ const targets = computed(() => [
         back-label="戻る"
         @back="emit('back')"
       />
-      <section class="group-delete-targets" aria-labelledby="targets">
-        <h2 id="targets" class="group-delete-label">削除されるもの</h2>
+      <section class="group-delete-targets" :aria-labelledby="targetsId">
+        <h2 :id="targetsId" class="group-delete-label">削除されるもの</h2>
         <ul class="group-delete-list">
           <li v-for="target in targets" :key="target">{{ target }}</li>
         </ul>
