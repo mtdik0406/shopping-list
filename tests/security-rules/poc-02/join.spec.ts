@@ -256,7 +256,7 @@ describe("P02-11 参加成立後の招待", () => {
     );
   });
 
-  it(`グループが${MAX_GROUP_MEMBERS.toString()}人の間は、招待の作成も参加もできない`, async () => {
+  it("グループが2人の間は、招待の作成も参加もできない", async () => {
     const s = await groupWithInvitation(env);
     await joinByInvitation(s.db("B"), "B", s.groupId, s.invitationId, "B");
     expect(await memberUids(s.groupId)).toHaveLength(MAX_GROUP_MEMBERS);

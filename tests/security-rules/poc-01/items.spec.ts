@@ -267,6 +267,8 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
   });
 
   it(`合算で${MAX_QUANTITY.toString()}を超える追加を同時に送ると、超える方を拒否し、数量は${MAX_QUANTITY.toString()}以下（${REPEAT.toString()}回）`, async () => {
+    // 片方の合算は上限の1つ下で収まり、両方を合わせると上限を超える（2以上なら超える）。
+    const STEP = 3;
     const s = await sharedList(env);
     await repeatConcurrently(
       env,
@@ -278,15 +280,15 @@ describe("P01-02 同じ商品名の同時追加（FR-019〜021）", () => {
           s.storeId,
           `L${i.toString()}`,
         );
-        await add(s, s.a, listId, "牛乳", MAX_QUANTITY - 4, "A");
+        await add(s, s.a, listId, "牛乳", MAX_QUANTITY - 1 - STEP, "A");
         return listId;
       },
       async (t, listId) => {
         const outcome = await race(
           "P01-02 同時追加（上限）",
           [
-            add(t, t.a, listId, "牛乳", 3, "A"),
-            add(t, t.b, listId, "牛乳", 3, "B"),
+            add(t, t.a, listId, "牛乳", STEP, "A"),
+            add(t, t.b, listId, "牛乳", STEP, "B"),
           ],
           [t.a, t.b],
         );
