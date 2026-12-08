@@ -49,6 +49,8 @@ export const useSessionStore = defineStore("session", () => {
   const membership = ref<Membership>({ type: "none" });
   /** 所属がなくなったのに、端末のキャッシュに残したグループの内容を消せていない（ui.md S-35）。 */
   const groupDataLeft = ref(false);
+  /** 所属がなくなって反映されなかったチェックの数（ui.md S-35）。 */
+  const lostChecks = ref(0);
   let cacheClearFailed = false;
 
   let loading: Promise<void> | undefined;
@@ -62,7 +64,10 @@ export const useSessionStore = defineStore("session", () => {
   async function load() {
     try {
       const services = await appServices();
-      cacheClearFailed = !(await services.cache.clearIfRequested());
+      const clearing = await services.cache.clearIfRequested();
+      cacheClearFailed = clearing.type === "failed";
+      if (clearing.type !== "not-requested")
+        lostChecks.value = clearing.lostChecks;
       auth.value = await resumeSession(services.auth, services.users);
       if (auth.value.type === "signed-in") {
         const uid = auth.value.user.uid;
@@ -121,15 +126,19 @@ export const useSessionStore = defineStore("session", () => {
   async function applyMembership(next: Membership, hadGroup: boolean) {
     const { cache } = await appServices();
     switch (groupDataOnDevice(next, hadGroup, cacheClearFailed)) {
-      case "clear":
+      case "clear": {
+        const lost = await countLostChecks();
         await forgetDeviceRecords();
-        if (cache.requestClear()) {
+        if (cache.requestClear(lost)) {
           notifyOtherTabs();
           return restartApp();
         }
+        lostChecks.value = lost;
         groupDataLeft.value = true;
         break;
+      }
       case "cannot-clear":
+        lostChecks.value = await countLostChecks();
         await forgetDeviceRecords();
         groupDataLeft.value = true;
         break;
@@ -138,6 +147,14 @@ export const useSessionStore = defineStore("session", () => {
         break;
     }
     membership.value = next;
+  }
+
+  /** 記録を消す前に数え、次の起動の S-35 へ持ち越す。 */
+  async function countLostChecks() {
+    if (auth.value.type !== "signed-in") return 0;
+    const { device } = await appServices();
+    const { lostCheckCount } = await import("./sync-checks");
+    return lostCheckCount(device.readRecords(auth.value.user.uid));
   }
 
   /** S-35 の［はじめに戻る］。端末のグループの内容は、外れたと分かったときに消している。 */
@@ -219,7 +236,7 @@ export const useSessionStore = defineStore("session", () => {
       await forgetDeviceRecords();
       const services = await appServices();
       // ログアウトでキャッシュを消せなくても、次の起動で消す。
-      services.cache.requestClear();
+      services.cache.requestClear(0);
       await services.auth.signOut();
     } finally {
       notifyOtherTabs();
@@ -232,6 +249,7 @@ export const useSessionStore = defineStore("session", () => {
     auth,
     membership,
     groupDataLeft,
+    lostChecks,
     ensureLoaded,
     signIn,
     createGroup,

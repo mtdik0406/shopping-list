@@ -9,31 +9,37 @@ const GROUP = "g1" as GroupId;
 
 const services = vi.hoisted(() => {
   const saved = new Set<string>();
+  const records: unknown[] = [];
   const calls: string[] = [];
   const cache = {
     holding: false,
-    requested: false,
+    /** 頼まれたときの、反映されないチェックの数。頼まれていなければ null。 */
+    requested: null as number | null,
     clearFails: false,
     markHoldingGroupData() {
       cache.holding = true;
     },
     holdsGroupData: () => cache.holding,
     storable: true,
-    requestClear() {
-      cache.requested = cache.storable;
+    requestClear(lostChecks: number) {
+      if (cache.storable) cache.requested = lostChecks;
       return cache.storable;
     },
     clearIfRequested() {
       calls.push("clear-cache");
-      if (!cache.requested) return Promise.resolve(true);
-      if (cache.clearFails) return Promise.resolve(false);
-      cache.requested = false;
+      const lostChecks = cache.requested;
+      if (lostChecks === null)
+        return Promise.resolve({ type: "not-requested" });
+      if (cache.clearFails)
+        return Promise.resolve({ type: "failed", lostChecks });
+      cache.requested = null;
       cache.holding = false;
-      return Promise.resolve(true);
+      return Promise.resolve({ type: "cleared", lostChecks });
     },
   };
   return {
     saved,
+    records,
     calls,
     cache,
     membership: { current: { type: "none" } },
@@ -53,9 +59,10 @@ const services = vi.hoisted(() => {
     },
     device: {
       readSavedLists: () => saved,
-      readRecords: () => [],
+      readRecords: () => records,
       clear: () => {
         saved.clear();
+        records.length = 0;
       },
     },
   };
@@ -70,6 +77,24 @@ vi.mock("@/app/providers/restart", () => ({
     return Promise.resolve();
   },
 }));
+
+function unsentCheck(opId: string, itemId: string) {
+  return {
+    opId,
+    launchId: "t1",
+    groupId: GROUP,
+    listId: "l1",
+    itemId,
+    listName: "11月23日（月）",
+    itemName: "牛乳",
+    purchased: true,
+    before: false,
+    state: "pending",
+    reason: null,
+    reverted: false,
+    queued: true,
+  };
+}
 
 function serverSays(membership: Membership) {
   services.membership.current = membership;
@@ -86,10 +111,11 @@ async function launch() {
 beforeEach(() => {
   services.saved.clear();
   services.saved.add("l1");
+  services.records.length = 0;
   services.calls.length = 0;
   Object.assign(services.cache, {
     holding: false,
-    requested: false,
+    requested: null,
     clearFails: false,
     storable: true,
   });
@@ -104,28 +130,47 @@ describe("所属がなくなったときの端末のグループの内容", () =
     serverSays({ type: "lost" });
     await session.refreshMembership();
     expect(services.saved.size).toBe(0);
-    expect(services.cache.requested).toBe(true);
+    expect(services.cache.requested).not.toBeNull();
     expect(restarts.count).toBe(1);
     // 消す前に S-35 へ移らない。
     expect(session.membership).toEqual({ type: "member", groupId: GROUP });
   });
 
+  it("送信できなかったチェックの数を、記録を消す前に数えて次の起動へ持ち越す", async () => {
+    serverSays({ type: "member", groupId: GROUP });
+    const session = await launch();
+    services.records.push(
+      unsentCheck("o1", "i1"),
+      unsentCheck("o2", "i1"),
+      unsentCheck("o3", "i2"),
+    );
+
+    serverSays({ type: "lost" });
+    await session.refreshMembership();
+    expect(services.records).toHaveLength(0);
+    expect(services.cache.requested).toBe(2);
+
+    const next = await launch();
+    expect(next.membership).toEqual({ type: "lost" });
+    expect(next.lostChecks).toBe(2);
+  });
+
   it("読み込み直した起動では、キャッシュを消してから所属を読み、S-35 を出す", async () => {
-    services.cache.requested = true;
+    services.cache.requested = 0;
     services.cache.holding = true;
     services.saved.clear();
     serverSays({ type: "lost" });
 
     const session = await launch();
     expect(services.calls).toEqual(["clear-cache", "find-membership"]);
-    expect(services.cache.requested).toBe(false);
+    expect(services.cache.requested).toBeNull();
     expect(session.membership).toEqual({ type: "lost" });
     expect(session.groupDataLeft).toBe(false);
     expect(restarts.count).toBe(0);
   });
 
   it("キャッシュを消せなかった起動では、読み込み直さず、消せていないことを示す", async () => {
-    services.cache.requested = true;
+    services.cache.requested = 0;
     services.cache.holding = true;
     services.cache.clearFails = true;
     serverSays({ type: "lost" });
@@ -135,7 +180,7 @@ describe("所属がなくなったときの端末のグループの内容", () =
     expect(session.membership).toEqual({ type: "lost" });
     expect(session.groupDataLeft).toBe(true);
     // 次の起動で消し直す。
-    expect(services.cache.requested).toBe(true);
+    expect(services.cache.requested).not.toBeNull();
   });
 
   it("消す頼みを残せなければ、読み込み直さず、消せていないことを示す", async () => {
@@ -154,7 +199,7 @@ describe("所属がなくなったときの端末のグループの内容", () =
     serverSays({ type: "none" });
     await launch();
     expect(services.saved.size).toBe(0);
-    expect(services.cache.requested).toBe(true);
+    expect(services.cache.requested).not.toBeNull();
     expect(restarts.count).toBe(1);
   });
 
@@ -166,7 +211,7 @@ describe("所属がなくなったときの端末のグループの内容", () =
 
     serverSays({ type: "lost" });
     await launch();
-    expect(services.cache.requested).toBe(true);
+    expect(services.cache.requested).not.toBeNull();
     expect(restarts.count).toBe(1);
   });
 
@@ -175,7 +220,7 @@ describe("所属がなくなったときの端末のグループの内容", () =
     const session = await launch();
 
     await session.leftGroup();
-    expect(services.cache.requested).toBe(true);
+    expect(services.cache.requested).not.toBeNull();
     expect(restarts.count).toBe(1);
   });
 
@@ -183,6 +228,6 @@ describe("所属がなくなったときの端末のグループの内容", () =
     serverSays({ type: "member", groupId: GROUP });
     await launch();
     expect(services.saved.size).toBe(1);
-    expect(services.cache.requested).toBe(false);
+    expect(services.cache.requested).toBeNull();
   });
 });

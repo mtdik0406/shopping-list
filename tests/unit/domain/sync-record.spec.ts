@@ -5,6 +5,7 @@ import type { ListId } from "@/features/shopping-lists/domain/list";
 import type { OpId } from "@/features/shopping-lists/domain/op-id";
 import {
   addCheck,
+  countLostToRemoval,
   countOpen,
   fromPreviousLaunch,
   judgeRecorded,
@@ -254,5 +255,21 @@ describe("送れていないチェックの数え方", () => {
       record("a:2", { state: "failed", purchased: false, before: true }),
     ];
     expect(toSyncState(failed, false).failed).toBe(1);
+  });
+});
+
+describe("所属がなくなって反映されないチェック（ui.md S-35）", () => {
+  it("結果の決まっていないものと、所属がなく拒否されたものを、同じ商品は1つと数える", () => {
+    const records = [
+      record("a:1"),
+      record("a:2", { state: "failed", itemId: itemId("i2") }),
+      record("a:3", { state: "unknown", itemId: itemId("i3") }),
+      record("a:4", { reverted: true, itemId: itemId("i4") }),
+    ];
+    const denied = [
+      { listId: l1, itemId: itemId("i1") },
+      { listId: l2, itemId: itemId("i1") },
+    ];
+    expect(countLostToRemoval(records, denied)).toBe(3);
   });
 });

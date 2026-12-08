@@ -5,6 +5,8 @@ import ErrorBanner from "@/shared/components/ErrorBanner.vue";
 defineProps<{
   /** 端末に保存したグループの内容を消せていない。 */
   dataLeft: boolean;
+  /** 所属がなくなって反映されなかったチェックの数。 */
+  lostChecks: number;
 }>();
 defineEmits<{ back: [] }>();
 </script>
@@ -12,6 +14,9 @@ defineEmits<{ back: [] }>();
 <template>
   <main class="removed">
     <h1 class="removed-title">グループから外れました</h1>
+    <p v-if="lostChecks > 0">
+      送信できなかったチェック {{ lostChecks }}件は反映されていません
+    </p>
     <ErrorBanner
       v-if="dataLeft"
       title="この端末に保存したグループの内容を消せませんでした"

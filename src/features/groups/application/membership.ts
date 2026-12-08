@@ -18,11 +18,19 @@ export interface DeviceCache {
   /** グループの内容をキャッシュに残しうる状態になったことを、消すまで覚える。 */
   markHoldingGroupData(): void;
   holdsGroupData(): boolean;
-  /** 次の起動で消すよう覚える。覚えられなければ false。呼んだ後は読み込み直す。 */
-  requestClear(): boolean;
-  /** 起動して Firestore を使う前に呼ぶ。頼まれていて消せなければ false で、頼みは残して次の起動で消し直す。 */
-  clearIfRequested(): Promise<boolean>;
+  /**
+   * 次の起動で消すよう覚える。lostChecks は反映されないチェックの数で、次の起動の S-35 で伝える。
+   * 覚えられなければ false。呼んだ後は読み込み直す。
+   */
+  requestClear(lostChecks: number): boolean;
+  /** 起動して Firestore を使う前に呼ぶ。頼まれていて消せなければ、頼みは残して次の起動で消し直す。 */
+  clearIfRequested(): Promise<CacheClearing>;
 }
+
+/** 起動時の消去。lostChecks は、頼んだときに数えた反映されないチェックの数。 */
+export type CacheClearing =
+  | { readonly type: "not-requested" }
+  | { readonly type: "cleared" | "failed"; readonly lostChecks: number };
 
 /**
  * 読み直した所属がなく、この端末にグループの内容が残っているときの扱い（FR-007、ui.md S-35）。

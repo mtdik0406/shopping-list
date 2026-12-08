@@ -1,22 +1,22 @@
 import { clearIndexedDbPersistence, type Firestore } from "firebase/firestore";
-import type { DeviceCache } from "../application/membership";
+import type { CacheClearing, DeviceCache } from "../application/membership";
 
 // 端末の記録（shopping-list:）を消すときに一緒に消えないよう、別の接頭辞にする。
 const PREFIX = "shopping-list-cache:";
 const HOLDING = `${PREFIX}group-data`;
 const CLEAR_REQUESTED = `${PREFIX}clear-requested`;
 
-function has(key: string): boolean {
+function get(key: string): string | null {
   try {
-    return localStorage.getItem(key) !== null;
+    return localStorage.getItem(key);
   } catch {
-    return false;
+    return null;
   }
 }
 
-function set(key: string): boolean {
+function set(key: string, value = "1"): boolean {
   try {
-    localStorage.setItem(key, "1");
+    localStorage.setItem(key, value);
     return true;
   } catch {
     return false;
@@ -37,23 +37,28 @@ function remove(key: string): boolean {
  * terminate の後は同じインスタンスを使えないので、頼みを localStorage に残して読み込み直し、次の起動で消す。
  */
 export function firestoreDeviceCache(db: Firestore): DeviceCache {
-  async function clear(): Promise<boolean> {
-    if (!has(CLEAR_REQUESTED)) return true;
+  async function clear(): Promise<CacheClearing> {
+    const requested = get(CLEAR_REQUESTED);
+    if (requested === null) return { type: "not-requested" };
+    // 壊れた値でも消すことは変わらない。数を伝えられないだけ。
+    const lostChecks = Math.max(0, Number.parseInt(requested, 10) || 0);
     try {
       await clearIndexedDbPersistence(db);
     } catch {
-      return false;
+      return { type: "failed", lostChecks };
     }
     remove(HOLDING);
-    return remove(CLEAR_REQUESTED);
+    return remove(CLEAR_REQUESTED)
+      ? { type: "cleared", lostChecks }
+      : { type: "failed", lostChecks };
   }
 
   return {
     markHoldingGroupData: () => {
       set(HOLDING);
     },
-    holdsGroupData: () => has(HOLDING),
-    requestClear: () => set(CLEAR_REQUESTED),
+    holdsGroupData: () => get(HOLDING) !== null,
+    requestClear: (lostChecks) => set(CLEAR_REQUESTED, String(lostChecks)),
     clearIfRequested() {
       // 同時に読み込み直したほかのタブが、先に消して使い始めたキャッシュを消さないよう、順に確かめる。
       // 消すと、ほかのタブの Firestore は SDK が止める。

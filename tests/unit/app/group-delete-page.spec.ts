@@ -22,7 +22,7 @@ const services = vi.hoisted(() => ({
     finishDeletion: vi.fn(),
     findMembership: vi.fn(),
   },
-  device: { clear: vi.fn() },
+  device: { clear: vi.fn(), readRecords: vi.fn(() => []) },
   cache: { requestClear: vi.fn(), markHoldingGroupData: vi.fn() },
 }));
 const restartApp = vi.hoisted(() => vi.fn());

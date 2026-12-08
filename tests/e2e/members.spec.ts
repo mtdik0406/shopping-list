@@ -16,6 +16,7 @@ import {
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
 import { cacheContains } from "./support/cache";
+import { check } from "./support/screens";
 import { signUp } from "./support/groups";
 import {
   type Account,
@@ -245,7 +246,7 @@ async function twoMembersWithLists(page: Page, browser: Browser) {
     a: await seed(active, "パン", a.uid),
     history: await seed(closed, "納豆", bUid),
   };
-  return { a, bUid, other, context, items };
+  return { a, bUid, other, context, items, activeListId: active };
 }
 
 /** 管理者のメンバーの画面から、確認して花子を外す。 */
@@ -313,6 +314,34 @@ test("FR-007 閉じている間に外された相手は、次に開いたとき�
       reopened.getByRole("heading", { name: "グループから外れました" }),
     ).toBeVisible();
     expect(await cacheContains(reopened, "牛乳")).toBe(false);
+  } finally {
+    await context.close();
+  }
+});
+
+test("FR-007 オフラインでチェックした後に外されると、外れた画面でそのチェックが反映されていないことを伝える", async ({
+  page,
+  browser,
+}) => {
+  const { other, context, activeListId } = await twoMembersWithLists(
+    page,
+    browser,
+  );
+  try {
+    await other.goto(`/lists/${activeListId}`);
+    await expect(check(other, "牛乳")).toBeVisible();
+    await context.setOffline(true);
+    await check(other, "牛乳").click();
+    await expect(other.getByText("オフライン（未送信 1）")).toBeVisible();
+
+    await removeHanako(page);
+    await context.setOffline(false);
+    await expect(
+      other.getByRole("heading", { name: "グループから外れました" }),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      other.getByText("送信できなかったチェック 1件は反映されていません"),
+    ).toBeVisible();
   } finally {
     await context.close();
   }
