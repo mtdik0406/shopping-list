@@ -148,6 +148,29 @@ test("終了済みのリストは終了の帯を出し、チェックできな�
   await expect(check(page, "牛乳")).toBeDisabled();
 });
 
+test("ui.md S-12 リストをスクロールしても、ヘッダーと担当の切替を画面の上に残す", async ({
+  page,
+}) => {
+  const a = await signUp(env, page);
+  const seeded = await seed(
+    a.groupId,
+    Array.from({ length: 20 }, (_, i) => ({
+      name: `商品${String(i + 1).padStart(2, "0")}`,
+      assigneeUid: a.uid,
+    })),
+  );
+  await page.goto(`/lists/${seeded.listId}`);
+  await check(page, "商品20").scrollIntoViewIfNeeded();
+
+  for (const fixed of [
+    page.getByRole("button", { name: "リスト一覧へ戻る" }),
+    page.getByRole("heading", { level: 1 }),
+    page.getByRole("button", { name: "その他" }),
+    tabs(page).first(),
+  ])
+    await expect(fixed).toBeInViewport();
+});
+
 test("開いている間に除外されると、S-35 を出す（ADR 0010）", async ({
   page,
 }) => {
