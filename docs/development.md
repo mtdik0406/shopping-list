@@ -11,7 +11,7 @@ src/
     [feature]/{components,application,domain,infrastructure}/
   shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
   main.ts
-tests/{unit,security-rules,e2e,support}/   # unit は src と同じ構成にする。support は試験どうしで共有するコード
+tests/{unit,security-rules,e2e,support}/   # unit のうち src のコードの試験は、src と同じ構成に置く。support は試験どうしで共有するコード
 docs/   # 文書の一覧は docs/README.md
 firestore.rules
 firebase.json
