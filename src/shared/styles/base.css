@@ -11,6 +11,12 @@ html {
   text-size-adjust: 100%;
 }
 
+/* 指で閉じたシートから戻した焦点には枠を出さない（modal-dialog.ts）。子の代わりに枠を描く親も含める。 */
+[data-pointer-focus],
+:has(> [data-pointer-focus]) {
+  --focus-ring: none;
+}
+
 body {
   margin: 0;
   min-height: 100dvh;

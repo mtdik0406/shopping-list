@@ -157,14 +157,15 @@ const checkLabel = computed(() =>
   cursor: pointer;
 }
 
-/* 本文のボタンは左の余白がなく、内側に枠を描くと品名に重なるので、行の外側に描く。 */
+/* 本文のボタンは左の余白がなく、内側に枠を描くと品名に重なるので、行の枠線の上に描く。
+   行の外側に描くと、上に固定した領域に隠れる。 */
 .body:focus-visible {
   outline: none;
 }
 
 .row:has(> .body:focus-visible) {
   outline: var(--focus-ring);
-  outline-offset: var(--focus-offset);
+  outline-offset: calc(-1 * var(--focus-offset));
 }
 
 .flash {

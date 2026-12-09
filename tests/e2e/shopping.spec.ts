@@ -168,6 +168,34 @@ test("開いている間に除外されると、S-35 を出す（ADR 0010）", a
   );
 });
 
+test("商品のシートを閉じると商品に焦点を戻し、枠はキーボードで閉じたときだけ出す", async ({
+  page,
+}) => {
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [
+    { name: "牛乳", quantity: 1, assigneeUid: a.uid },
+  ]);
+  await page.goto(`/lists/${seeded.listId}`);
+  const body = page.getByRole("button", { name: /^牛乳( |$)/ });
+  const row = page.getByRole("listitem").filter({ has: body });
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  const ringStyle = () =>
+    row.evaluate((el) => getComputedStyle(el).outlineStyle);
+
+  await body.focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(body).toBeFocused();
+  expect(await ringStyle()).toBe("solid");
+
+  await body.click();
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "閉じる" }).click();
+  await expect(body).toBeFocused();
+  expect(await ringStyle()).toBe("none");
+});
+
 test("ないリストを開くと「リストがありません」を出し、一覧へ戻れる", async ({
   page,
 }) => {

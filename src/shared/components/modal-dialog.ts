@@ -4,10 +4,12 @@ import { enterToastLayer, leaveToastLayer } from "./toast";
 
 // Safari はボタンを押してもフォーカスを移さないので、押された要素を呼び出し元として覚える。
 let lastPressed: HTMLElement | null = null;
+let pointerLast = false;
 if (typeof document !== "undefined") {
   document.addEventListener(
     "pointerdown",
     (event) => {
+      pointerLast = true;
       const target = event.target;
       lastPressed =
         target instanceof Element
@@ -16,6 +18,32 @@ if (typeof document !== "undefined") {
     },
     { capture: true },
   );
+  document.addEventListener(
+    "keydown",
+    () => {
+      pointerLast = false;
+    },
+    { capture: true },
+  );
+}
+
+// iOS の Safari は、スクリプトで戻した焦点に指で操作した後でも :focus-visible を付ける。
+// 指で閉じたときは印を付け、base.css で枠を消す。印は焦点が離れたら外す。
+function returnFocus(el: HTMLElement): void {
+  if (!pointerLast) {
+    el.focus();
+    return;
+  }
+  const unmark = (): void => {
+    el.removeAttribute("data-pointer-focus");
+  };
+  el.setAttribute("data-pointer-focus", "");
+  el.focus();
+  if (document.activeElement === el) {
+    el.addEventListener("blur", unmark, { once: true });
+  } else {
+    unmark();
+  }
 }
 
 function findOpener(): HTMLElement | null {
@@ -80,7 +108,7 @@ export function useModalDialog(
       active !== document.body &&
       !dialog.value?.contains(active);
     if (!focusLeft) {
-      if (opener) opener.focus();
+      if (opener) returnFocus(opener);
       else dialog.value?.blur();
     }
     opener = null;
