@@ -235,3 +235,13 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
   - Cloud Audit Logs: https://docs.cloud.google.com/logging/docs/audit
   - Firestore の監査ログ: https://docs.cloud.google.com/firestore/native/docs/audit-logging
   - Identity Platform の操作ログ: https://docs.cloud.google.com/identity-platform/docs/activity-logging
+- 無料枠・上限・使用量の監視（`validation.md` PoC-05、確認日: 2026-12-09。上の Firebase pricing・Spark/Blaze も使う）:
+  - Firestore の料金: https://firebase.google.com/docs/firestore/pricing
+  - Firestore の上限: https://firebase.google.com/docs/firestore/quotas
+  - Firestore の使用量の監視: https://firebase.google.com/docs/firestore/monitor-usage
+  - Hosting の使用量・上限・料金: https://firebase.google.com/docs/hosting/usage-quotas-pricing
+  - Authentication の上限: https://firebase.google.com/docs/auth/limits
+  - 予期しない請求を避ける: https://firebase.google.com/docs/projects/billing/avoid-surprise-bills
+  - Firebase のよくある質問（プロジェクトの数・Spark の停止）: https://firebase.google.com/support/faq
+  - Cloud Billing の予算: https://docs.cloud.google.com/billing/docs/how-to/budgets
+  - Cloud Monitoring のアラートの費用: https://docs.cloud.google.com/monitoring/alerts/cost-control
