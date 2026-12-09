@@ -163,7 +163,15 @@ function onFocusout(event: FocusEvent) {
 </template>
 
 <style scoped>
+/*
+ * 置く先の高さが足りないときは、候補パネル（スクロールできる）を縮める。
+ * それでも足りないときは、入力欄を下端に残し、上の部分をはみ出させる。
+ */
 .quick-add {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
   border-top: 1px solid var(--color-separator);
   background: var(--color-surface);
 }

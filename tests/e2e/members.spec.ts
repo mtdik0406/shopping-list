@@ -1,5 +1,11 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContext,
+  expect,
+  type Page,
+  test,
+} from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
@@ -15,9 +21,15 @@ import {
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
-import { cacheContains } from "./support/cache";
+import {
+  cacheContains,
+  expectCached,
+  expectRemovedWithoutCache,
+} from "./support/cache";
 import { check } from "./support/screens";
 import { signUp } from "./support/groups";
+import { deleteGroup, leaveGroup, openMembers } from "./support/leaving";
+import { blockListenStream } from "./support/network";
 import {
   type Account,
   inNewDevice,
@@ -35,12 +47,6 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await env.cleanup();
 });
-
-async function openMembers(page: Page) {
-  await page.goto("/settings");
-  await page.getByRole("button", { name: /^メンバー/ }).click();
-  await expect(page).toHaveURL(/\/settings\/members$/);
-}
 
 /** メールアプリは開かず、招待の作成までを確かめる。 */
 async function invite(page: Page, email: string) {
@@ -268,43 +274,49 @@ async function twoMembersWithLists(page: Page, browser: Browser) {
   await invite(page, b.email);
   const invitationId = await activeInvitationId(a.groupId);
   const context = await browser.newContext();
-  const other = await context.newPage();
-  await openInvitation(other, b, a.groupId, invitationId);
-  await other.getByLabel("呼び名").fill("花子");
-  await other.getByRole("button", { name: "参加する" }).click();
-  await expect(other).toHaveURL(/\/lists$/);
-  const group = await readAsAdmin(env, paths(a.groupId).group);
-  const bUid = (group?.memberUids as string[])[1] ?? "";
+  // 準備の途中で失敗しても、相手の端末を閉じる。
+  try {
+    const other = await context.newPage();
+    await openInvitation(other, b, a.groupId, invitationId);
+    await other.getByLabel("呼び名").fill("花子");
+    await other.getByRole("button", { name: "参加する" }).click();
+    await expect(other).toHaveURL(/\/lists$/);
+    const group = await readAsAdmin(env, paths(a.groupId).group);
+    const bUid = (group?.memberUids as string[])[1] ?? "";
 
-  const p = paths(a.groupId);
-  const storeId = randomAutoId();
-  const active = randomAutoId();
-  const closed = randomAutoId();
-  const now = Timestamp.now();
-  await setAsAdmin(env, p.store(storeId), storeDoc("スーパー"));
-  await setAsAdmin(env, p.list(active), listDoc("利用中", storeId, now));
-  await setAsAdmin(env, p.list(closed), {
-    ...listDoc("履歴", storeId, now),
-    status: "closed",
-    storeNameAtClose: "スーパー",
-    closedAt: now,
-  });
-  const seed = async (listId: string, name: string, assigneeUid: string) => {
-    const path = p.item(listId, await sha256Hex(name));
-    await setAsAdmin(
-      env,
-      path,
-      itemDoc({ name, nameKey: name, quantity: 1, assigneeUid }, "seed", now),
-    );
-    return path;
-  };
-  const items = {
-    b1: await seed(active, "牛乳", bUid),
-    b2: await seed(active, "卵", bUid),
-    a: await seed(active, "パン", a.uid),
-    history: await seed(closed, "納豆", bUid),
-  };
-  return { a, bUid, other, context, items, activeListId: active };
+    const p = paths(a.groupId);
+    const storeId = randomAutoId();
+    const active = randomAutoId();
+    const closed = randomAutoId();
+    const now = Timestamp.now();
+    await setAsAdmin(env, p.store(storeId), storeDoc("スーパー"));
+    await setAsAdmin(env, p.list(active), listDoc("利用中", storeId, now));
+    await setAsAdmin(env, p.list(closed), {
+      ...listDoc("履歴", storeId, now),
+      status: "closed",
+      storeNameAtClose: "スーパー",
+      closedAt: now,
+    });
+    const seed = async (listId: string, name: string, assigneeUid: string) => {
+      const path = p.item(listId, await sha256Hex(name));
+      await setAsAdmin(
+        env,
+        path,
+        itemDoc({ name, nameKey: name, quantity: 1, assigneeUid }, "seed", now),
+      );
+      return path;
+    };
+    const items = {
+      b1: await seed(active, "牛乳", bUid),
+      b2: await seed(active, "卵", bUid),
+      a: await seed(active, "パン", a.uid),
+      history: await seed(closed, "納豆", bUid),
+    };
+    return { a, bUid, other, context, items, activeListId: active };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
 }
 
 /** 管理者のメンバーの画面から、確認して花子を外す。 */
@@ -317,11 +329,6 @@ async function removeHanako(page: Page) {
   await expect(dialog).toContainText("担当 2件");
   await dialog.getByRole("button", { name: "外す" }).click();
   await expect(page.getByText("1/2人")).toBeVisible();
-}
-
-/** 所属している間は、先読みした利用中のリストの商品が端末のキャッシュに入る。 */
-async function expectCached(page: Page, name: string) {
-  await expect.poll(async () => cacheContains(page, name)).toBe(true);
 }
 
 test("AC-04 管理者は確認してから相手を外し、相手の担当は管理者に移り、相手は外れた画面になる", async ({
@@ -345,12 +352,7 @@ test("AC-04 管理者は確認してから相手を外し、相手の担当は�
     expect(await readAsAdmin(env, items.history)).toMatchObject({
       assigneeUid: bUid,
     });
-    await expect(other).toHaveURL(/\/removed$/);
-    await expect(
-      other.getByRole("heading", { name: "グループから外れました" }),
-    ).toBeVisible();
-    // FR-007：外れた画面は、端末に保存した共有データを消してから出す。
-    expect(await cacheContains(other, "牛乳")).toBe(false);
+    await expectRemovedWithoutCache(other, "牛乳");
   } finally {
     await context.close();
   }
@@ -368,10 +370,7 @@ test("FR-007 閉じている間に外された相手は、次に開いたとき�
 
     const reopened = await context.newPage();
     await openApp(reopened, "/lists");
-    await expect(
-      reopened.getByRole("heading", { name: "グループから外れました" }),
-    ).toBeVisible();
-    expect(await cacheContains(reopened, "牛乳")).toBe(false);
+    await expectRemovedWithoutCache(reopened, "牛乳");
   } finally {
     await context.close();
   }
@@ -418,12 +417,7 @@ test("AC-04 一般メンバーは確認してからグループを抜け、担�
     await openMembers(other);
     await expect(other.getByRole("button", { name: "外す" })).toHaveCount(0);
     await expect(other.getByLabel("宛先のメールアドレス")).toHaveCount(0);
-    await other.getByRole("button", { name: "グループから抜ける" }).click();
-    await other
-      .getByRole("dialog", { name: "グループから抜けますか" })
-      .getByRole("button", { name: "抜ける" })
-      .click();
-    await expect(other).toHaveURL(/\/welcome$/);
+    await leaveGroup(other);
     await expect(
       other.getByRole("heading", { name: "はじめに" }),
     ).toBeVisible();
@@ -442,6 +436,76 @@ test("AC-04 一般メンバーは確認してからグループを抜け、担�
   } finally {
     await context.close();
   }
+});
+
+/**
+ * 花子の端末で2つのタブを開き、1つ目は一覧、2つ目は利用中のリストを表示して、商品がキャッシュに入ったところで body を呼ぶ。
+ * 花子の端末（ブラウザのコンテキスト）は、終えたら閉じる。
+ */
+async function withHanakoInTwoTabs(
+  page: Page,
+  browser: Browser,
+  body: (tabs: [Page, Page], context: BrowserContext) => Promise<void>,
+) {
+  const { other, context, activeListId } = await twoMembersWithLists(
+    page,
+    browser,
+  );
+  try {
+    const second = await context.newPage();
+    await openApp(second, `/lists/${activeListId}`);
+    await expect(check(second, "牛乳")).toBeVisible();
+    await expectCached(other, "牛乳");
+    await body([other, second], context);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * どのタブも heading の画面になった後に、永続キャッシュから商品名が消えることを確かめる。
+ * 見出しが出た直後は、ほかのタブがまだ消している最中のことがあるので、消えるまで待つ。
+ */
+async function expectForgottenInAllTabs(tabs: Page[], heading: string) {
+  for (const tab of tabs)
+    await expect(tab.getByRole("heading", { name: heading })).toBeVisible({
+      timeout: 30_000,
+    });
+  for (const tab of tabs)
+    await expect.poll(async () => cacheContains(tab, "牛乳")).toBe(false);
+}
+
+test("FR-007 複数のタブを開いたまま外されると、どのタブも外れた画面になり、端末の共有データが残らない", async ({
+  page,
+  browser,
+}) => {
+  await withHanakoInTwoTabs(page, browser, async (tabs) => {
+    await removeHanako(page);
+    await expectForgottenInAllTabs(tabs, "グループから外れました");
+  });
+});
+
+test("FR-007 複数のタブを開いたまま一方のタブで抜けると、どのタブもはじめにになり、端末の共有データが残らない", async ({
+  page,
+  browser,
+}) => {
+  await withHanakoInTwoTabs(page, browser, async (tabs) => {
+    await leaveGroup(tabs[0]);
+    await expectForgottenInAllTabs(tabs, "はじめに");
+  });
+});
+
+test("FR-007 複数のタブを開いたままグループが削除されると、どのタブも外れた画面になり、端末の共有データが残らない", async ({
+  page,
+  browser,
+}) => {
+  await withHanakoInTwoTabs(page, browser, async (tabs, context) => {
+    // 購読が削除を受け取ってキャッシュから商品を落とすと、端末の消去を確かめられないので、削除の間は購読を断つ。
+    await blockListenStream(context);
+    await deleteGroup(page);
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await expectForgottenInAllTabs(tabs, "グループから外れました");
+  });
 });
 
 test("呼び名を変え、ログアウトするとログインの画面に戻る", async ({ page }) => {
