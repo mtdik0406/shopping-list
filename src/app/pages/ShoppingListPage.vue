@@ -20,11 +20,11 @@ import {
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import StoreIcon from "@/shared/components/StoreIcon.vue";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { useItemActions } from "../providers/item-actions";
-import { useListActions } from "../providers/list-actions";
-import { useQuickAdd } from "../providers/quick-add";
+import { useItemActions } from "../composables/item-actions";
+import { useListActions } from "../composables/list-actions";
+import { useQuickAdd } from "../composables/quick-add";
 import { useSessionStore } from "../providers/session";
-import { useShoppingList } from "../providers/shopping-list";
+import { useShoppingList } from "../composables/shopping-list";
 import {
   acknowledgeChecks,
   retryChecks,

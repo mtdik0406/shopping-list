@@ -20,7 +20,7 @@ import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
 import { calendarDateOf } from "@/shared/utils/calendar-date";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { useRemovalCheck } from "../providers/removal";
+import { useRemovalCheck } from "../composables/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 

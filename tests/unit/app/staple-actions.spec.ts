@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { stapleId, storeId } from "../domain/ids";
 import StaplesPage from "@/app/pages/StaplesPage.vue";
 import { useSessionStore } from "@/app/providers/session";
-import { useStapleActions } from "@/app/providers/staple-actions";
+import { useStapleActions } from "@/app/composables/staple-actions";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type {
