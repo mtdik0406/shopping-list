@@ -170,7 +170,6 @@ test("開いている間に除外されると、S-35 を出す（ADR 0010）", a
 
 test("商品のシートを閉じると商品に焦点を戻し、枠はキーボードで閉じたときだけ出す", async ({
   page,
-  browserName,
 }) => {
   const a = await signUp(env, page);
   const seeded = await seed(a.groupId, [
@@ -195,12 +194,9 @@ test("商品のシートを閉じると商品に焦点を戻し、枠はキー�
   await sheet.getByRole("button", { name: "閉じる" }).click();
   await expect(body).toBeFocused();
   expect(await ringStyle()).toBe("none");
-  // Chromium は押したボタンに焦点を移し、閉じたときにブラウザが戻すので、印を付けない。
-  if (browserName === "webkit") {
-    await expect(body).toHaveAttribute("data-pointer-focus");
-    await page.keyboard.press("Shift");
-    await expect(body).not.toHaveAttribute("data-pointer-focus");
-  }
+  await expect(body).toHaveAttribute("data-pointer-focus");
+  await page.keyboard.press("Shift");
+  await expect(body).not.toHaveAttribute("data-pointer-focus");
 });
 
 test("ないリストを開くと「リストがありません」を出し、一覧へ戻れる", async ({

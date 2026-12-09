@@ -122,10 +122,9 @@ export function useModalDialog(
       active instanceof HTMLElement &&
       active !== document.body &&
       !dialog.value?.contains(active);
-    if (!focusLeft) {
-      if (opener) returnFocus(opener);
-      else dialog.value?.blur();
-    }
+    // ブラウザが呼び出し元へ戻したときも、指で閉じたなら枠を消す。
+    if (opener && (!focusLeft || active === opener)) returnFocus(opener);
+    else if (!focusLeft) dialog.value?.blur();
     opener = null;
   }
 
