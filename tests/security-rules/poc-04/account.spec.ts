@@ -17,8 +17,8 @@ import { paths, userPath } from "../../support/firestore/paths";
 import {
   removeMember,
   joinByInvitation,
-} from "../../support/poc-02/operations";
-import { deleteGroup, deleteUserData } from "../../support/poc-04/operations";
+} from "../../support/operations/membership";
+import { deleteGroup, deleteUserData } from "../../support/operations/deletion";
 import { groupWithInvitation } from "../../support/scenario";
 
 let env: RulesTestEnvironment;

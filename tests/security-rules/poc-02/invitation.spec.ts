@@ -21,11 +21,11 @@ import {
   joinByInvitation,
   registerUser,
   revokeInvitation,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import { allowCreators, groupWithInvitation } from "../../support/scenario";
 import { expectGroupInvariants, isUnexpiredActive } from "./invariants";
-import { rawCreateInvitation, rawJoin } from "./raw";
-import { setInvitationAge, settle } from "./scenario";
+import { rawCreateInvitation, rawJoin } from "../support/raw";
+import { setInvitationAge, settle } from "../support/invitations";
 // Emulator の時刻を操作できないので、期限の前後は通信の遅れより十分に大きい幅で作る。
 const MARGIN = 10_000;
 

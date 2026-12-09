@@ -31,13 +31,13 @@ import {
   setPurchased,
   setPurchasedBlind,
   updateItem,
-} from "../../support/poc-01/operations";
+} from "../../support/operations/lists";
 import {
   race,
   repeatConcurrently,
   sharedList,
   type ListScenario,
-} from "./scenario";
+} from "../support/lists";
 
 let env: RulesTestEnvironment;
 

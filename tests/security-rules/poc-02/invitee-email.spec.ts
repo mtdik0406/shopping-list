@@ -18,10 +18,10 @@ import {
   eraseExpiredInvitee,
   joinByInvitation,
   revokeInvitation,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import { groupWithInvitation } from "../../support/scenario";
-import { rawCreateInvitation, rawJoin } from "./raw";
-import { setInvitationAge } from "./scenario";
+import { rawCreateInvitation, rawJoin } from "../support/raw";
+import { setInvitationAge } from "../support/invitations";
 
 let env: RulesTestEnvironment;
 

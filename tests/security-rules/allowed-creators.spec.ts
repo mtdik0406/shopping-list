@@ -27,7 +27,7 @@ import {
   createGroup,
   joinByInvitation,
   registerUser,
-} from "../support/poc-02/operations";
+} from "../support/operations/membership";
 import { allowCreators, groupWithInvitation } from "../support/scenario";
 
 let env: RulesTestEnvironment;
