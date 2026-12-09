@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.26
+- 版: v0.9.27
 
 ## リポジトリ推奨構成
 
@@ -68,7 +68,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 ## 承認ゲート
 
 - 安全性・整合性に関わる機能は、対応するPoCがPASSするか、代替方式を人が承認するまで完成扱いにしない。Emulatorの結果だけでRISKを閉じない。
-- MVPの完成は、開発用Firebaseでの結果で判定する。本番用プロジェクトでの確認は、公開の前に行う。
+- MVPの完成は、開発用Firebaseでの結果で判定する。本番用プロジェクトでの確認は`operations.md`「公開の前の確認」。
 - 開発用Firebaseプロジェクト（Spark）は利用者が作成する。
 - AIエージェントの操作と変更を、次の3区分に分ける。複数の区分に当たるもの、または判断がつかないものは、番号の小さい区分として扱う。
 
@@ -143,13 +143,9 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 
 ## デプロイ・運用
 
-- Firebaseプロジェクトは開発用と本番用に分ける。開発用へは、mainへのmergeのときにCIが自動でデプロイする（`.github/workflows/deploy-dev.yml`）。開発用のWeb設定の値はGitHubのsecretsに置き、手元では`pnpm run dev:emulator`を使う。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
-- グループを作成できる利用者は、Firebaseコンソールで登録する（`architecture.md`第4章の`allowedCreators`）。Authenticationのユーザー一覧でUIDを確かめ、Firestoreに`allowedCreators`コレクションを作り、文書IDをそのUIDにした文書を追加する（項目は読まない）。`pnpm run dev:emulator`では、ログインの画面で選べる登録済みのアカウントを1つ用意する（`scripts/dev-emulator.mjs`）。
+- 環境・公開の前の確認・利用者の登録・利用量の確認などの手順は`operations.md`。
 - サービスアカウントキー・Refresh Token・招待URLは、ログにもリポジトリにも保存しない。
 - 公開リポジトリのため、PR本文・コミット・ADR・試験記録に利用者の実名・続柄・メールアドレス・秘密情報を書かない（「家族」「利用者B」などで表す）。
-- Sparkの利用量を、週1回、Firebaseコンソールの使用量の画面で確認する。Firestoreの読み取りが35,000/日（無料枠の70%）を超えた日があれば、対策を決める（`validation.md` PoC-05）。
-- Hostingに残す前のリリースの数は、開発用では最小の1にする（前の版に戻すときは、gitで戻してデプロイし直す）。本番用の数は公開の前に決める。設定は、FirebaseコンソールのHostingのリリース履歴の表のメニューから「Release storage settings」を開いて変える（https://firebase.google.com/docs/hosting/manage-hosting-resources ）。
-- 削除・アカウントの無効化・オフラインキャッシュは、未検証であることを示す。失敗したときに成功と表示しない。
 
 ## 文書の書き方と改訂
 

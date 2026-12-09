@@ -68,7 +68,7 @@ groups/{groupId}
 
 `users`: currentGroupId(nullまたは1件)、createdAt。アカウントの削除では文書を消す（ADR 0021）。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない。脱退・グループの削除で消す（ADR 0021）。`currentGroupId`は1利用者1グループを守るための印とする。グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
 
-`allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。利用者がFirebaseコンソールで登録し、リポジトリにはUIDを書かない。
+`allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。登録と削除の手順は`operations.md`。リポジトリにはUIDを書かない。
 
 `groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
@@ -132,7 +132,7 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 ## 9. 非機能・運用・費用
 
 - Sparkプランを優先する。課金に関わる変更（Cloud Functionsの導入を含む）は`development.md`「承認ゲート」区分1に従う。
-- Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。Sparkの上限を超えたときにサービスが止まる条件を監視する。
+- Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。利用量の確認は`operations.md`。
 - 性能: NFR-002の目標を、`validation.md` PoC-03の暫定の条件で測る。
 - ロギング: 認証情報、メール、招待URL、買い物の商品の具体名を、必要なくログに残さない。エラーコード・相関ID・匿名化した状態を記録することを原則とする。
 - データ保持: 履歴は手動で削除するまで保持する。バックアップとログの保持期限は`validation.md` PoC-04。Data Access 監査ログとIdentity Platformの操作ログは有効にしない。

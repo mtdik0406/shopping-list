@@ -11,6 +11,7 @@
 | [ui.md](ui.md)                     | 画面、文言、見た目と操作（S-xx）                                             |
 | [validation.md](validation.md)     | RISK と PoC の対応、検証の手順と結果（PoC・Pnn-nn）                          |
 | [development.md](development.md)   | 開発の進め方、リポジトリの構成と依存の向き、承認ゲート、テスト、文書の書き方 |
+| [operations.md](operations.md)     | 運用の手順（環境、公開の前の確認、利用者の登録、利用量の確認）               |
 | [adr/](adr/README.md)              | 決定の理由                                                                   |
 
 `ui-prototype/Main.dc.html` は、操作できるプロトタイプのソースである。挙動・文言の参照用で、正本ではない。単体のブラウザでは表示できない。文書と食い違うときの扱いは [ui.md](ui.md) の冒頭に書く。
@@ -24,7 +25,7 @@ product（目的・価値・成功基準）
           ├ architecture（実現方法）
           ├ ui ＋ tokens.css（画面）
           └ validation（RISK と PoC の検証）
-development（進め方）：上の関係の外
+development（進め方）・operations（運用の手順）：上の関係の外
 ```
 
 - 各文書の冒頭の「上位の文書」は、その文書が従う文書を示す。食い違うときは上位の文書に従う。
