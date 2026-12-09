@@ -4,11 +4,13 @@ import AppButton from "@/shared/components/AppButton.vue";
 function reload() {
   window.location.reload();
 }
+
+const appName = __APP_NAME__;
 </script>
 
 <template>
   <main class="unavailable">
-    <h1 class="unavailable-title">買い物リスト</h1>
+    <h1 class="unavailable-title">{{ appName }}</h1>
     <p class="unavailable-text" role="alert">読み込めませんでした</p>
     <AppButton variant="primary" @click="reload">再読み込み</AppButton>
   </main>
