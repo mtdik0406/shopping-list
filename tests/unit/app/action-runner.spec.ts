@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { effectScope } from "vue";
-import { useActionRunner } from "@/app/providers/action-runner";
+import { useActionRunner } from "@/app/composables/action-runner";
 import { useSessionStore } from "@/app/providers/session";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { clearError, currentError } from "@/shared/components/error-notice";

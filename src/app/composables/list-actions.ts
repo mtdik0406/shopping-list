@@ -1,7 +1,7 @@
 import { computed, type Ref, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { OFFLINE_REASON } from "./connectivity";
-import { appServices } from "./services";
+import { OFFLINE_REASON } from "../providers/connectivity";
+import { appServices } from "../providers/services";
 import type { ShoppingList, ShoppingListTarget } from "./shopping-list";
 import { changeListStore } from "@/features/shopping-lists/application/change-list-store";
 import { closeList } from "@/features/shopping-lists/application/close-list";

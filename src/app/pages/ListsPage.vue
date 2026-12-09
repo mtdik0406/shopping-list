@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useGroupLists } from "../providers/group-lists";
+import { useGroupLists } from "../composables/group-lists";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
-import { useStoreActions } from "../providers/store-actions";
+import { useStoreActions } from "../composables/store-actions";
 import {
   acknowledgeChecks,
   retryChecks,

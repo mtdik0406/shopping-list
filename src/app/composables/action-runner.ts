@@ -1,5 +1,5 @@
 import { readonly, ref } from "vue";
-import { useSessionStore } from "./session";
+import { useSessionStore } from "../providers/session";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { clearError, showError } from "@/shared/components/error-notice";
 import { showToast } from "@/shared/components/toast";
