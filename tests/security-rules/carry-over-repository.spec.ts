@@ -10,8 +10,8 @@ import {
   readAsAdmin,
 } from "../support/env";
 import { sha256Hex } from "../support/firestore/hash";
-import { closeList } from "../support/poc-01/operations";
-import { sharedList, type ListScenario } from "./poc-01/scenario";
+import { closeList } from "../support/operations/lists";
+import { sharedList, type ListScenario } from "./support/lists";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { parseNewItem } from "@/features/shopping-lists/domain/item";

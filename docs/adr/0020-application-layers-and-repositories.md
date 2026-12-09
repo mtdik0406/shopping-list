@@ -67,7 +67,7 @@ Repository インターフェースの置き場所：
 - 1つの `features/*` の Repository が、ほかの `features/*` が管理する文書も書くことがある（例：`groups` の Repository が `users` を書く）。どの文書をどの Repository が書くかは、コードを読まないと分からない。
 - `src/app` から `features/*`・`shared/` への参照は検査しない（Firebase の SDK を除く）。業務ルールの判定が `src/app` に入らないよう、レビューで確かめる。
 - Rules は名前の文字数を確かめないので（ADR 0017）、画面を通さずに保存された値は、確かめた後の型が付いていても要件を満たさないことがある。型は、アプリが確かめたことだけを表す。
-- 単体の試験で ID を作るときは、型を付けるだけの関数を使う（`tests/unit/domain/ids.ts`）。
+- 単体の試験で ID を作るときは、型を付けるだけの関数を使う（`tests/unit/ids.ts`）。
 
 ## 見直し条件
 

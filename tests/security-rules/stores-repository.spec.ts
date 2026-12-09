@@ -16,14 +16,14 @@ import {
   createList,
   createStaple,
   deleteList,
-} from "../support/poc-01/operations";
+} from "../support/operations/lists";
 import { value } from "../support/race";
 import {
   race,
   repeatConcurrently,
   sharedList,
   type ListScenario,
-} from "./poc-01/scenario";
+} from "./support/lists";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import { addStore, editStore } from "@/features/stores/application/save-store";
 import type {

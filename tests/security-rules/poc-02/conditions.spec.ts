@@ -27,9 +27,9 @@ import {
   joinByInvitation,
   registerUser,
   removeMember,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import { allowCreators, groupWithInvitation } from "../../support/scenario";
-import { rawJoin } from "./raw";
+import { rawJoin } from "../support/raw";
 
 let env: RulesTestEnvironment;
 

@@ -19,7 +19,7 @@ import {
   deleteList,
   newOpId,
   setPurchasedBlind,
-} from "../../../support/poc-01/operations";
+} from "../../../support/operations/lists";
 import { assertDemoProject } from "../../../support/demo-project";
 import type { ClientEvent, Operation, OperationRecord } from "./protocol";
 
