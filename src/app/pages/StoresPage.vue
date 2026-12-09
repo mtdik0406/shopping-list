@@ -13,10 +13,10 @@ import {
 } from "@/features/stores/domain/store";
 import { showToast } from "@/shared/components/toast";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { useRemovalCheck } from "../providers/removal";
+import { useRemovalCheck } from "../composables/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
-import { useStoreActions } from "../providers/store-actions";
+import { useStoreActions } from "../composables/store-actions";
 
 const router = useRouter();
 const session = useSessionStore();

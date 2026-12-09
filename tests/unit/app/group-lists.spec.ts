@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
 import { itemId, storeId, uid } from "../domain/ids";
-import { useGroupLists } from "@/app/providers/group-lists";
+import { useGroupLists } from "@/app/composables/group-lists";
 import { useSessionStore } from "@/app/providers/session";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
 import type { ListItem } from "@/features/shopping-lists/domain/item";

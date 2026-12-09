@@ -1,8 +1,8 @@
 import { computed, onBeforeUnmount, type Ref, ref, watch } from "vue";
-import { reportServerReachable } from "./connectivity";
-import { isSavedList, markSavedList } from "./prefetch";
+import { reportServerReachable } from "../providers/connectivity";
+import { isSavedList, markSavedList } from "../providers/prefetch";
 import { useRemovalCheck } from "./removal";
-import { appServices } from "./services";
+import { appServices } from "../providers/services";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";

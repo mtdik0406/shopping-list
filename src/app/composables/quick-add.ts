@@ -1,7 +1,7 @@
 import { type Ref, ref, watch } from "vue";
-import { OFFLINE_REASON } from "./connectivity";
+import { OFFLINE_REASON } from "../providers/connectivity";
 import { useSentAdditions } from "./sent-additions";
-import { appServices } from "./services";
+import { appServices } from "../providers/services";
 import type { ShoppingList, ShoppingListTarget } from "./shopping-list";
 import {
   type AddedToList,
