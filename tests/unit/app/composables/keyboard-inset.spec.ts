@@ -52,7 +52,7 @@ function setUp() {
   return { state: () => state.value, wrapper };
 }
 
-describe("useKeyboardInset（ui.md 第10章 iPhoneのキーボード）", () => {
+describe("useKeyboardInset（validation.md P03-10）", () => {
   it("キーボードで見えている範囲が縮むと、隠れる高さと見えている高さを返す", () => {
     const viewport = new FakeVisualViewport();
     setVisualViewport(viewport);

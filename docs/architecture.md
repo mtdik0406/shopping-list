@@ -133,7 +133,7 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 
 - Sparkプランを優先する。課金に関わる変更（Cloud Functionsの導入を含む）は`development.md`「承認ゲート」区分1に従う。
 - Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。利用量の確認は`operations.md`。
-- 性能: NFR-002の目標を、`validation.md` PoC-03の暫定の条件で測る。
+- 性能: NFR-002の目標を、`validation.md` P03-09の暫定の条件で測る。
 - ロギング: 認証情報、メール、招待URL、買い物の商品の具体名を、必要なくログに残さない。エラーコード・相関ID・匿名化した状態を記録することを原則とする。
 - データ保持: 履歴は手動で削除するまで保持する。バックアップとログの保持期限は`validation.md` PoC-04。Data Access 監査ログとIdentity Platformの操作ログは有効にしない。
 
