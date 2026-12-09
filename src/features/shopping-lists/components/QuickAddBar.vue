@@ -5,7 +5,6 @@ import type { ListItem } from "../domain/item";
 import {
   quickAddCandidates,
   type StapleChoice,
-  staplesOfStore,
   usualQuantityOf,
 } from "../domain/quick-add";
 import { showsUsualQuantity } from "@/features/staples/domain/usual-quantity";
@@ -44,14 +43,11 @@ const candidates = computed(() =>
     props.sentKeys,
   ),
 );
-const hasStaples = computed(
-  () => staplesOfStore(props.staples, props.storeId).length > 0,
-);
 const showPanel = computed(
   () =>
     props.unavailableReason === undefined &&
     panelOpen.value &&
-    (hasStaples.value || typed.value),
+    candidates.value.length > 0,
 );
 
 function explainUnavailable(): boolean {
@@ -75,6 +71,11 @@ function submit() {
       text.value,
       usualQuantityOf(props.staples, props.storeId, text.value),
     );
+}
+
+// 閉じた候補は、文字を打っても開かず、入力欄を押し直すと開く。
+function onInputClick() {
+  if (!explainUnavailable()) panelOpen.value = true;
 }
 
 function onFocusout(event: FocusEvent) {
@@ -104,7 +105,7 @@ function onFocusout(event: FocusEvent) {
           <X :size="20" aria-hidden="true" />
         </button>
       </div>
-      <div v-if="candidates.length > 0" class="chips">
+      <div class="chips">
         <!-- 押しても入力欄からフォーカスを外さず、続けて選べるようにする。 -->
         <button
           v-for="staple in candidates"
@@ -118,9 +119,6 @@ function onFocusout(event: FocusEvent) {
           {{ label(staple) }}
         </button>
       </div>
-      <p v-else class="panel-note">
-        {{ typed ? "一致なし。↑で追加" : "定番はすべてリストにあります" }}
-      </p>
     </section>
     <p v-if="props.error" class="error" role="alert">{{ props.error }}</p>
     <form
@@ -142,8 +140,7 @@ function onFocusout(event: FocusEvent) {
         :aria-controls="showPanel ? panelId : undefined"
         :aria-expanded="showPanel"
         @focus="panelOpen = true"
-        @click="explainUnavailable"
-        @input="panelOpen = true"
+        @click="onInputClick"
         @keydown.esc="panelOpen = false"
       />
       <button
@@ -231,12 +228,6 @@ function onFocusout(event: FocusEvent) {
 
 .chip:active {
   background: var(--color-muted);
-}
-
-.panel-note {
-  margin: var(--space-1) var(--space-1) 0;
-  font: var(--text-caption);
-  color: var(--color-text-secondary);
 }
 
 .error {
