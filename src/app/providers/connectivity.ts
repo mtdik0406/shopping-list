@@ -2,12 +2,12 @@ import { computed, readonly, ref } from "vue";
 
 export const OFFLINE_REASON = "オフラインのため使えません";
 
-// 書き込みのトランザクションが確定した直後にも、購読はキャッシュだけの結果を、サーバーが次に応えるまで返す。
-// その間（購読の往復1回）をオフラインと見せないため、キャッシュだけの結果がこの間続いたときだけ、通じないとする。
+// 商品を削除するトランザクションが確定した直後にも、購読はキャッシュだけの結果を、サーバーが次に応えるまで返す。
+// その間（購読の往復1回）をオフラインと見せないため、キャッシュだけの結果が次の時間続いたときだけ、通じないとする。
 const UNREACHABLE_AFTER_MS = 3_000;
 
 const browserOffline = ref(!navigator.onLine);
-// サーバーが一度応えた購読が、キャッシュだけの結果に変わった間は true。
+// サーバーが一度応えた購読が、キャッシュだけの結果に変わり、それが猶予の間続いたら true。
 const serverUnreachable = ref(false);
 let unreachableTimer: ReturnType<typeof setTimeout> | undefined;
 
