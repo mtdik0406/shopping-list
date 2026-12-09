@@ -10,11 +10,12 @@ import {
   editListItem,
 } from "@/features/shopping-lists/application/edit-item";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
-import type {
-  ItemChanges,
-  ItemId,
-  ItemIdentity,
-  ListItem,
+import {
+  isSameItem,
+  type ItemChanges,
+  type ItemId,
+  type ItemIdentity,
+  type ListItem,
 } from "@/features/shopping-lists/domain/item";
 import type {
   ActiveList,
@@ -133,42 +134,42 @@ export function useItemActions(
   }
 
   // 削除のトランザクションは往復に時間がかかるので、確定を待たずに行を隠し、失敗したら戻す。
-  // 成功した後も、購読から行が消えるまで隠し続ける。
-  const deletingIds = shallowRef<ReadonlySet<ItemId>>(new Set());
-  function setDeleting(id: ItemId, deleting: boolean) {
-    const next = new Set(deletingIds.value);
-    if (deleting) next.add(id);
-    else next.delete(id);
-    deletingIds.value = next;
+  // 成功した後も、購読から消えるまで隠し続ける。同じ名前で追加し直された商品は、別の商品として出す。
+  const deleting = shallowRef<readonly ItemIdentity[]>([]);
+  const isDeleting = (item: ItemIdentity) =>
+    deleting.value.some((d) => isSameItem(d, item));
+  function stopDeleting(item: ItemIdentity) {
+    deleting.value = deleting.value.filter((d) => d !== item);
   }
   watch(state, (current) => {
     if (current.type !== "ready") return;
-    for (const id of deletingIds.value)
-      if (!current.items.some((item) => item.id === id)) setDeleting(id, false);
+    for (const d of deleting.value)
+      if (!current.items.some((item) => isSameItem(d, item))) stopDeleting(d);
   });
   const shownState = computed(() => {
     const current = state.value;
-    if (current.type !== "ready" || deletingIds.value.size === 0)
-      return current;
+    if (current.type !== "ready" || deleting.value.length === 0) return current;
     return {
       ...current,
-      items: current.items.filter((item) => !deletingIds.value.has(item.id)),
+      items: current.items.filter((item) => !isDeleting(item)),
     };
   });
 
   async function deleteItem(confirmed: ItemIdentity) {
-    if (state.value.type !== "ready" || deletingIds.value.has(confirmed.id))
-      return;
+    // 保存を待つ間は、保存で商品が移るかもしれないので消さない。
+    if (saving || state.value.type !== "ready" || isDeleting(confirmed)) return;
     clearError();
-    setDeleting(confirmed.id, true);
+    deleting.value = [...deleting.value, confirmed];
     editOpen.value = false;
     const message = await deleteFailure(state.value.list, confirmed);
     if (message === undefined) {
       showToast("削除しました");
       return;
     }
-    setDeleting(confirmed.id, false);
-    showError(...message);
+    stopDeleting(confirmed);
+    // シートはもう閉じていて、利用者は次の操作を始めているかもしれないので、画面に出し、焦点は移さない。
+    const [title, description] = message;
+    showError(title, description, { focus: false, layer: 0 });
   }
 
   async function deleteFailure(

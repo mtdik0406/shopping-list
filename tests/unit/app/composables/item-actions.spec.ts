@@ -14,21 +14,35 @@ import { currentError, clearError } from "@/shared/components/error-notice";
 import { currentToast, dismissToast } from "@/shared/components/toast";
 import { err, ok } from "@/shared/utils/result";
 
-const services = vi.hoisted(() => ({ lists: { deleteItem: vi.fn() } }));
+const services = vi.hoisted(() => ({
+  lists: { deleteItem: vi.fn(), editItem: vi.fn() },
+}));
 
 vi.mock("@/app/providers/services", () => ({ appServices: () => services }));
 
 const a = uid("a");
 const list: ActiveList = { name: "L", storeId: storeId("s"), status: "active" };
-const item = (name: string): ListItem => ({
+const item = (
+  name: string,
+  { lastOpId = "op", createdAt = null as Date | null } = {},
+): ListItem => ({
   id: itemId(name),
   name,
   quantity: 1,
   assigneeUid: a,
   purchased: false,
-  createdAt: null,
-  lastOpId: "op",
+  createdAt,
+  lastOpId,
 });
+
+/** 結果を後から返す。 */
+function pending() {
+  let resolve: (value: unknown) => void = () => undefined;
+  const promise = new Promise((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
 
 beforeEach(() => {
   setActivePinia(createPinia());
@@ -70,38 +84,61 @@ function setUp() {
 }
 
 describe("deleteItem", () => {
-  it("確定を待たずにシートを閉じて行を隠し、成功した後は購読から消えるまで隠し続ける", async () => {
-    let resolve: (value: unknown) => void = () => undefined;
-    services.lists.deleteItem.mockReturnValue(
-      new Promise((res) => {
-        resolve = res;
-      }),
-    );
-    const { actions, items, shownNames } = setUp();
+  it("確定を待たずに、シートを閉じて行を隠す", () => {
+    services.lists.deleteItem.mockReturnValue(pending().promise);
+    const { actions, shownNames } = setUp();
     actions.openItem(item("牛乳"));
 
     void actions.deleteItem(item("牛乳"));
     expect(actions.editOpen.value).toBe(false);
     expect(shownNames()).toEqual(["卵"]);
+  });
 
-    resolve(ok(undefined));
-    await flushPromises();
-    expect(currentToast.value?.message).toBe("削除しました");
+  it("成功した後も、購読から消えるまで隠し続ける", async () => {
+    services.lists.deleteItem.mockResolvedValue(ok(undefined));
+    const { actions, items, shownNames } = setUp();
+
+    await actions.deleteItem(item("牛乳"));
     expect(shownNames()).toEqual(["卵"]);
-
-    // 購読から消えた後に同じ名前で追加し直されたら、出す。
     items.value = [item("卵")];
     await flushPromises();
     items.value = [item("卵"), item("牛乳")];
     expect(shownNames()).toEqual(["卵", "牛乳"]);
   });
 
-  it("失敗したら行を戻し、理由を出す", async () => {
+  it("同じ名前で追加し直された商品は、購読から消える前でも出す", async () => {
+    services.lists.deleteItem.mockResolvedValue(ok(undefined));
+    const { actions, items, shownNames } = setUp();
+
+    await actions.deleteItem(item("牛乳"));
+    items.value = [
+      item("牛乳", { lastOpId: "readded", createdAt: new Date(1) }),
+      item("卵"),
+    ];
+    expect(shownNames()).toEqual(["牛乳", "卵"]);
+  });
+
+  it("失敗したら行を戻し、焦点を移さずに画面に理由を出す", async () => {
     services.lists.deleteItem.mockResolvedValue(err({ code: "offline" }));
     const { actions, shownNames } = setUp();
 
     await actions.deleteItem(item("牛乳"));
     expect(shownNames()).toEqual(["牛乳", "卵"]);
-    expect(currentError.value?.title).toBe("削除できませんでした");
+    expect(currentError.value).toMatchObject({
+      title: "削除できませんでした",
+      layer: 0,
+      focus: false,
+    });
+  });
+
+  it("保存を待つ間は削除しない", () => {
+    services.lists.editItem.mockReturnValue(pending().promise);
+    const { actions, shownNames } = setUp();
+    actions.openItem(item("牛乳"));
+
+    void actions.saveItem({ name: "豆乳" }, item("牛乳"));
+    void actions.deleteItem(item("牛乳"));
+    expect(services.lists.deleteItem).not.toHaveBeenCalled();
+    expect(shownNames()).toEqual(["牛乳", "卵"]);
   });
 });

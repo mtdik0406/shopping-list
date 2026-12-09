@@ -23,13 +23,13 @@ let nextId = 1;
 export function showError(
   title: string,
   description?: string,
-  options?: { readonly focus?: boolean },
+  options?: { readonly focus?: boolean; readonly layer?: number },
 ): void {
   current.value = {
     id: nextId++,
     title,
     description,
-    layer: toastLayer.value,
+    layer: options?.layer ?? toastLayer.value,
     focus: options?.focus ?? true,
   };
 }
