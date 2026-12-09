@@ -53,14 +53,14 @@ function setUp() {
 }
 
 describe("useKeyboardInset（validation.md P03-10）", () => {
-  it("キーボードで見えている範囲が縮むと、隠れる高さと見えている高さを返す", () => {
+  it("キーボードで見えている範囲が縮むと、その位置と高さを返す", () => {
     const viewport = new FakeVisualViewport();
     setVisualViewport(viewport);
     const { state } = setUp();
-    expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: undefined });
 
     viewport.set({ height: 500 });
-    expect(state()).toEqual({ inset: 300, visibleHeight: 500 });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: 500 });
   });
 
   it("見えている範囲が画面の高さに戻ると、持ち上げをやめる", () => {
@@ -70,21 +70,20 @@ describe("useKeyboardInset（validation.md P03-10）", () => {
     viewport.set({ height: 500 });
 
     viewport.set({ height: LAYOUT_HEIGHT });
-    expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: undefined });
   });
 
-  it("見えている範囲が下へずれた分（offsetTop）を、隠れる高さから引く", () => {
+  it("見えている範囲が下へずれると、ずれた位置を返す", () => {
     const viewport = new FakeVisualViewport();
     setVisualViewport(viewport);
     const { state } = setUp();
 
     viewport.set({ height: 500 });
     viewport.scrollTo(120);
-    expect(state()).toEqual({ inset: 180, visibleHeight: 500 });
+    expect(state()).toEqual({ offsetTop: 120, visibleHeight: 500 });
 
-    // 見えている範囲が画面の下端まで動いても、高さは縮んだまま。
     viewport.scrollTo(300);
-    expect(state()).toEqual({ inset: 0, visibleHeight: 500 });
+    expect(state()).toEqual({ offsetTop: 300, visibleHeight: 500 });
   });
 
   it("指で拡大している間は、持ち上げない", () => {
@@ -93,7 +92,7 @@ describe("useKeyboardInset（validation.md P03-10）", () => {
     const { state } = setUp();
 
     viewport.set({ height: 400, scale: 2 });
-    expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: undefined });
   });
 
   it("画面を離れた後は、見えている範囲の変化を追わない", () => {
@@ -103,13 +102,13 @@ describe("useKeyboardInset（validation.md P03-10）", () => {
 
     wrapper.unmount();
     viewport.set({ height: 500 });
-    expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: undefined });
   });
 
   it("visualViewport がないブラウザでも、例外を出さずにマウントでき、持ち上げない", () => {
     setVisualViewport(undefined);
     const { state } = setUp();
 
-    expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
+    expect(state()).toEqual({ offsetTop: 0, visibleHeight: undefined });
   });
 });

@@ -54,9 +54,9 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** 商品20件と、候補が折り返す数の定番を置いたリストを開く。全部購入済みにすると「買い物を終える」が入力欄の上に出る。 */
-async function setUp(page: Page, { purchased = false } = {}) {
+async function setUp(page: Page, { purchased = false, count = 20 } = {}) {
   const { uid, groupId } = await signUp(env, page);
-  const items = Array.from({ length: 20 }, (_, i) => ({
+  const items = Array.from({ length: count }, (_, i) => ({
     name: `商品${String(i + 1)}`,
     assigneeUid: uid,
     purchased,
@@ -72,7 +72,7 @@ async function setUp(page: Page, { purchased = false } = {}) {
     })),
   );
   await page.goto(`/lists/${listId}`);
-  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(20);
+  await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(count);
 }
 
 const input = (page: Page) => page.getByRole("textbox", { name: "商品を追加" });
@@ -132,6 +132,53 @@ test.describe("縦向き", () => {
       );
     });
   }
+
+  // #227：品目が少なく、iOS が入力欄を見せるために見えている範囲を画面の下端まで動かしたとき。
+  test("見えている範囲が画面の下へ動いても、見出しと品目を入力欄の上に表示する", async ({
+    page,
+  }) => {
+    await setUp(page, { count: 3 });
+    await input(page).click();
+
+    await setVisualViewport(page, 280, 387);
+
+    await expectWithin(
+      [
+        page.getByRole("group", { name: "担当で絞り込み" }),
+        page.getByRole("main").getByRole("listitem").first(),
+        input(page),
+        send(page),
+      ],
+      280,
+      387,
+    );
+  });
+
+  test("キーボードを閉じると、品目のスクロールの位置を入力欄を使う前に戻す", async ({
+    page,
+  }) => {
+    await setUp(page);
+    const item = page.getByText("商品15", { exact: true });
+    await item.evaluate((el) => {
+      el.scrollIntoView({ block: "center" });
+    });
+    const before = await box(item);
+
+    await input(page).click();
+    await setVisualViewport(page, 280, 387);
+    // 画面全体を見えている範囲に重ねたので、担当のタブがその上端に出る。
+    await expectWithin(
+      [page.getByRole("group", { name: "担当で絞り込み" })],
+      280,
+      387,
+    );
+    await input(page).blur();
+    await setVisualViewport(page, 667);
+
+    await expect
+      .poll(async () => (await box(item)).top)
+      .toBeCloseTo(before.top, 0);
+  });
 
   test("キーボードを閉じると、入力欄を画面の下端に戻す", async ({ page }) => {
     await setUp(page);
