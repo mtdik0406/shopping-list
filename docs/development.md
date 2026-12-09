@@ -1,20 +1,19 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.21
+- 版: v0.9.22
 
 ## リポジトリ推奨構成
 
 ```text
 src/
-  app/{router,providers,pages}/
+  app/{router,providers,composables,pages,components}/   # providers は実装の組み立てとアプリ全体の状態、composables は画面ごとの処理
   features/{auth,groups,invitations,stores,staples,shopping-lists}/
     [feature]/{components,application,domain,infrastructure}/
   shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
   main.ts
-tests/{unit,integration,security-rules,e2e,support}/   # support は試験どうしで共有するコード
+tests/{unit,security-rules,e2e,support}/   # support は試験どうしで共有するコード
 docs/   # 文書の一覧は docs/README.md
 firestore.rules
-firestore.indexes.json
 firebase.json
 ```
 
