@@ -3,7 +3,7 @@ import { onBeforeUnmount, onMounted, type Ref, shallowRef } from "vue";
 export interface KeyboardInset {
   /** 画面の下端（レイアウトビューポートの下端）から、見えている範囲の下端までの高さ。見えている範囲が下端まで届いていれば 0。 */
   readonly inset: number;
-  /** 見えている範囲が画面より低いときの、その高さ。キーボードを出していなければ undefined。 */
+  /** 見えている範囲が画面より低いときの、その高さ。低くないとき・指で拡大しているとき・visualViewport がないときは undefined。 */
   readonly visibleHeight: number | undefined;
 }
 

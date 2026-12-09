@@ -61,6 +61,13 @@ describe("useKeyboardInset（ui.md 第10章 iPhoneのキーボード）", () => 
 
     viewport.set({ height: 500 });
     expect(state()).toEqual({ inset: 300, visibleHeight: 500 });
+  });
+
+  it("見えている範囲が画面の高さに戻ると、持ち上げをやめる", () => {
+    const viewport = new FakeVisualViewport();
+    setVisualViewport(viewport);
+    const { state } = setUp();
+    viewport.set({ height: 500 });
 
     viewport.set({ height: LAYOUT_HEIGHT });
     expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
@@ -99,7 +106,7 @@ describe("useKeyboardInset（ui.md 第10章 iPhoneのキーボード）", () => 
     expect(state()).toEqual({ inset: 0, visibleHeight: undefined });
   });
 
-  it("visualViewport がないブラウザでは、持ち上げない", () => {
+  it("visualViewport がないブラウザでも、例外を出さずにマウントでき、持ち上げない", () => {
     setVisualViewport(undefined);
     const { state } = setUp();
 

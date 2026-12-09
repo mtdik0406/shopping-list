@@ -163,14 +163,21 @@ function onFocusout(event: FocusEvent) {
 </template>
 
 <style scoped>
+/*
+ * 置く先の高さが足りないときは、候補パネル（スクロールできる）を縮める。
+ * それでも足りないときは、入力欄を下端に残し、上の部分をはみ出させる。
+ */
 .quick-add {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
   border-top: 1px solid var(--color-separator);
   background: var(--color-surface);
 }
 
-/* キーボードで見えている範囲が狭いときは、その半分に収め、残りに入力欄を置く。--visible-height は App.vue が置く。 */
 .panel {
-  max-height: min(236px, calc(var(--visible-height, 100dvh) / 2));
+  max-height: 236px;
   padding: var(--space-1) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--color-separator);
   overflow-y: auto;

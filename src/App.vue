@@ -41,7 +41,7 @@ const footerStyle = computed(() =>
       <div id="app-footer-action" class="app-footer-action" />
       <AppToast :layer="0" />
       <!-- 画面の下に固定する入力欄（買い物画面の QuickAddBar）。トーストはその直上に出る。 -->
-      <div id="app-footer-bar" />
+      <div id="app-footer-bar" class="app-footer-bar" />
       <AppTabBar v-if="route.meta.tabBar" />
     </div>
     <div ref="layoutViewport" class="layout-viewport" aria-hidden="true" />
@@ -82,12 +82,21 @@ const footerStyle = computed(() =>
 }
 
 /*
- * 下部の入力欄を使っている間は、キーボードに隠れないよう、見えている範囲の下端に置く。
- * ほかの画面の入力でキーボードを出したときは、下部タブを持ち上げない。
+ * キーボードで見えている範囲が縮んでいて、フッターの中にフォーカスがあるときだけ、フッターを見えている範囲の下端に置き、
+ * 高さをその範囲に収める。収まらない分は、縮められる部品（定番の候補パネル）を縮める。
  */
 .app-footer-lifted:focus-within {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--visible-height);
   bottom: var(--keyboard-inset);
   padding-bottom: 0;
+}
+
+.app-footer-lifted:focus-within .app-footer-bar {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .layout-viewport {
