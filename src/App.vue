@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import "@fontsource/zen-maru-gothic/700.css";
-import { computed, useTemplateRef } from "vue";
+import { computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppToast from "./shared/components/AppToast.vue";
 import ErrorNotice from "./shared/components/ErrorNotice.vue";
@@ -15,28 +15,63 @@ useRouter().afterEach((to, from, failure) => {
 });
 
 const keyboard = useKeyboardInset(useTemplateRef("layoutViewport"));
-const footerStyle = computed(() =>
+const shellStyle = computed(() =>
   keyboard.value.visibleHeight === undefined
     ? undefined
     : {
-        "--keyboard-inset": `${String(keyboard.value.inset)}px`,
+        "--visible-top": `${String(keyboard.value.offsetTop)}px`,
         "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
       },
 );
+
+/*
+ * iOS は、キーボードを出すと、入力欄を見せるために見えている範囲を画面の下へ動かすので、
+ * 下部の入力欄を使う間は、画面全体を見えている範囲に重ね、画面の中身はその中でスクロールさせる。
+ * 中身のスクロールの位置は、重ねる前と後で引き継ぐ。
+ */
+const footerFocused = shallowRef(false);
+const fitted = computed(
+  () => footerFocused.value && keyboard.value.visibleHeight !== undefined,
+);
+const main = useTemplateRef("main");
+let scrollBeforeFocus = 0;
+
+function onFooterFocusIn() {
+  if (!footerFocused.value) scrollBeforeFocus = window.scrollY;
+  footerFocused.value = true;
+}
+
+function onFooterFocusOut(event: FocusEvent) {
+  const footer = event.currentTarget as HTMLElement;
+  if (!footer.contains(event.relatedTarget as Node | null)) {
+    footerFocused.value = false;
+  }
+}
+
+watch(fitted, async (on) => {
+  const scroller = main.value;
+  if (!scroller) return;
+  const top = on ? scrollBeforeFocus : scroller.scrollTop;
+  await nextTick();
+  if (on) scroller.scrollTop = top;
+  else window.scrollTo(0, top);
+});
 </script>
 
 <template>
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    :class="{ 'app-shell-fitted': fitted }"
+    :style="shellStyle"
+  >
     <!-- 画面の失敗は、どの画面でも同じ場所（画面の上）に出す。モーダルの中の失敗は、そのモーダルに出す。 -->
     <div class="app-error"><ErrorNotice :layer="0" /></div>
-    <RouterView />
+    <div ref="main" class="app-main"><RouterView /></div>
     <div
       class="app-footer"
-      :class="{
-        'app-footer-bare': !route.meta.tabBar,
-        'app-footer-lifted': footerStyle !== undefined,
-      }"
-      :style="footerStyle"
+      :class="{ 'app-footer-bare': !route.meta.tabBar }"
+      @focusin="onFooterFocusIn"
+      @focusout="onFooterFocusOut"
     >
       <div id="app-footer-action" class="app-footer-action" />
       <AppToast :layer="0" />
@@ -81,19 +116,30 @@ const footerStyle = computed(() =>
   padding-bottom: env(safe-area-inset-bottom);
 }
 
-/*
- * キーボードで見えている範囲が縮んでいて、フッターの中にフォーカスがあるときだけ、フッターを見えている範囲の下端に置き、
- * 高さをその範囲に収める。収まらない分は、縮められる部品（定番の候補パネル）を縮める。
- */
-.app-footer-lifted:focus-within {
+/* 下部の入力欄を使う間は、画面全体を見えている範囲に重ねる。収まらない分は、縮められる部品（定番の候補パネル）を縮める。 */
+.app-shell-fitted {
+  position: fixed;
+  top: var(--visible-top);
+  right: 0;
+  left: 0;
+  height: var(--visible-height);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-shell-fitted .app-main {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.app-shell-fitted .app-footer {
   display: flex;
   flex-direction: column;
   max-height: var(--visible-height);
-  bottom: var(--keyboard-inset);
   padding-bottom: 0;
 }
 
-.app-footer-lifted:focus-within .app-footer-bar {
+.app-shell-fitted .app-footer-bar {
   display: flex;
   flex-direction: column;
   min-height: 0;
