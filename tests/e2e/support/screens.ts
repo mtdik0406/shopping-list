@@ -31,3 +31,48 @@ export async function expectNoHorizontalScroll(page: Page) {
     ),
   ).toBe(false);
 }
+
+/**
+ * AC-N04：文言と押せる領域が欠けない。はみ出しを隠す要素で中身が切れていないことと、
+ * 押せる要素が画面の幅に収まり、押せる領域（ui.md 第1章、48×48px以上）を持つことを確かめる。
+ */
+export async function expectNothingCutOff(page: Page) {
+  const problems = await page.evaluate(() => {
+    const found: string[] = [];
+    const describe = (el: Element) =>
+      `${el.tagName.toLowerCase()}「${(el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 20)}」`;
+    const shown = (el: Element) =>
+      el.checkVisibility({ visibilityProperty: true });
+    const hides = (value: string) => value === "hidden" || value === "clip";
+    for (const el of document.querySelectorAll("body *")) {
+      if (!shown(el)) continue;
+      const style = getComputedStyle(el);
+      if (
+        (hides(style.overflowX) && el.scrollWidth > el.clientWidth + 1) ||
+        (hides(style.overflowY) && el.scrollHeight > el.clientHeight + 1)
+      )
+        found.push(`切れている：${describe(el)}`);
+    }
+    const width = document.documentElement.clientWidth;
+    for (const el of document.querySelectorAll(
+      "button, a[href], input, select, textarea, [role=button]",
+    )) {
+      if (!shown(el)) continue;
+      // チェックボックスとラジオボタンは、ラベルも押せる領域になる。
+      const label =
+        el instanceof HTMLInputElement &&
+        (el.type === "checkbox" || el.type === "radio")
+          ? el.labels?.[0]
+          : undefined;
+      const box = (label ?? el).getBoundingClientRect();
+      if (box.left < -0.5 || box.right > width + 0.5)
+        found.push(`画面の外：${describe(el)}`);
+      if (box.width < 48 || box.height < 48)
+        found.push(
+          `小さい：${describe(el)} ${String(Math.round(box.width))}×${String(Math.round(box.height))}`,
+        );
+    }
+    return found;
+  });
+  expect(problems).toEqual([]);
+}

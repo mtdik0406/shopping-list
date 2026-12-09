@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { enlargeText, expectNoHorizontalScroll } from "./support/screens";
+import {
+  enlargeText,
+  expectNoHorizontalScroll,
+  expectNothingCutOff,
+} from "./support/screens";
 import { signInAsMember } from "./support/session";
 
 // 下部タブはグループに所属している利用者の画面にだけある。
@@ -69,7 +73,7 @@ const SCREENS = [
 ] as const;
 
 for (const width of [320, 375, 390, 414]) {
-  test(`AC-N04 画面幅 ${String(width)}px・文字200%で、定番・設定・メンバー・データの取り扱い・削除の画面に横スクロールがない`, async ({
+  test(`AC-N04 画面幅 ${String(width)}px・文字200%で、定番・設定・メンバー・データの取り扱い・削除の画面に横スクロールがなく、文言と押せる領域が欠けない`, async ({
     page,
   }) => {
     for (const [path, loaded] of SCREENS) {
@@ -78,6 +82,7 @@ for (const width of [320, 375, 390, 414]) {
       await expect(page.getByText(loaded).first()).toBeVisible();
       await enlargeText(page, width);
       await expectNoHorizontalScroll(page);
+      await expectNothingCutOff(page);
     }
   });
 }
