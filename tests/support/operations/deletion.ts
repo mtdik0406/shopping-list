@@ -9,8 +9,8 @@ import {
   type Firestore,
 } from "firebase/firestore";
 import { paths, userPath } from "../firestore/paths";
-import { finishDeletingList, transact } from "../poc-01/operations";
-import { clearMembership } from "../poc-02/operations";
+import { finishDeletingList, transact } from "./lists";
+import { clearMembership } from "./membership";
 
 /**
  * グループの削除の始まり（FR-008）。状態を deleting にし、管理者のほかのメンバーを外して、

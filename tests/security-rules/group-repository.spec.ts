@@ -13,9 +13,9 @@ import {
   closeList,
   createList,
   newOpId,
-} from "../support/poc-01/operations";
-import { sharedList, type ListScenario } from "./poc-01/scenario";
-import { expectGroupGone, populatedGroup } from "./poc-04/scenario";
+} from "../support/operations/lists";
+import { sharedList, type ListScenario } from "./support/lists";
+import { expectGroupGone, populatedGroup } from "./support/deletion";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { firestoreGroupRepository } from "@/features/groups/infrastructure/firestore-group-repository";

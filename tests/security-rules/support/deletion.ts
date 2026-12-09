@@ -11,10 +11,10 @@ import {
   createStaple,
   createStore,
   newOpId,
-} from "../../support/poc-01/operations";
-import { joinByInvitation } from "../../support/poc-02/operations";
+} from "../../support/operations/lists";
+import { joinByInvitation } from "../../support/operations/membership";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
-import { setInvitationAge } from "../poc-02/scenario";
+import { setInvitationAge } from "./invitations";
 
 export interface Populated extends Scenario {
   activeListId: string;

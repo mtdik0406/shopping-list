@@ -34,14 +34,14 @@ import {
   updateStaple,
   type StapleResult,
   type StoreResult,
-} from "../../support/poc-01/operations";
+} from "../../support/operations/lists";
 import { value } from "../../support/race";
 import {
   race,
   repeatConcurrently,
   sharedList,
   type ListScenario,
-} from "./scenario";
+} from "../support/lists";
 
 let env: RulesTestEnvironment;
 

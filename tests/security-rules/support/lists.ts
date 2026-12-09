@@ -2,8 +2,8 @@ import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
 import type { Firestore } from "firebase/firestore";
 import { REPEAT } from "../../support/constants";
 import { device } from "../../support/env";
-import { createList, createStore } from "../../support/poc-01/operations";
-import { joinByInvitation } from "../../support/poc-02/operations";
+import { createList, createStore } from "../../support/operations/lists";
+import { joinByInvitation } from "../../support/operations/membership";
 import {
   race as raceAccepting,
   SERVER_REJECTIONS,

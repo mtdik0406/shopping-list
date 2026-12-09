@@ -18,11 +18,11 @@ import { paths, userPath } from "../../support/firestore/paths";
 import {
   clearMembership,
   joinByInvitation,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import {
   deleteUserData,
   startGroupDeletion,
-} from "../../support/poc-04/operations";
+} from "../../support/operations/deletion";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
 
 let env: RulesTestEnvironment;
