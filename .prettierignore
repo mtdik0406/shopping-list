@@ -1,5 +1,4 @@
-# 引き継いだプロトタイプとトークンは整形しない
-docs/ui-prototype/
+# 引き継いだトークンは整形しない
 src/shared/styles/tokens.css
 dist/
 storybook-static/

@@ -13,7 +13,7 @@ import {
   Wrench,
 } from "@lucide/vue";
 
-// iconKey の12種（architecture.md 第4章 stores）。並びは ui.md S-22、読み上げの名前はプロトタイプに合わせる。
+// iconKey の12種（FR-011）。並びは ui.md S-22。
 export const STORE_ICONS = {
   cart: { icon: ShoppingCart, label: "カート" },
   pill: { icon: Pill, label: "薬" },
