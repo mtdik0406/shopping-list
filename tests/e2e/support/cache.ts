@@ -1,5 +1,5 @@
 // 端末の Firestore の永続キャッシュ（IndexedDB）の中身。
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 /**
  * 永続キャッシュのどこかに text を含む値があるか。SDK の保存の形には頼らず、値を文字列にして探す。
@@ -37,4 +37,18 @@ export function cacheContains(page: Page, text: string): Promise<boolean> {
     }
     return false;
   }, text);
+}
+
+/** 所属している間は、先読みした利用中のリストの商品が端末のキャッシュに入る。 */
+export async function expectCached(page: Page, name: string) {
+  await expect.poll(async () => cacheContains(page, name)).toBe(true);
+}
+
+/** FR-007：外れた画面は、端末に保存した共有データを消してから出す。 */
+export async function expectRemovedWithoutCache(page: Page, name: string) {
+  await expect(
+    page.getByRole("heading", { name: "グループから外れました" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(page).toHaveURL(/\/removed$/);
+  expect(await cacheContains(page, name)).toBe(false);
 }

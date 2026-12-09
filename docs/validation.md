@@ -232,7 +232,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 - アカウントの削除：
   - Firestore：`PASS`。一般メンバーは脱退の後、管理者はグループの削除の後にだけ`users`を消せ、呼び名と`users`は残らない。
   - Authentication：Auth Emulatorで、削除するとアカウントが消え、同じ端末はトークンを更新できないことを確かめた。再認証の要求（ログインからの経過時間を作れない）は`NOT_RUN`。画面が削除の前にログインし直しを求めることは、PoC-03 P03-16 で確かめる。
-- 所属がなくなった端末のデータ：Emulator（Chromium・WebKit）で、外された（開いている間・閉じている間）・抜けた後に、Firestoreの永続キャッシュ（IndexedDB）に商品名が残らなかった（`PASS`、2026-12-08、`tests/e2e/members.spec.ts`）。グループの削除の後（ほかのメンバーの端末が開いている間・閉じている間）も残らなかった（`PASS`、2026-12-09、`tests/e2e/deletion.spec.ts`）。複数のタブを開いたままのときは`NOT_RUN`。実機はPoC-03。
+- 所属がなくなった端末のデータ：Emulator（Chromium・WebKit）で、外された（開いている間・閉じている間）・抜けた後に、Firestoreの永続キャッシュ（IndexedDB）に商品名が残らなかった（`PASS`、2026-12-08、`tests/e2e/members.spec.ts`）。グループの削除の後（ほかのメンバーの端末が開いている間・閉じている間）も残らなかった（`PASS`、2026-12-09、`tests/e2e/deletion.spec.ts`）。開いている間は、削除の間だけ購読を断ち、同期では商品名が消えない条件で確かめた。複数のタブを開いたままのときは`NOT_RUN`。実機はPoC-03。
 - 保持仕様（公式資料、2026-12-08 確認）：
   - Google Cloud のデータ削除：稼働中のシステムからはおおむね2か月、バックアップからは6か月以内（最長約180日）で消す。30日以内とは書かれていない（https://docs.cloud.google.com/docs/security/deletion 、Cloud Data Processing Addendum 6.1 https://cloud.google.com/terms/data-processing-addendum ）。
   - Firebase Authentication：利用者の削除後、稼働中のシステムとバックアップから180日以内に消す。ログの IP アドレスは数週間保持する（https://firebase.google.com/support/privacy ）。
