@@ -383,18 +383,18 @@ Bが未所属の状態で行う。
 **結果（公式の資料・Emulator）**：2026-12-09 実行。Firestore Emulator 1.22.0（firebase-tools 15.38.1）、firebase 13.4.0、@firebase/rules-unit-testing 6.0.0、Node 26.13.1。計測は `tests/security-rules/poc-05/`。月額0円を保てる利用量の基準が文書にないので、判定は付けない。
 
 - 無料枠（公式の資料、2026-12-09 確認）：
-  - Firestore（Standard edition。無料枠はプロジェクトで最初に作ったデータベース1つだけ）：保存 1 GiB、読み取り 50,000/日、書き込み 20,000/日、削除 20,000/日、送信 10 GiB/月。日ごとの枠は太平洋時間の深夜0時ごろに戻る（https://firebase.google.com/pricing 、https://firebase.google.com/docs/firestore/pricing 、https://firebase.google.com/docs/firestore/quotas ）。
-  - Hosting：保存 10 GB。転送量は、料金の表が 360 MB/日、Hosting の資料が 10 GB/月と書き、食い違う。キャッシュに当たった配信も数える（https://firebase.google.com/pricing 、https://firebase.google.com/docs/hosting/usage-quotas-pricing ）。見積もりは厳しいほうの 360 MB/日で行う。
-  - Authentication：月間の利用者 50,000人（Identity Platform、https://firebase.google.com/pricing ）。アカウントの数に上限はない。作成は IP アドレスごとに 100件/時。Identity Platform に切り替えた Spark のプロジェクトは、1日の利用者 3,000人（Tier 1）まで。切り替えていないときの上限は資料に書かれていない（https://firebase.google.com/docs/auth/limits ）。
-  - 作成できるプロジェクトの数：Google Cloud と同じで「通常 5〜10 程度」。削除したプロジェクトも、完全に消えるまでの30日間は数に入る（https://firebase.google.com/support/faq ）。
-- 上限に達したとき：Spark では、その製品の利用を「その月の残りの間」止め、プロジェクトのすべてのアプリが使えなくなる（https://firebase.google.com/docs/projects/billing/firebase-pricing-plans 、https://firebase.google.com/support/faq ）。Firestore の枠は日ごとに戻るとも書かれ、止まる期間が日と月のどちらかと、拒否のエラーは未確認。Hosting は、転送量を超えると短い猶予の後にサイトを止め、次の月の初めまで止める。保存量を超えるとデプロイできない（https://firebase.google.com/docs/hosting/usage-quotas-pricing ）。
+  - Firestore（Standard edition。無料枠はプロジェクトで最初に作ったデータベース1つだけ）：保存 1 GiB、読み取り 50,000/日、書き込み 20,000/日、削除 20,000/日、送信 10 GiB/月。日ごとの枠は太平洋時間の深夜0時ごろに戻る。
+  - Hosting：保存 10 GB。転送量は、料金の表が 360 MB/日、Hosting の資料が 10 GB/月と書き、食い違う。キャッシュに当たった配信も数える。見積もりは厳しいほうの 360 MB/日で行う。
+  - Authentication：月間の利用者 50,000人（Identity Platform）。アカウントの数に上限はない。作成は IP アドレスごとに 100件/時。Identity Platform に切り替えた Spark のプロジェクトは、1日の利用者 3,000人（Tier 1）まで。切り替えていないときの上限は資料に書かれていない。
+  - 作成できるプロジェクトの数：Google Cloud と同じで「通常 5〜10 程度」。削除したプロジェクトも、完全に消えるまでの30日間は数に入る。
+- 上限に達したとき：Spark では、その製品の利用を「その月の残りの間」止め、プロジェクトのすべてのアプリが使えなくなる。Firestore の枠は日ごとに戻るとも書かれ、止まる期間が日と月のどちらかと、拒否のエラーは未確認。Hosting は、転送量を超えると短い猶予の後にサイトを止め、次の月の初めまで止める。保存量を超えるとデプロイできない。
 - 使用量の監視と通知：
-  - Firebase コンソールの「使用量と請求額」と製品ごとの使用量の画面で、無料枠に対する使用量を見られる。Firestore の指標は毎分集計され、反映に最大4分かかる（https://firebase.google.com/docs/projects/billing/avoid-surprise-bills 、https://firebase.google.com/docs/firestore/monitor-usage ）。
-  - 予算のアラートは Cloud Billing の機能で、通知だけをし、利用も支出も止めない。支出を止める予算は AI Logic・App Hosting・Cloud Functions・Extensions だけが対象で、Firestore と Hosting は対象でない（https://docs.cloud.google.com/billing/docs/how-to/budgets 、https://firebase.google.com/docs/projects/billing/avoid-surprise-bills ）。Spark では Google Cloud の機能を使えない（https://firebase.google.com/support/faq ）。
-  - Cloud Monitoring のアラートは、条件ごとに料金がかかる（https://docs.cloud.google.com/monitoring/alerts/cost-control ）。額と、Spark で作れるかは未確認。
+  - Firebase コンソールの「使用量と請求額」と製品ごとの使用量の画面で、無料枠に対する使用量を見られる。Firestore の指標は毎分集計され、反映に最大4分かかる。
+  - 予算のアラートは Cloud Billing の機能で、通知だけをし、利用も支出も止めない。支出を止める予算は AI Logic・App Hosting・Cloud Functions・Extensions だけが対象で、Firestore と Hosting は対象でない。Spark では Google Cloud の機能を使えない。
+  - Cloud Monitoring のアラートは、条件ごとに料金がかかる。額と、Spark で作れるかは未確認。
   - 開発用 Firebase の Cloud Monitoring API（`timeSeries.list`、`firestore.googleapis.com/document/*_ops_count` の日ごとの合計）を1回呼び、「課金を有効にする必要がある」として拒否された（2026-12-09）。要求では、課金の対象に開発用のプロジェクトを指定していた。指定しなければ読めたかは試していない。
 - Emulator での回数：
-  - 数え方：Emulator は課金の回数を数えないので、SDK の呼び出しと、購読がサーバーから受け取った文書を数え、公式の課金の規則で回数に直した。規則：文書の読み取りは1回、クエリは結果の文書の数（0件でも1回）、購読は結果に加わった・変わった文書（自分の書き込みが確定して届いた文書を含み、消された文書は数えない）。オフラインの永続化があっても、30分を超えて切れた購読は新しいクエリとして読み直す。Rules が `get()`・`exists()` で参照する文書も読み取りとして課金され、1回の要求で文書ごとに1回で、購読では発行・結果の更新・再接続のたびに評価する（https://firebase.google.com/docs/firestore/pricing ）。同じクエリの購読は SDK が1つにまとめる（@firebase/firestore 4.20.0 の `eventManagerListen`）ので、画面の購読はクエリの種類ごとに1つ開いた。トランザクションの読み取りは試みごと、書き込みは確定した試みの分を数えた。
+  - 数え方：Emulator は課金の回数を数えないので、SDK の呼び出しと、購読がサーバーから受け取った文書を数え、公式の課金の規則で回数に直した。規則：文書の読み取りは1回、クエリは結果の文書の数（0件でも1回）、購読は結果に加わった・変わった文書（自分の書き込みが確定して届いた文書を含み、消された文書は数えない）。オフラインの永続化があっても、30分を超えて切れた購読は新しいクエリとして読み直す。Rules が `get()`・`exists()` で参照する文書も読み取りとして課金され、1回の要求で文書ごとに1回で、購読では発行・結果の更新・再接続のたびに評価する。同じクエリの購読は SDK が1つにまとめる（@firebase/firestore 4.20.0 の `eventManagerListen`）ので、画面の購読はクエリの種類ごとに1つ開いた。トランザクションの読み取りは試みごと、書き込みは確定した試みの分を数えた。
   - Rules の `get()`・`exists()` の読み取りは SDK から見えないので、表と試験の回数に入らない。見積もりでは、`firestore.rules` から操作ごとに次の上限を足した（`getAfter()` で書き込み後を参照する文書は、同じ文書の `get()` と合わせて1件とした。課金されるかは未確認）：
     - グループの中の読み取り・購読の発行と更新・トランザクションの読み取り1回：グループの文書の1件（`isMember()` の `get(groups/{groupId})`）。`users` の読み取りは参照しない。
     - 購入チェック：2件（商品の更新の `isMember()` のグループと、`writable()` の `get`・`getAfter` のリスト）。
