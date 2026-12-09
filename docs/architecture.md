@@ -16,19 +16,19 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 | 種別             | 採用案                                                      | 備考                                                  |
 | ---------------- | ----------------------------------------------------------- | ----------------------------------------------------- |
 | UI               | Vue 3 Composition API、TypeScript strict                    | SPA / 静的配信                                        |
-| ビルド           | 静的なファイルを出力するビルドの道具                        | ロックファイルで互換版を固定                          |
-| 状態管理         | 画面をまたいで状態を共有するストア                          | 画面状態・セッション状態。Firestoreの正本を複製しない |
-| ルーティング     | クライアント側のルーティング                                | 認証ガードはUX用であり認可境界ではない                |
-| PWA              | manifestとService Workerをビルドで生成する                  | Service Workerはアプリ殻/静的アセット主体             |
+| ビルド           | Vite                                                        | ロックファイルで互換版を固定                          |
+| 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない |
+| ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                |
+| PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
 | 認証             | Firebase Authentication / Google provider                   | モバイルはRedirect候補。ドメイン構成をPoC検証         |
 | DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
 | キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | ログアウト（ADR 0022）・所属の喪失（第7章）で消す     |
 | デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
-| テスト           | 単体・部品・E2Eの試験、Firebase Emulator Suite              | 実機試験併用                                          |
+| テスト           | Vitest, Vue Test Utils, Playwright, Firebase Emulator Suite | 実機試験併用                                          |
 | CI               | GitHub Actions                                              | 必須の確認は`development.md`「CI 必須の確認」         |
 | APIサーバー      | 原則なし                                                    | 特権処理が要件を満たさなければ再設計・再承認          |
 
-使うライブラリと版は`package.json`と`pnpm-lock.yaml`。開発/検証と本番のFirebaseプロジェクトを分離する。
+外部依存の版は`package.json`と`pnpm-lock.yaml`で固定する。開発/検証と本番のFirebaseプロジェクトを分離する。
 
 ## 3. システム境界
 
