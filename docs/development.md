@@ -6,7 +6,7 @@
 
 ```text
 src/
-  app/{router,providers,composables,pages,components}/   # providers は実装の組み立てとアプリ全体の状態、composables は画面ごとの処理
+  app/{router,providers,composables,pages,components}/   # providers はアプリ全体に1つのもの（実装の組み立て・状態・起動時の処理）、composables は画面が使う処理
   features/{auth,groups,invitations,stores,staples,shopping-lists}/
     [feature]/{components,application,domain,infrastructure}/
   shared/{components,domain,firebase,utils,styles}/   # styles/tokens.css はデザイントークンの正本
