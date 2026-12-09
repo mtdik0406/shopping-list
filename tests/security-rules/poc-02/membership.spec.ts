@@ -17,9 +17,12 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createEnv } from "../../support/env";
 import { memberDoc } from "../../support/firestore/documents";
-import { createGroup, joinByInvitation } from "../../support/poc-02/operations";
+import {
+  createGroup,
+  joinByInvitation,
+} from "../../support/operations/membership";
 import { groupWithInvitation } from "../../support/scenario";
-import { rawJoin } from "./raw";
+import { rawJoin } from "../support/raw";
 import { seedSharedList, sharedWrites, type SharedSeed } from "./shared-writes";
 
 let env: RulesTestEnvironment;

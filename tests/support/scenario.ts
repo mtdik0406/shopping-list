@@ -6,7 +6,7 @@ import {
   createGroup,
   createInvitation,
   registerUser,
-} from "./poc-02/operations";
+} from "./operations/membership";
 
 /** 利用者がコンソールで行う許可リストへの登録の代わり。 */
 export async function allowCreators(

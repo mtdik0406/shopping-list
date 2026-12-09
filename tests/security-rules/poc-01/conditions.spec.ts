@@ -49,8 +49,8 @@ import {
   renameItem,
   setPurchased,
   undoAdd,
-} from "../../support/poc-01/operations";
-import { sharedList, type ListScenario } from "./scenario";
+} from "../../support/operations/lists";
+import { sharedList, type ListScenario } from "../support/lists";
 
 let env: RulesTestEnvironment;
 

@@ -23,11 +23,11 @@ import {
   joinByInvitation,
   removeMember,
   revokeInvitation,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import { groupWithInvitation } from "../../support/scenario";
 import { expectGroupInvariants } from "./invariants";
-import { rawCreateInvitation, rawJoin } from "./raw";
-import { setInvitationAge, settle } from "./scenario";
+import { rawCreateInvitation, rawJoin } from "../support/raw";
+import { setInvitationAge, settle } from "../support/invitations";
 
 let env: RulesTestEnvironment;
 

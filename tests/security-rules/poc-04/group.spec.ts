@@ -32,21 +32,25 @@ import {
   createList,
   createStore,
   newOpId,
-} from "../../support/poc-01/operations";
+} from "../../support/operations/lists";
 import {
   clearMembership,
   joinByInvitation,
-} from "../../support/poc-02/operations";
+} from "../../support/operations/membership";
 import {
   deleteGroup,
   finishGroupDeletion,
   resumeGroupDeletion,
   startGroupDeletion,
-} from "../../support/poc-04/operations";
+} from "../../support/operations/deletion";
 import { race, SERVER_REJECTIONS } from "../../support/race";
 import { groupWithInvitation, type Scenario } from "../../support/scenario";
-import { rawJoin } from "../poc-02/raw";
-import { expectGroupGone, populatedGroup, type Populated } from "./scenario";
+import { rawJoin } from "../support/raw";
+import {
+  expectGroupGone,
+  populatedGroup,
+  type Populated,
+} from "../support/deletion";
 
 let env: RulesTestEnvironment;
 

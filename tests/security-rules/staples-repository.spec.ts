@@ -13,13 +13,13 @@ import {
   deleteStore,
   newOpId,
   renameStore,
-} from "../support/poc-01/operations";
+} from "../support/operations/lists";
 import {
   race,
   repeatConcurrently,
   sharedList,
   type ListScenario,
-} from "./poc-01/scenario";
+} from "./support/lists";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import {
   addStaple,
