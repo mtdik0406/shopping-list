@@ -15,6 +15,7 @@ import ErrorNotice from "./shared/components/ErrorNotice.vue";
 import { clearError } from "./shared/components/error-notice";
 import AppTabBar from "./app/components/AppTabBar.vue";
 import { useKeyboardInset } from "./app/composables/keyboard-inset";
+import { useElementHeight } from "./shared/components/element-height";
 
 const route = useRoute();
 const router = useRouter();
@@ -24,14 +25,6 @@ router.afterEach((to, from, failure) => {
 });
 
 const keyboard = useKeyboardInset(useTemplateRef("layoutViewport"));
-const shellStyle = computed(() =>
-  keyboard.value.visibleHeight === undefined
-    ? undefined
-    : {
-        "--visible-top": `${String(keyboard.value.offsetTop)}px`,
-        "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
-      },
-);
 
 /*
  * iOS は、キーボードを出すと、入力欄を見せるために見えている範囲を画面の下へ動かすので、
@@ -39,6 +32,23 @@ const shellStyle = computed(() =>
  * 中身のスクロールの位置は、重ねる前と後で引き継ぐ。
  */
 const footer = useTemplateRef("footer");
+const footerHeight = useElementHeight(footer);
+const toast = useTemplateRef("toast");
+const toastHeight = useElementHeight(computed(() => toast.value?.box ?? null));
+const shellStyle = computed(() => ({
+  "--app-footer-height": `${String(footerHeight.value)}px`,
+  // トーストは入力欄との間を空けて出す（AppToast）。
+  "--app-toast-cover":
+    toastHeight.value > 0
+      ? `calc(${String(toastHeight.value)}px + var(--space-2))`
+      : "0px",
+  ...(keyboard.value.visibleHeight === undefined
+    ? {}
+    : {
+        "--visible-top": `${String(keyboard.value.offsetTop)}px`,
+        "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
+      }),
+}));
 const main = useTemplateRef("main");
 const footerFocused = shallowRef(false);
 const fitted = computed(
@@ -104,7 +114,7 @@ router.afterEach((to, from, failure) => {
       @focusout="onFooterFocusOut"
     >
       <div id="app-footer-action" class="app-footer-action" />
-      <AppToast :layer="0" />
+      <AppToast ref="toast" :layer="0" />
       <!-- 画面の下に固定する入力欄（買い物画面の QuickAddBar）。トーストはその直上に出る。 -->
       <div id="app-footer-bar" class="app-footer-bar" />
       <AppTabBar v-if="route.meta.tabBar" />
@@ -127,6 +137,16 @@ router.afterEach((to, from, failure) => {
 /* 空でもグリッドの1行目に残す。外すと、フッターが 1fr の行に入って画面の途中に出る。 */
 .app-error:empty {
   padding: 0;
+}
+
+/*
+ * 画面の中身のうち、下に固定したフッターとその上のトーストに隠れる高さ。行を見える位置まで動かすときに使う。
+ * トーストを出している間は、末尾の行もトーストの上まで動かせるよう、その高さだけ中身の下を空ける。
+ */
+.app-main {
+  --app-footer-cover: calc(var(--app-footer-height) + var(--app-toast-cover));
+
+  padding-bottom: var(--app-toast-cover);
 }
 
 .app-footer {
@@ -161,6 +181,8 @@ router.afterEach((to, from, failure) => {
 }
 
 .app-shell-fitted .app-main {
+  --app-footer-cover: var(--app-toast-cover);
+
   min-height: 0;
   overflow-y: auto;
 }

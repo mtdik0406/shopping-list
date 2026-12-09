@@ -20,4 +20,12 @@ if (typeof document !== "undefined") {
     this.removeAttribute("open");
     this.dispatchEvent(new Event("close"));
   };
+
+  // jsdom は配置を計算しないので、大きさの監視とスクロールは何もしない。スクロールは E2E で確かめる。
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+  Element.prototype.scrollIntoView = () => undefined;
 }

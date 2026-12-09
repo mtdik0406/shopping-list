@@ -6,7 +6,7 @@ import {
   Lock,
   ShoppingBasket,
 } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
 import type { ItemId, ListItem } from "../domain/item";
@@ -27,6 +27,7 @@ import {
 } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import { useElementHeight } from "@/shared/components/element-height";
 
 export type ScreenState =
   | { readonly type: "loading" }
@@ -151,6 +152,9 @@ const unavailable = computed(() => {
     : undefined;
 });
 
+// 光らせた行を見せるときに、上に固定した部分の下まで動かす。
+const stickyHeight = useElementHeight(useTemplateRef("sticky"));
+
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
     ? labelAssignee(item.assigneeUid, props.viewerUid, props.members)
@@ -159,7 +163,11 @@ function assigneeOf(item: ListItem) {
 </script>
 
 <template>
-  <main class="shopping" :aria-busy="props.state.type === 'loading'">
+  <main
+    class="shopping"
+    :aria-busy="props.state.type === 'loading'"
+    :style="{ '--row-scroll-margin-top': `${String(stickyHeight)}px` }"
+  >
     <header class="top">
       <button
         type="button"
@@ -199,7 +207,7 @@ function assigneeOf(item: ListItem) {
     </div>
 
     <template v-else>
-      <div class="sticky">
+      <div ref="sticky" class="sticky">
         <slot name="status" />
         <div v-if="ready?.closedOn" class="status-bar">
           <Lock :size="20" aria-hidden="true" />

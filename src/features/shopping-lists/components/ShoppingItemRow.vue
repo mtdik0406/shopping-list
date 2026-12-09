@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import MemberAvatar from "./MemberAvatar.vue";
 import type { AssigneeLabel } from "../domain/assignee";
 import type { ListItem } from "../domain/item";
@@ -20,6 +20,22 @@ const props = defineProps<{
 
 const emit = defineEmits<{ toggle: []; open: []; flashed: [] }>();
 
+// 光らせる行が画面の外にあれば、見える位置まで動かす。
+// 同時に出るトーストの高さは、次の描画で測られて余白に入るので、その後の描画の前に動かす。
+const row = useTemplateRef("row");
+watch(
+  () => props.flash,
+  (seq) => {
+    if (seq === undefined) return;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        row.value?.scrollIntoView({ block: "nearest" });
+      });
+    });
+  },
+  { immediate: true },
+);
+
 // 読み上げは「牛乳、2つ、未購入。購入済みにする」。数量1は読まない（ui.md 第8章）。
 const checkLabel = computed(() =>
   [
@@ -33,7 +49,7 @@ const checkLabel = computed(() =>
 </script>
 
 <template>
-  <li class="row" :class="{ 'row-done': props.item.purchased }">
+  <li ref="row" class="row" :class="{ 'row-done': props.item.purchased }">
     <button
       type="button"
       class="check"
@@ -85,6 +101,8 @@ const checkLabel = computed(() =>
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+  scroll-margin-top: calc(var(--row-scroll-margin-top, 0px) + var(--space-2));
+  scroll-margin-bottom: calc(var(--app-footer-cover, 0px) + var(--space-2));
 }
 
 .row-done {
