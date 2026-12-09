@@ -23,6 +23,7 @@ import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useItemActions } from "../composables/item-actions";
 import { useListActions } from "../composables/list-actions";
 import { useQuickAdd } from "../composables/quick-add";
+import { measureListShown } from "../providers/render-timing";
 import { useSessionStore } from "../providers/session";
 import { useShoppingList } from "../composables/shopping-list";
 import {
@@ -55,6 +56,7 @@ const unsentIds = computed(() => unsentItems(listId.value));
 const shoppingList = useShoppingList(target, offline);
 const { members, stores, staples, store, state, readyList, activeList } =
   shoppingList;
+if (__DEV_TIMING__) measureListShown(viewerUid, listId.value, state);
 
 const viewKey = computed(() =>
   resolveViewKey(route.query.who, shoppingList.partnerUid.value),

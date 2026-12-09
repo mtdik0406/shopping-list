@@ -109,6 +109,16 @@ export const routes: RouteRecordRaw[] = [
     component: () => import("../pages/UnavailablePage.vue"),
     meta: { access: "failed" },
   },
+  ...(__DEV_TIMING__
+    ? [
+        {
+          path: "/settings/render-timing",
+          name: "render-timing",
+          component: () => import("../pages/RenderTimingPage.vue"),
+          meta: { access: "member" },
+        } satisfies RouteRecordRaw,
+      ]
+    : []),
   { path: "/:pathMatch(.*)*", redirect: { name: "lists" } },
 ];
 

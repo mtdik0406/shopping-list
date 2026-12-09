@@ -77,6 +77,7 @@ const emit = defineEmits<{
         </button>
       </li>
     </ul>
+    <slot />
   </main>
 </template>
 

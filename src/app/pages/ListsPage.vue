@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useGroupLists } from "../composables/group-lists";
+import { startListOpen } from "../providers/render-timing";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStoreActions } from "../composables/store-actions";
@@ -112,6 +113,7 @@ function selectTab(key: ListTab) {
 }
 
 function open(id: ListId) {
+  if (__DEV_TIMING__) startListOpen(id);
   void router.push({ name: "list", params: { listId: id } });
 }
 
