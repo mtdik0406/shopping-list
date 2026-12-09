@@ -190,7 +190,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 
 **ブロッカー**: Webクライアントからサブコレクションを完全に削除することは公式に非推奨で、ブラウザを閉じた後に自動で完了するかも未証明。Sparkの制約の中で実現できなければ、別の方式かBlazeを提案する。
 
-**結果（Emulator）**：2026-12-08 実行。Firestore Emulator 1.22.0（firebase-tools 15.38.1）、firebase 13.4.0、@firebase/rules-unit-testing 6.0.0、Node 26.13.1。試験は `tests/security-rules/poc-04/`、操作は `tests/support/poc-04/operations.ts`。方式は ADR 0021。判定はEmulatorだけによるもので、本番は未検証。
+**結果（Emulator）**：2026-12-08 実行。Firestore Emulator 1.22.0（firebase-tools 15.38.1）、firebase 13.4.0、@firebase/rules-unit-testing 6.0.0、Node 26.13.1。試験は `tests/security-rules/poc-04/`、操作は `tests/support/operations/deletion.ts`。方式は ADR 0021。判定はEmulatorだけによるもので、本番は未検証。
 
 - 削除の開始後のアクセスの拒否：`PASS`。相手と未認証の利用者は読み書きできない。管理者は読むことと消すことしかできない（読まずに書く作成・変更と、activeへの戻しは拒否）。宛先の本人は招待を読めず、読まずに書く参加もできない。
 - 配下の全データの消去：`PASS`。メンバーがいるグループと、期限切れの招待に宛先が残る1人のグループで、削除の後にグループの下には削除済みの印（`status`と空の`memberUids`だけ）のほかに文書が残らない。削除済みのグループのIDでは、元の管理者もほかの作成者もグループを作り直せない。利用中のリストには商品を10件置き、10件をまとめて消す書き込みがRulesの呼び出しの上限に収まることも確かめた（本番は未計測）。取り残しは、削除の手順とは別に、EmulatorのREST API（`listCollectionIds`と親のない文書を含む一覧）でグループの下をたどって探した。
