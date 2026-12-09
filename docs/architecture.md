@@ -20,7 +20,7 @@ MVP（Googleログイン、2人グループ、宛先を指定した招待、購�
 | 状態管理         | Pinia                                                       | 画面状態・セッション状態。Firestoreの正本を複製しない |
 | ルーティング     | Vue Router                                                  | 認証ガードはUX用であり認可境界ではない                |
 | PWA              | vite-plugin-pwa                                             | Service Workerはアプリ殻/静的アセット主体             |
-| 認証             | Firebase Authentication / Google provider                   | Redirectでログインする。ドメイン構成はPoC-02で検証    |
+| 認証             | Firebase Authentication / Google provider                   | 第7章                                                 |
 | DB・リアルタイム | Cloud Firestore Standard                                    | サーバーデータの正本                                  |
 | キャッシュ       | Firestore Web永続キャッシュ＋必要最小限の同期操作メタデータ | ログアウト（ADR 0022）・所属の喪失（第7章）で消す     |
 | デプロイ         | Firebase Hosting                                            | Sparkの範囲から開始                                   |
@@ -78,9 +78,9 @@ groups/{groupId}
   - 登録と削除の手順は`operations.md`。
   - リポジトリにはUIDを書かない。
 - `groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。
+  - 最大2人と1利用者1グループは、必ずサーバー側で検証する。
 - `members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。
   - membersにはメールアドレスの項目を持たない（FR-006）。
-  - 最大2人と1利用者1グループは、必ずサーバー側で検証する。
   - 役割は、クライアントの入力だけでは変更できない。
 - `invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。
   - 招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。
@@ -166,7 +166,7 @@ Googleログインは、Redirectで行う。Hostingの認証ドメインとサ�
 - Security Rulesはdefault denyとする。
 - group内のread/writeでは、membershipとgroupがactiveであることを検証する。
   - 例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。
-  - グループの文書は誰も消せない（ADR 0021）。
+- グループの文書は誰も消せない（ADR 0021）。
 - 管理者の操作はadminUidで判定する。
 - グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。
 - 所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。
@@ -209,7 +209,7 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 | 3.2 購入先・定番商品              | §4,5     |
 | 3.3 買い物リストと商品            | §4,5,6   |
 | 3.4 共有・オフライン・競合・例外  | §6,7     |
-| 4 非機能要件（NFR）               | §7,9     |
+| 4 非機能要件（NFR）               | §2,7,9   |
 
 - RISKの定義は`requirements.md`第7章、RISKとPoCの対応は`validation.md`のRISK台帳が正本。
 - 主要なリスク、代替案、改めて承認を受ける条件は、`validation.md`とADRに記録する。

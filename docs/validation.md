@@ -380,7 +380,7 @@ Bが未所属の状態で行う。
 - Hostingの通信量、Authの条件、無料枠、作成できるFirebaseプロジェクトの数、使用量の監視、上限に達したときに通知できるかを、公式の仕様で確かめる。
 - 予算アラートだけで支出が止まると誤解しない。
 
-**結果（公式の資料・Emulator）**：2026-12-09 実行。Firestore Emulator 1.22.0（firebase-tools 15.38.1）、firebase 13.4.0、@firebase/rules-unit-testing 6.0.0、Node 26.13.1。計測は `tests/security-rules/poc-05/`。月額0円を保てる利用量の基準が文書にないので、判定は付けない。公式の資料は`architecture.md`第12章に挙げる。
+**結果（公式の資料・Emulator）**：2026-12-09 実行。Firestore Emulator 1.22.0（firebase-tools 15.38.1）、firebase 13.4.0、@firebase/rules-unit-testing 6.0.0、Node 26.13.1。計測は `tests/security-rules/poc-05/`。月額0円を保てる利用量の基準が文書にないので、判定は付けない。
 
 - 無料枠（公式の資料、2026-12-09 確認）：
   - Firestore（Standard edition。無料枠はプロジェクトで最初に作ったデータベース1つだけ）：保存 1 GiB、読み取り 50,000/日、書き込み 20,000/日、削除 20,000/日、送信 10 GiB/月。日ごとの枠は太平洋時間の深夜0時ごろに戻る。
