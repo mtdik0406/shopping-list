@@ -522,6 +522,24 @@ test("ui.md S-12 追加・合算した行が画面の外にあれば、見える
   await expect(page.getByText("卵 を追加")).toBeVisible();
   await expectUncovered(page, "卵");
 
+  // 光っている間に、画面の外から購入済みへ移しても、移った先へは動かさない。
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await page
+    .getByRole("button", { name: /^卵、未購入/ })
+    .dispatchEvent("click");
+  await expect(
+    page.getByRole("button", { name: /^卵、購入済み/ }),
+  ).toBeAttached();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
   // 先頭の行へ合算する。
   await type(page, "商品01");
   await expect(page.getByText("商品01 ×2（合算）")).toBeVisible();

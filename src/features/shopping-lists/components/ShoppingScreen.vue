@@ -6,7 +6,7 @@ import {
   Lock,
   ShoppingBasket,
 } from "@lucide/vue";
-import { computed, useTemplateRef } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
 import type { ItemId, ListItem } from "../domain/item";
@@ -152,8 +152,34 @@ const unavailable = computed(() => {
     : undefined;
 });
 
-// 光らせた行を見せるときに、上に固定した部分の下まで動かす。
+// 光らせた行が画面の外にあれば、上に固定した部分の下まで動かす。
 const stickyHeight = useElementHeight(useTemplateRef("sticky"));
+const root = useTemplateRef("root");
+// 動かす前の光らせる行。追加の結果より後に行が描かれることがあるので、行が出るまで待つ。
+// 一度動かしたら、行を作り直しても（チェックで別の一覧へ移るなど）動かさない。
+let unrevealed: ItemId | undefined;
+watch(
+  () => props.flash,
+  (flash) => {
+    unrevealed = flash?.itemId;
+    reveal();
+  },
+);
+watch(() => ready.value?.items, reveal, { flush: "post" });
+
+function reveal() {
+  const id = unrevealed;
+  if (id === undefined) return;
+  // 同時に出るトーストの高さは、次の描画で測られて余白に入るので、その後の描画の前に動かす。
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      const row = root.value?.querySelector(`[data-item-id="${id}"]`);
+      if (!row || unrevealed !== id) return;
+      unrevealed = undefined;
+      row.scrollIntoView({ block: "nearest" });
+    });
+  });
+}
 
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
@@ -164,6 +190,7 @@ function assigneeOf(item: ListItem) {
 
 <template>
   <main
+    ref="root"
     class="shopping"
     :aria-busy="props.state.type === 'loading'"
     :style="{ '--row-scroll-margin-top': `${String(stickyHeight)}px` }"
