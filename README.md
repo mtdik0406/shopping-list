@@ -6,22 +6,22 @@
 
 ## 概要
 
-2人のグループで、お店ごとの買い物リストを共有する。
+2人までのグループで、購入先（スーパー・ドラッグストアなど）ごとの買い物リストを共有する。
 
 - Googleでログインし、宛先を指定した招待で相手を加える
-- お店ごとにリストを作り、担当（自分／相手）を付けて商品を追加し、買った商品にチェックを付ける
+- 購入先ごとにリストを作り、担当（自分／相手）を付けて商品を追加し、買った商品にチェックを付ける
 - よく買う商品を定番として登録し、リストへ追加する
 - 買い物を終えたリストを履歴に残し、残った商品を次のリストへ引き継ぐ
 - オフラインでも、保存済みのリストを見てチェックを付けられる
 
-MVPを開発中。目的と提供価値は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と [docs/validation.md](docs/validation.md) にある。
+MVPを開発中。目的・提供価値・中核機能は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と [docs/validation.md](docs/validation.md) にある。
 
 ## 必要なもの
 
 - Node.js（版は `.nvmrc`）
 - pnpm（版は `package.json` の `packageManager`）
-- Java 21 以上（Firebase Emulator が使う）
-- Playwright のブラウザ（Chromium と WebKit。E2E を実行するときだけ）
+- Java（Firebase Emulator が使う。版は `.github/workflows/ci.yml` の setup-java）
+- Playwright のブラウザ（E2E を実行するときだけ。対象は `playwright.config.ts` の projects）
 
 ## はじめかた
 
@@ -29,6 +29,8 @@ MVPを開発中。目的と提供価値は [docs/product.md](docs/product.md)、
 pnpm install --frozen-lockfile  # 依存関係のインストール（pnpm-lock.yaml どおり）
 pnpm run dev:emulator           # Emulator につないだ開発サーバー（データは終了で消える）
 ```
+
+表示された URL を開き、ログインでは用意済みのアカウントを選ぶ（グループを作成できるのはこのアカウントだけ。[docs/operations.md](docs/operations.md)「グループを作成できる利用者」）。
 
 ## テスト
 
@@ -52,8 +54,10 @@ scripts/         Emulator の起動などの補助
 public/          そのまま配信するファイル（アイコンなど）
 assets/          アイコンの元の画像
 .storybook/      Storybook の設定
-.github/         CI と Dependabot の設定
+.github/         GitHub Actions（CI・デプロイ）と Dependabot の設定
+.claude/         Claude Code の hook と権限の設定
 firestore.rules  Security Rules
+firebase.json    Firebase（Hosting・Emulator）の設定
 ```
 
 `src/` の中の構成と依存の向きは [docs/development.md](docs/development.md)「リポジトリ推奨構成」。
