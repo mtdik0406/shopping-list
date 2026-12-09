@@ -1,5 +1,11 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { expect, type Page, test } from "@playwright/test";
+import {
+  type Browser,
+  type BrowserContext,
+  expect,
+  type Page,
+  test,
+} from "@playwright/test";
 import {
   createEnv,
   deleteAsAdmin,
@@ -10,7 +16,9 @@ import {
 import { stapleDoc } from "../support/firestore/documents";
 import { paths, randomAutoId, userPath } from "../support/firestore/paths";
 import { remainingUnder } from "../support/firestore/remaining";
+import { expectCached, expectRemovedWithoutCache } from "./support/cache";
 import { joinAsPartner, signUp } from "./support/groups";
+import { deleteGroup } from "./support/leaving";
 import { seedList } from "./support/lists";
 import { blockListenStream, blockWriteStream } from "./support/network";
 import {
@@ -98,9 +106,7 @@ test("AC-05 管理者が削除されるものを確かめてグループを削�
     "メンバー・招待",
   ]);
 
-  await page.getByLabel("元に戻せないことを確認").check();
-  await page.getByRole("button", { name: "グループを削除" }).click();
-  await expect(page).toHaveURL(/\/welcome$/);
+  await deleteGroup(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("はじめに");
   await expectGroupGone(a.groupId, a.uid);
 
@@ -173,6 +179,64 @@ test("止まったグループの削除は、管理者が開き直すと続き�
   await page.goto("/lists");
   await expect(page).toHaveURL(/\/welcome$/);
   await expectGroupGone(a.groupId, a.uid);
+});
+
+/**
+ * A のグループに B が所属し、B の端末が利用中のリストの商品をキャッシュに入れたところで body を呼ぶ。
+ * B の端末（ブラウザのコンテキスト）は、終えたら閉じる。
+ */
+async function withPartnerHoldingCache(
+  page: Page,
+  browser: Browser,
+  body: (other: Page, context: BrowserContext) => Promise<void>,
+) {
+  const a = await signUp(env, page);
+  await seedList(env, a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  const context = await browser.newContext();
+  try {
+    const other = await context.newPage();
+    const b = newAccount();
+    await openApp(other);
+    await signIn(other, b);
+    await expect(other).toHaveURL(/\/welcome$/);
+    const bUid = await lookUpAccount(b);
+    if (bUid === undefined) throw new Error("アカウントがない");
+    await joinAsPartner(env, a.groupId, a.uid, bUid, "花子");
+    await other.goto("/lists");
+    await expect(other).toHaveURL(/\/lists$/);
+    await expectCached(other, "牛乳");
+    await body(other, context);
+  } finally {
+    await context.close();
+  }
+}
+
+test("FR-007 グループの削除の後、開いていた相手の端末は共有データを消してから外れた画面になる", async ({
+  page,
+  browser,
+}) => {
+  await withPartnerHoldingCache(page, browser, async (other, context) => {
+    // 購読が削除を受け取ってキャッシュから商品を落とすと、端末の消去を確かめられないので、削除の間は購読を断つ。
+    // つなぎ直すと、所属のない購読は拒否され、キャッシュの商品は同期では消えない。
+    await blockListenStream(context);
+    await deleteGroup(page);
+    await context.unrouteAll({ behavior: "ignoreErrors" });
+    await expectRemovedWithoutCache(other, "牛乳");
+  });
+});
+
+test("FR-007 閉じている間にグループを削除された相手は、次に開いたときに共有データを消してから外れた画面になる", async ({
+  page,
+  browser,
+}) => {
+  await withPartnerHoldingCache(page, browser, async (other, context) => {
+    await other.close();
+    await deleteGroup(page);
+
+    const reopened = await context.newPage();
+    await openApp(reopened, "/lists");
+    await expectRemovedWithoutCache(reopened, "牛乳");
+  });
 });
 
 /** 利用中のリスト・履歴があるグループを作り、S-33 で確認するところまで進める。 */

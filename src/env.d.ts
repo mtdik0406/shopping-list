@@ -12,3 +12,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** 開発用のビルド（APP_VARIANT=dev）か。vite.config.ts の define で置き換える。 */
+declare const __DEV_TIMING__: boolean;
