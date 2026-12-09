@@ -21,13 +21,14 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from "vitest";
 import { createEnv, device, setAsAdmin } from "../../support/env";
 import { paths, randomAutoId } from "../../support/firestore/paths";
 import { itemIdOf } from "../../support/operations/lists";
 import { sharedList, type ListScenario } from "../support/lists";
-import { Listeners, takeUsage } from "./meter";
+import { Listeners, takeRetries, takeUsage } from "./meter";
 import { firestoreUserRegistry } from "@/features/auth/infrastructure/firestore-user-registry";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
@@ -140,110 +141,188 @@ function opId() {
   return newOpId("A" as UserUid, crypto.randomUUID());
 }
 
-// 端末ごとに空のキャッシュから始めるため、計測ごとに別の端末にする。
+// 端末ごとに空のキャッシュから始めるため、計測ごとに別の端末にする。試験が終われば、失敗しても閉じる。
 let slot = 100;
 function freshDevice(uid: string): Firestore {
-  return device(env, uid, slot++);
+  const db = device(env, uid, slot++);
+  onTestFinished(async () => {
+    // device は compat の Firestore を返すので、モジュールの terminate ではなく compat のメソッドで閉じる。
+    await (db as unknown as { terminate(): Promise<void> }).terminate();
+  });
+  return db;
+}
+
+/** 試験が終われば、失敗しても購読をやめる。 */
+function opened(listeners: Listeners): Listeners {
+  onTestFinished(() => {
+    listeners.stop();
+  });
+  return listeners;
+}
+
+interface Opened extends Fixture {
+  groupId: GroupId;
+  listId: ListId;
+  devices: Firestore[];
+  repoA: ReturnType<typeof firestoreShoppingListRepository>;
+  screens: Listeners[];
+}
+
+/** 買い物画面を、A だけ（1人）か A と B（2人）が空のキャッシュから開き、読み終えるまで待つ。 */
+async function openScreens(count: number, people: 1 | 2): Promise<Opened> {
+  const f = await fixture(count);
+  const devices = [
+    freshDevice("A"),
+    ...(people === 2 ? [freshDevice("B")] : []),
+  ];
+  const screens = devices.map((db) => opened(shoppingScreen(db, f)));
+  await screenReads(screens);
+  takeUsage();
+  return {
+    ...f,
+    groupId: f.groupId as GroupId,
+    listId: f.listId as ListId,
+    devices,
+    repoA: firestoreShoppingListRepository(devices[0]),
+    screens,
+  };
+}
+
+async function settle(screens: readonly Listeners[], quietMs?: number) {
+  await Promise.all(screens.map((screen) => screen.settle(quietMs)));
+}
+
+/** 操作の後、開いている端末ごとの購読の読み取りの数。 */
+async function screenReads(screens: readonly Listeners[]) {
+  await settle(screens);
+  return screens.map((screen) => screen.take());
+}
+
+function newItem(name: string) {
+  const item = parseNewItem(
+    { name, quantity: 1, assigneeUid: "A" as UserUid },
+    ["A", "B"] as UserUid[],
+  );
+  if (!item.ok) throw new Error(item.error.code);
+  return item.value;
 }
 
 describe.each([30, 100])("リストの商品が %i 品", (count) => {
-  const opened = 1 + 2 + 1 + (1 + HISTORY) + count + 1 + STAPLES;
+  const openReads = 1 + 2 + 1 + (1 + HISTORY) + count + 1 + STAPLES;
 
-  it("買い物画面を開く・購入チェック・追加・同期の照合（1人・2人）", async () => {
-    const f = await fixture(count);
-    const a = freshDevice("A");
+  it("起動：利用者の登録の確認と所属の読み取り（src/app/providers/session.ts）", async () => {
+    await fixture(count);
     const b = freshDevice("B");
-    const groupId = f.groupId as GroupId;
-    const listId = f.listId as ListId;
-    const repoA = firestoreShoppingListRepository(a);
     takeUsage();
-
-    // 起動：利用者の登録の確認と所属の読み取り（src/app/providers/session.ts）。
     await firestoreUserRegistry(b).register("B" as UserUid);
     await firestoreGroupRepository(b).findMembership("B" as UserUid);
-    const launch = takeUsage();
-    expect(launch).toEqual({ reads: 3, writes: 0, deletes: 0 });
+    expect(takeUsage()).toEqual({ reads: 3, writes: 0, deletes: 0 });
+  });
 
-    // 1人が開いている。
-    const screenA = shoppingScreen(a, f);
-    await screenA.settle();
-    expect(screenA.take()).toBe(opened);
+  it("買い物画面を開く：7つの購読が、結果の文書を1回ずつ読む", async () => {
+    const f = await fixture(count);
+    const screen = opened(shoppingScreen(freshDevice("A"), f));
+    await screen.settle();
+    expect(screen.take()).toBe(openReads);
+  });
 
-    await repoA.setPurchased(groupId, listId, f.itemIds[0], true, opId());
-    await screenA.settle();
-    const check1 = takeUsage();
-    const check1Listeners = [screenA.take()];
-    expect(check1).toEqual({ reads: 0, writes: 2, deletes: 0 });
-    // 商品・リストの一覧・リストの文書の3つの購読に、変わった文書が1件ずつ届く。
-    expect(check1Listeners).toEqual([3]);
+  it.each([1, 2] as const)(
+    "購入チェック（%i人が開いている）：商品・リストの一覧・リストの購読に1件ずつ届く",
+    async (people) => {
+      const o = await openScreens(count, people);
+      await o.repoA.setPurchased(
+        o.groupId,
+        o.listId,
+        o.itemIds[0],
+        true,
+        opId(),
+      );
+      const reads = await screenReads(o.screens);
+      expect(takeUsage()).toEqual({ reads: 0, writes: 2, deletes: 0 });
+      expect(reads).toEqual(Array(people).fill(3));
+    },
+  );
 
-    // 2人が開いている。
-    const screenB = shoppingScreen(b, f);
-    await screenB.settle();
-    expect(screenB.take()).toBe(opened);
-    takeUsage();
-
-    await repoA.setPurchased(groupId, listId, f.itemIds[1], true, opId());
-    await Promise.all([screenA.settle(), screenB.settle()]);
-    const check2 = takeUsage();
-    const check2Listeners = [screenA.take(), screenB.take()];
-    expect(check2).toEqual({ reads: 0, writes: 2, deletes: 0 });
-    expect(check2Listeners).toEqual([3, 3]);
-
-    const item = parseNewItem(
-      { name: "追加の商品", quantity: 1, assigneeUid: "A" as UserUid },
-      ["A", "B"] as UserUid[],
+  it("追加：リスト・操作 ID・商品を読み、商品・操作 ID を作ってリストの版を進める", async () => {
+    const o = await openScreens(count, 2);
+    await o.repoA.addOrMerge(
+      o.groupId,
+      o.listId,
+      newItem("追加の商品"),
+      opId(),
     );
-    if (!item.ok) throw new Error(item.error.code);
-    await repoA.addOrMerge(groupId, listId, item.value, opId());
-    await Promise.all([screenA.settle(), screenB.settle()]);
-    const add = takeUsage();
-    const addListeners = [screenA.take(), screenB.take()];
-    // リスト・操作 ID・商品を読み、商品・操作 ID を作ってリストの版を進める。
-    expect(add).toEqual({ reads: 3, writes: 3, deletes: 0 });
-    expect(addListeners).toEqual([3, 3]);
+    const reads = await screenReads(o.screens);
+    expect(takeUsage()).toEqual({ reads: 3, writes: 3, deletes: 0 });
+    expect(reads).toEqual([3, 3]);
+  });
 
-    // 同期の照合（ADR 0016）：記録の結果が決まっていないときに、商品とリストを読み直す。
-    await repoA.readCheckResult(groupId, listId, f.itemIds[0]);
-    const reconcile = takeUsage();
-    expect(reconcile).toEqual({ reads: 2, writes: 0, deletes: 0 });
+  it("同時の追加：トランザクションの試し直しは、試みごとに3回読み直す", async () => {
+    const o = await openScreens(count, 2);
+    const repoB = firestoreShoppingListRepository(o.devices[1]);
+    takeRetries();
+    await Promise.all([
+      o.repoA.addOrMerge(o.groupId, o.listId, newItem("同時の商品A"), opId()),
+      repoB.addOrMerge(
+        o.groupId,
+        o.listId,
+        newItem("同時の商品B"),
+        newOpId("B" as UserUid, crypto.randomUUID()),
+      ),
+    ]);
+    const retried = takeRetries();
+    await settle(o.screens);
+    expect(takeUsage()).toEqual({
+      reads: 6 + 3 * retried,
+      writes: 6,
+      deletes: 0,
+    });
+  });
 
-    // 再接続：B が通信を切っている間に A が3品をチェックする。
+  it("同期の照合1件（ADR 0016）：商品とリストを読み直す。照合の再試行も1回ごとに同じ", async () => {
+    const o = await openScreens(count, 1);
+    await o.repoA.readCheckResult(o.groupId, o.listId, o.itemIds[0]);
+    expect(takeUsage()).toEqual({ reads: 2, writes: 0, deletes: 0 });
+  });
+
+  it("再接続：切れている間に変わった文書だけを読む（3品のチェック）", async () => {
+    const o = await openScreens(count, 2);
+    const b = o.devices[1];
+    const [screenA, screenB] = o.screens as [Listeners, Listeners];
     await disableNetwork(b);
-    for (const itemId of f.itemIds.slice(2, 5))
-      await repoA.setPurchased(groupId, listId, itemId, true, opId());
+    for (const itemId of o.itemIds.slice(0, 3))
+      await o.repoA.setPurchased(o.groupId, o.listId, itemId, true, opId());
     await screenA.settle();
     screenA.take();
     takeUsage();
     await enableNetwork(b);
     await screenB.settle(1500);
-    // 変わった商品3件と、リストの一覧・リストの文書の1件ずつ。
+    // 変わった商品3件と、リストの一覧・リストの1件ずつ。
     expect(screenB.take()).toBe(5);
-
-    // リストの一覧の画面が開くたびに、途中で止まった削除を探す（0件でも1回）。
-    await firestoreShoppingListRepository(b).finishPendingDeletions(groupId);
-    const pending = takeUsage();
-    expect(pending).toEqual({ reads: 1, writes: 0, deletes: 0 });
-
-    // 終了：送信待ちを待ってから、リストと購入先を読んでリストを書く。
-    const closed = await repoA.close(groupId, listId);
-    expect(closed.ok).toBe(true);
-    await Promise.all([screenA.settle(), screenB.settle()]);
-    const close = takeUsage();
-    const closeListeners = [screenA.take(), screenB.take()];
-    expect(close).toEqual({ reads: 2, writes: 1, deletes: 0 });
-    // リストの一覧とリストの文書の1件ずつ。
-    expect(closeListeners).toEqual([2, 2]);
-
-    screenA.stop();
-    screenB.stop();
+    expect(takeUsage()).toEqual({ reads: 0, writes: 0, deletes: 0 });
   });
 
-  it("リストを削除する", async () => {
+  it("一覧を開いたときの止まった削除の確認：0件でも1回読む", async () => {
+    const f = await fixture(count);
+    const b = freshDevice("B");
+    takeUsage();
+    await firestoreShoppingListRepository(b).finishPendingDeletions(
+      f.groupId as GroupId,
+    );
+    expect(takeUsage()).toEqual({ reads: 1, writes: 0, deletes: 0 });
+  });
+
+  it("終了：リストと購入先を読んでリストを書く。リストの一覧・リストの購読に1件ずつ届く", async () => {
+    const o = await openScreens(count, 2);
+    const closed = await o.repoA.close(o.groupId, o.listId);
+    expect(closed.ok).toBe(true);
+    const reads = await screenReads(o.screens);
+    expect(takeUsage()).toEqual({ reads: 2, writes: 1, deletes: 0 });
+    expect(reads).toEqual([2, 2]);
+  });
+
+  it("リストの削除：商品と操作 ID（0件でも1回）を読んで消し、リストを消す", async () => {
     const f = await fixture(count);
     const a = freshDevice("A");
-    const groupId = f.groupId as GroupId;
-    const listId = f.listId as ListId;
     const listRef = doc(a, paths(f.groupId).list(f.listId));
     // 削除の続きは待たずに返るので、リストの文書がサーバーで消えるまで待つ。
     const gone = new Promise<void>((resolve) => {
@@ -257,19 +336,18 @@ describe.each([30, 100])("リストの商品が %i 品", (count) => {
           resolve();
         },
       );
+      onTestFinished(stop);
     });
     await getDocFromServer(listRef);
     takeUsage();
     const started = await firestoreShoppingListRepository(a).delete(
-      groupId,
-      listId,
+      f.groupId as GroupId,
+      f.listId as ListId,
     );
     expect(started.ok).toBe(true);
     await gone;
     await waitForPendingWrites(a);
-    const deleted = takeUsage();
-    // 始まり：リストを読んで削除中にする。続き：商品と操作 ID（0件でも1回）を読んで消し、リストを消す。
-    expect(deleted).toEqual({
+    expect(takeUsage()).toEqual({
       reads: 1 + count + 1,
       writes: 1,
       deletes: count + 1,

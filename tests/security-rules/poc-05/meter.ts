@@ -1,5 +1,6 @@
 // PoC-05 の計量（validation.md PoC-05）。Emulator は課金の回数を数えないので、SDK の呼び出しと、
-// 購読がサーバーから受け取った文書を数え、公式の課金の規則（validation.md PoC-05）で回数に直す。
+// 購読がサーバーから受け取った文書を数え、公式の課金の規則（https://firebase.google.com/docs/firestore/pricing ）で
+// 回数に直す。Rules の get()・exists() の読み取りは SDK から見えないので数えない。
 // この試験のファイルが vi.mock で firebase/firestore を instrument に差し替え、アプリの Repository の呼び出しも数える。
 import type * as Firestore from "firebase/firestore";
 
@@ -14,6 +15,7 @@ export interface Usage {
 const zero = (): Usage => ({ reads: 0, writes: 0, deletes: 0 });
 
 let usage = zero();
+let retries = 0;
 let original: FirestoreModule | undefined;
 
 function sdk(): FirestoreModule {
@@ -26,6 +28,13 @@ function sdk(): FirestoreModule {
 export function takeUsage(): Usage {
   const taken = usage;
   usage = zero();
+  return taken;
+}
+
+/** 前回の呼び出しからの、トランザクションの本体の呼び直しの回数。 */
+export function takeRetries(): number {
+  const taken = retries;
+  retries = 0;
   return taken;
 }
 
@@ -98,10 +107,11 @@ export function instrument(m: FirestoreModule): FirestoreModule {
     body: (tx: Firestore.Transaction) => Promise<T>,
     options?: Firestore.TransactionOptions,
   ): Promise<T> {
-    let last = zero();
+    let last: Usage | undefined;
     const result = await m.runTransaction(
       db,
       (tx) => {
+        if (last) retries++;
         const attempt = zero();
         last = attempt;
         const wrapped = {
@@ -131,7 +141,7 @@ export function instrument(m: FirestoreModule): FirestoreModule {
       },
       options,
     );
-    addTo(usage, { ...last, reads: 0 });
+    if (last) addTo(usage, { ...last, reads: 0 });
     return result;
   }
 
@@ -172,40 +182,76 @@ type Target = Firestore.DocumentReference | Firestore.Query;
 /**
  * 端末が開いている購読の、サーバーから受け取った文書の数。同じクエリの購読は SDK が1つにまとめるので
  * （@firebase/firestore の eventManagerListen）、端末ごとに異なるクエリを1つずつ開く。
- * 数えるのは、サーバーの結果で加わった・変わった文書（自分の未確定の書き込みは除く）と、0件の結果の1回。
- * 消された文書は課金の対象でないので、別に数える。
+ * 数えるのは、サーバーの結果で加わった・変わった文書、自分の書き込みが確定して届いた文書（値が同じでも
+ * サーバーは送る）、0件の結果の1回。消された文書は課金の対象でないので数えない。
+ * 変わって結果から外れた文書は課金の対象だが、計測する操作では起きないので数えない。
  */
 export class Listeners {
-  reads = 0;
-  removed = 0;
+  private reads = 0;
+  private waiting: number;
   private lastEventAt = Date.now();
   private readonly stops: (() => void)[] = [];
 
   constructor(targets: readonly Target[]) {
     const m = sdk();
+    this.waiting = targets.length;
     for (const target of targets) {
+      let answered = false;
+      const answer = () => {
+        if (answered) return false;
+        answered = true;
+        this.waiting--;
+        return true;
+      };
+      // 自分の書き込みで、確定を待っている文書。確定すると、値が変わらなくてもサーバーから届く。
+      const pending = new Set<string>();
       if (target.type === "document") {
         let previous: string | undefined;
         this.stops.push(
           m.onSnapshot(target, { includeMetadataChanges: true }, (s) => {
             this.lastEventAt = Date.now();
-            if (s.metadata.fromCache || s.metadata.hasPendingWrites) return;
+            if (s.metadata.hasPendingWrites) {
+              pending.add(s.ref.path);
+              return;
+            }
+            if (s.metadata.fromCache) return;
             const current = JSON.stringify(s.data() ?? null);
-            if (current !== previous) this.reads++;
+            const acknowledged = pending.delete(s.ref.path);
+            // 最初の応答は、文書がなくても1回とする。消された知らせは数えない。
+            if (
+              answer() ||
+              (s.exists() && (acknowledged || current !== previous))
+            )
+              this.reads++;
             previous = current;
           }),
         );
       } else {
-        let answered = false;
         this.stops.push(
           m.onSnapshot(target, { includeMetadataChanges: true }, (s) => {
             this.lastEventAt = Date.now();
+            for (const change of s.docChanges({ includeMetadataChanges: true }))
+              if (change.doc.metadata.hasPendingWrites)
+                pending.add(change.doc.ref.path);
             if (s.metadata.fromCache) return;
-            if (!answered && s.empty) this.reads++;
-            answered = true;
-            for (const change of s.docChanges()) {
-              if (change.type === "removed") this.removed++;
-              else if (!change.doc.metadata.hasPendingWrites) this.reads++;
+            if (answer() && s.empty) this.reads++;
+            // 値の変わった文書（キャッシュからサーバーの結果に移っただけの文書は含まない）。
+            const changed = new Set(
+              s
+                .docChanges()
+                .filter((c) => c.type !== "removed")
+                .map((c) => c.doc.ref.path),
+            );
+            for (const change of s.docChanges({
+              includeMetadataChanges: true,
+            })) {
+              const path = change.doc.ref.path;
+              if (
+                change.type === "removed" ||
+                change.doc.metadata.hasPendingWrites
+              )
+                continue;
+              if (pending.delete(path) || changed.has(path)) this.reads++;
             }
           }),
         );
@@ -217,17 +263,21 @@ export class Listeners {
   take(): number {
     const taken = this.reads;
     this.reads = 0;
-    this.removed = 0;
     return taken;
   }
 
-  /** 呼んだ後に、知らせが quietMs の間届かなくなるまで待つ。トランザクションは確定するまで知らせがない。 */
+  /**
+   * すべての購読がサーバーから一度応えた後、呼んでから知らせが quietMs の間届かなくなるまで待つ。
+   * トランザクションは確定するまで知らせがない。
+   */
   async settle(quietMs = 700): Promise<void> {
     const start = Date.now();
     for (;;) {
       const waited = Date.now() - Math.max(this.lastEventAt, start);
-      if (waited >= quietMs) return;
-      await new Promise((resolve) => setTimeout(resolve, quietMs - waited));
+      if (this.waiting === 0 && waited >= quietMs) return;
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.max(50, quietMs - waited)),
+      );
     }
   }
 
