@@ -4,10 +4,29 @@ import { enterToastLayer, leaveToastLayer } from "./toast";
 
 // Safari はボタンを押してもフォーカスを移さないので、押された要素を呼び出し元として覚える。
 let lastPressed: HTMLElement | null = null;
+let pointerLast = false;
+let marked: HTMLElement | null = null;
+
+function unmark(): void {
+  marked?.removeAttribute("data-pointer-focus");
+  marked = null;
+}
+
+// 画面のキーボードの文字や改行は、指で操作している人も打つ。
+function typesIntoField(event: KeyboardEvent): boolean {
+  const target = event.target;
+  const editable =
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable);
+  return editable && event.key !== "Escape" && event.key !== "Tab";
+}
+
 if (typeof document !== "undefined") {
   document.addEventListener(
     "pointerdown",
     (event) => {
+      pointerLast = true;
       const target = event.target;
       lastPressed =
         target instanceof Element
@@ -16,6 +35,30 @@ if (typeof document !== "undefined") {
     },
     { capture: true },
   );
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      unmark();
+      if (!typesIntoField(event)) pointerLast = false;
+    },
+    { capture: true },
+  );
+  // 印の付いた要素が消えると blur が届かないことがあるので、焦点の移動で外す。
+  document.addEventListener("focusin", (event) => {
+    if (event.target !== marked) unmark();
+  });
+}
+
+// iOS の Safari は、スクリプトで戻した焦点に指で操作した後でも :focus-visible を付ける。
+// 指で閉じたときは印を付け、base.css で枠を消す。印はキーを押すか焦点が移ったら外す。
+function returnFocus(el: HTMLElement): void {
+  unmark();
+  if (pointerLast) {
+    el.setAttribute("data-pointer-focus", "");
+    marked = el;
+  }
+  el.focus();
+  if (document.activeElement !== el) unmark();
 }
 
 function findOpener(): HTMLElement | null {
@@ -79,10 +122,9 @@ export function useModalDialog(
       active instanceof HTMLElement &&
       active !== document.body &&
       !dialog.value?.contains(active);
-    if (!focusLeft) {
-      if (opener) opener.focus();
-      else dialog.value?.blur();
-    }
+    // ブラウザが呼び出し元へ戻したときも、指で閉じたなら枠を消す。
+    if (opener && (!focusLeft || active === opener)) returnFocus(opener);
+    else if (!focusLeft) dialog.value?.blur();
     opener = null;
   }
 

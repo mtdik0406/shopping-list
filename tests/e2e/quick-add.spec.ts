@@ -99,11 +99,11 @@ test("AC-08・13 定番の候補と入力欄から追加し、同じ商品は合
     purchased: false,
   });
 
-  // 入力した文字で絞り込み、一致しなければ↑で追加する。
+  // 入力した文字で絞り込み、一致しなければ候補を出さず、↑で追加する。
   await input(page).fill("納");
   await expect(panel.getByRole("button", { name: "納豆" })).toBeVisible();
   await input(page).fill("卵");
-  await expect(panel.getByText("一致なし。↑で追加")).toBeVisible();
+  await expect(panel).toBeHidden();
   await page.getByRole("button", { name: "追加", exact: true }).click();
   await expect(page.getByText("卵 を追加")).toBeVisible();
   await expect(input(page)).toHaveValue("");
