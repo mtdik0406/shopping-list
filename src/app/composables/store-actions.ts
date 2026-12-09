@@ -1,6 +1,6 @@
 import { useActionRunner } from "./action-runner";
-import { OFFLINE_REASON } from "./connectivity";
-import { appServices } from "./services";
+import { OFFLINE_REASON } from "../providers/connectivity";
+import { appServices } from "../providers/services";
 import { deleteStore } from "@/features/stores/application/delete-store";
 import {
   addStore,

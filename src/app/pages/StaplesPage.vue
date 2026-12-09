@@ -9,10 +9,10 @@ import { shownStoreId, type StapleId } from "@/features/staples/domain/staple";
 import type { StoreId, StoreOption } from "@/features/stores/domain/store";
 import { showToast } from "@/shared/components/toast";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { useRemovalCheck } from "../providers/removal";
+import { useRemovalCheck } from "../composables/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
-import { useStapleActions } from "../providers/staple-actions";
+import { useStapleActions } from "../composables/staple-actions";
 
 const route = useRoute();
 const router = useRouter();

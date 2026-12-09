@@ -1,6 +1,6 @@
 import { useActionRunner } from "./action-runner";
-import { OFFLINE_REASON } from "./connectivity";
-import { appServices } from "./services";
+import { OFFLINE_REASON } from "../providers/connectivity";
+import { appServices } from "../providers/services";
 import type { StapleEntry } from "@/features/staples/application/staple-repository";
 import {
   addStaple,

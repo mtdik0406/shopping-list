@@ -59,10 +59,38 @@ jobs:
           key: firebase-emulators-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm run test:rules
 
+  # イメージの版を @playwright/test にそろえる。ずれるとブラウザが見つからない（Playwright の Docker の文書）。
+  playwright-image:
+    name: Playwright のイメージの版
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+      - id: version
+        run: |
+          version=$(jq -r '.devDependencies["@playwright/test"]' package.json)
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "@playwright/test の版が固定されていない: $version" >&2
+            exit 1
+          fi
+          echo "image=mcr.microsoft.com/playwright:v$version-resolute" >> "$GITHUB_OUTPUT"
+
+  # apt の取得はミラーの状態で12分を超えることがある（#181）。OS のパッケージとブラウザが入った公式イメージで実行する。
   e2e-shard:
     name: E2E（Playwright ${{ matrix.shard }}/3）
+    needs: playwright-image
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    container:
+      image: ${{ needs.playwright-image.outputs.image }}
+      # --user：公式の CI の例に合わせる。--ipc=host：Chromium のメモリ不足を避ける（Docker の文書の推奨）。
+      options: --user 1001 --ipc=host
     strategy:
       fail-fast: false
       matrix:
@@ -82,8 +110,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/firebase/emulators
-          key: firebase-emulators-${{ hashFiles('pnpm-lock.yaml') }}
-      - run: pnpm exec playwright install --with-deps --only-shell chromium webkit
+          # コンテナでは ~ と作業場所がホストと違うので、ホストで保存したキャッシュと分ける。
+          key: firebase-emulators-container-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm run test:e2e --shard=${{ matrix.shard }}/3
 
   # ブランチ保護の必須の検査はこの名前を見る。分割の数を変えても必須の検査を変えずに済む。

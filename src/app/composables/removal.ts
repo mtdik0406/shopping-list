@@ -1,5 +1,5 @@
 import { useRouter } from "vue-router";
-import { useSessionStore } from "./session";
+import { useSessionStore } from "../providers/session";
 import { isGroupMember } from "@/features/groups/domain/member-uids";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import type { ObserveError } from "@/shared/utils/observer";

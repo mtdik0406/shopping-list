@@ -3,7 +3,7 @@ import { flushPromises } from "@vue/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effectScope, nextTick, ref } from "vue";
 import { itemId, storeId, uid } from "../domain/ids";
-import { useQuickAdd } from "@/app/providers/quick-add";
+import { useQuickAdd } from "@/app/composables/quick-add";
 import type { Member } from "@/features/groups/application/member-directory";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { Nickname } from "@/features/groups/domain/nickname";

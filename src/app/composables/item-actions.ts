@@ -1,9 +1,9 @@
 import { computed, type Ref, ref, watch } from "vue";
-import { OFFLINE_REASON } from "./connectivity";
-import { appServices } from "./services";
+import { OFFLINE_REASON } from "../providers/connectivity";
+import { appServices } from "../providers/services";
 import type { ShoppingList, ShoppingListTarget } from "./shopping-list";
 import { useStapleActions } from "./staple-actions";
-import { trackCheck } from "./sync-checks";
+import { trackCheck } from "../providers/sync-checks";
 import {
   deleteListItem,
   editListItem,

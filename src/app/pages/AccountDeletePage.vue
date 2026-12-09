@@ -10,7 +10,7 @@ import {
 import ConfirmDialog from "@/shared/components/ConfirmDialog.vue";
 import { clearError, showError } from "@/shared/components/error-notice";
 import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
-import { useRemovalCheck } from "../providers/removal";
+import { useRemovalCheck } from "../composables/removal";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { nextTick, ref } from "vue";
 import { itemId, uid } from "../domain/ids";
-import { useSentAdditions } from "@/app/providers/sent-additions";
+import { useSentAdditions } from "@/app/composables/sent-additions";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 
 function item(name: string): ListItem {

@@ -1,7 +1,7 @@
 import { type Ref, ref, shallowRef, watch } from "vue";
 import { useRemovalCheck } from "./removal";
-import { appServices } from "./services";
-import { useSessionStore } from "./session";
+import { appServices } from "../providers/services";
+import { useSessionStore } from "../providers/session";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { finishPendingDeletions } from "@/features/shopping-lists/application/delete-list";
 import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
