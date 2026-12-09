@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.23
+- 版: v0.9.24
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -169,3 +169,11 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 - Spark/Blaze: https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
 - Rules String（`lower()`・`trim()`、確認日: 2026-12-05）: https://firebase.google.com/docs/reference/rules/rules.String
 - Rules and Auth（`token.email`・`email_verified`、確認日: 2026-12-05）: https://firebase.google.com/docs/rules/rules-and-auth
+- データの保持（`validation.md` PoC-04、確認日: 2026-12-08）:
+  - Google Cloud のデータ削除: https://docs.cloud.google.com/docs/security/deletion
+  - Cloud Data Processing Addendum（6.1）: https://cloud.google.com/terms/data-processing-addendum
+  - Firebase のプライバシー（Authentication の削除後の保持）: https://firebase.google.com/support/privacy
+  - Firestore PITR: https://firebase.google.com/docs/firestore/pitr
+  - Cloud Audit Logs: https://docs.cloud.google.com/logging/docs/audit
+  - Firestore の監査ログ: https://docs.cloud.google.com/firestore/native/docs/audit-logging
+  - Identity Platform の操作ログ: https://docs.cloud.google.com/identity-platform/docs/activity-logging
