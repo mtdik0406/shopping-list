@@ -22,7 +22,7 @@ function bar(sentKeys?: ReadonlySet<string>) {
 }
 
 describe("QuickAddBar（ui.md S-12）", () => {
-  it("閉じた候補は、入力しても開かず、入力欄を押すと開く", async () => {
+  it("閉じた候補は、入力しても開かず、入力欄を押すか↓で開く", async () => {
     const wrapper = bar();
     const input = wrapper.get("input");
     const suggestions = () => wrapper.find("[aria-label='スーパーの定番']");
@@ -33,6 +33,10 @@ describe("QuickAddBar（ui.md S-12）", () => {
     await input.setValue("牛");
     expect(suggestions().exists()).toBe(false);
     await input.trigger("click");
+    expect(suggestions().exists()).toBe(true);
+    await input.trigger("keydown", { key: "Escape" });
+    expect(suggestions().exists()).toBe(false);
+    await input.trigger("keydown", { key: "ArrowDown" });
     expect(suggestions().exists()).toBe(true);
     wrapper.unmount();
   });

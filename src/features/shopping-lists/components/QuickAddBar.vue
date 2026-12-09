@@ -73,7 +73,7 @@ function submit() {
     );
 }
 
-// 閉じた候補は、文字を打っても開かず、入力欄を押し直すと開く。
+// 閉じた候補は、文字を打っても開かず、入力欄を押し直すか↓で開く。
 function onInputClick() {
   if (!explainUnavailable()) panelOpen.value = true;
 }
@@ -142,6 +142,7 @@ function onFocusout(event: FocusEvent) {
         @focus="panelOpen = true"
         @click="onInputClick"
         @keydown.esc="panelOpen = false"
+        @keydown.down="panelOpen = true"
       />
       <button
         type="submit"
