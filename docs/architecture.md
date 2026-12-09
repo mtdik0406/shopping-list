@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.22
+- 版: v0.9.23
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -68,7 +68,7 @@ groups/{groupId}
 
 `users`: currentGroupId(nullまたは1件)、createdAt。アカウントの削除では文書を消す（ADR 0021）。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない。脱退・グループの削除で消す（ADR 0021）。`currentGroupId`は1利用者1グループを守るための印とする。グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
 
-`allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。利用者がFirebaseコンソールで登録し、リポジトリにはUIDを書かない。
+`allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。登録と削除の手順は`operations.md`。リポジトリにはUIDを書かない。
 
 `groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1ユーザー1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
 
@@ -120,7 +120,7 @@ Googleログインは、モバイル向けにRedirectを第一候補とし、Hos
 
 Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。グループの文書は誰も消せない（ADR 0021）。管理者の操作はadminUidで判定する。グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。`users`の文書は、所属の印がない本人だけが消せる。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
-PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。所属がなくなったと分かったとき（除外・脱退・グループの削除）は、端末の操作記録と印を消し、Firestoreの永続キャッシュも消す。永続キャッシュはFirestoreを使っている間は消せないので、読み込み直し、次の起動でFirestoreを使う前に消す。消せなければ、起動のたびに消し直す。複数のタブを開いたままのときと実機で消えるかは未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
+PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。所属がなくなったと分かったとき（除外・脱退・グループの削除）は、端末の操作記録と印を消し、Firestoreの永続キャッシュも消す。永続キャッシュはFirestoreを使っている間は消せないので、読み込み直し、次の起動でFirestoreを使う前に消す。消せなければ、起動のたびに消し直す。実機で消えるかは未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
 ## 8. 削除・ライフサイクル
 
@@ -132,8 +132,8 @@ PWAのService Workerは静的アセットを主に扱い、認証済みのFirest
 ## 9. 非機能・運用・費用
 
 - Sparkプランを優先する。課金に関わる変更（Cloud Functionsの導入を含む）は`development.md`「承認ゲート」区分1に従う。
-- Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。Sparkの上限を超えたときにサービスが止まる条件を監視する。
-- 性能: NFR-002の目標を、`validation.md` PoC-03の暫定の条件で測る。
+- Firestoreのreads/writes/deletes、同時監視、Rules内の参照、Hostingの通信量を見積もる。無料枠は無制限ではなく、一般公開後の利用量に足りるとは限らない。利用量の確認は`operations.md`。
+- 性能: NFR-002の目標を、`validation.md` P03-09の暫定の条件で測る。
 - ロギング: 認証情報、メール、招待URL、買い物の商品の具体名を、必要なくログに残さない。エラーコード・相関ID・匿名化した状態を記録することを原則とする。
 - データ保持: 履歴は手動で削除するまで保持する。バックアップとログの保持期限は`validation.md` PoC-04。Data Access 監査ログとIdentity Platformの操作ログは有効にしない。
 

@@ -5,7 +5,7 @@ import { signUp } from "./support/groups";
 import { seedList } from "./support/lists";
 import { seedStaples } from "./support/staples";
 
-// ui.md 第10章「iPhoneのキーボード」。デスクトップのブラウザはキーボードを出さないので、
+// 実機は validation.md P03-10。デスクトップのブラウザはキーボードを出さないので、
 // visualViewport を差し替えて、キーボードで見えている範囲が縮んだ・ずれたときの配置を確かめる。実機の確認は #198。
 
 let env: RulesTestEnvironment;

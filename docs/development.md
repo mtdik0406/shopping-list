@@ -1,6 +1,6 @@
 # 開発の進め方 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.26
+- 版: v0.9.28
 
 ## リポジトリ推奨構成
 
@@ -68,7 +68,7 @@ Firebase の SDK を使うのは、`features/*/infrastructure`と`shared/firebas
 ## 承認ゲート
 
 - 安全性・整合性に関わる機能は、対応するPoCがPASSするか、代替方式を人が承認するまで完成扱いにしない。Emulatorの結果だけでRISKを閉じない。
-- MVPの完成は、開発用Firebaseでの結果で判定する。本番用プロジェクトでの確認は、公開の前に行う。
+- MVPの完成は、開発用Firebaseでの結果で判定する。本番用プロジェクトでの確認は`operations.md`「公開の前の確認」。
 - 開発用Firebaseプロジェクト（Spark）は利用者が作成する。
 - AIエージェントの操作と変更を、次の3区分に分ける。複数の区分に当たるもの、または判断がつかないものは、番号の小さい区分として扱う。
 
@@ -137,19 +137,15 @@ PR本文の「判断事項」に書く。該当がなければ「判断事項：
 - 単体：商品名trim/正規化、文字数境界、数量の下限・上限（`requirements.md`第5章）と合算超過、いつもの数量（定番。いつもの数量として有効な値がリストの数量としても有効なこと）、編集による重複拒否、担当者と初期値（表示中の人）、呼び名、リスト名の初期値（購入予定日）、履歴スナップショット。
 - 統合：招待の24時間、宛先の照合、参加と取消の競合、1ユーザー1グループ、Rules拒否（呼び名の参照範囲を含む）、購入先参照削除拒否、同時商品追加、定番の同時登録、終了競合、利用中リスト削除と遅延チェック、未同期拒否。
 - E2E：ログイン、グループ作成（呼び名）、共有、入力欄と定番候補からの追加・合算・取り消し、担当者別（自分／相手／すべて）、購入チェック、買い物を終える（4つの入口）、履歴、引継ぎ、リスト削除、空/失敗状態。
-- 実機：iPhone Safari/PWAとAndroid Chrome/PWAで認証・永続化・再接続・アカウント切替・権限失効。キーボード表示時の入力欄、日本語変換確定のEnter、文字サイズ最大（ui.md 第10章）。
+- 実機：`validation.md` PoC-03 の手順で確かめる。
 - 品質を行カバレッジの数値だけで判定せず、振る舞い・境界・権限を検証する。
 - Rulesを手元で直すときは、`pnpm run test:rules:watch` を実行する。Rulesの試験の結果を左右するファイルを変えたときは、手元でも `pnpm run test:rules` を通す（Stop hookは変更に関係する試験だけを実行し、CIは全件を実行する。対象は `.claude/hooks/check-on-stop.sh`）。末尾にファイル名を付けると対象を絞れる。同時の試験の回数は `POC_REPEAT` で減らせる（CIは10回のまま）。`test:rules`・`test:rules:watch`・`test:e2e`・`dev:emulator` は、Emulatorと、アプリのサーバーを空いているポートで起動する（`scripts/with-emulator.mjs`）ので、worktreeを並行して使っても互いのサーバーに接続しない。
 
 ## デプロイ・運用
 
-- Firebaseプロジェクトは開発用と本番用に分ける。開発用へは、mainへのmergeのときにCIが自動でデプロイする（`.github/workflows/deploy-dev.yml`）。開発用のWeb設定の値はGitHubのsecretsに置き、手元では`pnpm run dev:emulator`を使う。公開の前に、最小権限の設定、RulesとIndexのレビュー、Hosting設定の承認、ドメインの確認を済ませる。
-- グループを作成できる利用者は、Firebaseコンソールで登録する（`architecture.md`第4章の`allowedCreators`）。Authenticationのユーザー一覧でUIDを確かめ、Firestoreに`allowedCreators`コレクションを作り、文書IDをそのUIDにした文書を追加する（項目は読まない）。`pnpm run dev:emulator`では、ログインの画面で選べる登録済みのアカウントを1つ用意する（`scripts/dev-emulator.mjs`）。
+- 環境・公開の前の確認・利用者の登録・利用量の確認などの手順は`operations.md`。
 - サービスアカウントキー・Refresh Token・招待URLは、ログにもリポジトリにも保存しない。
 - 公開リポジトリのため、PR本文・コミット・ADR・試験記録に利用者の実名・続柄・メールアドレス・秘密情報を書かない（「家族」「利用者B」などで表す）。
-- Sparkの利用量を、週1回、Firebaseコンソールの使用量の画面で確認する。Firestoreの読み取りが35,000/日（無料枠の70%）を超えた日があれば、対策を決める（`validation.md` PoC-05）。
-- Hostingに残す前のリリースの数は、開発用では最小の1にする（前の版に戻すときは、gitで戻してデプロイし直す）。本番用の数は公開の前に決める。設定は、FirebaseコンソールのHostingのリリース履歴の表のメニューから「Release storage settings」を開いて変える（https://firebase.google.com/docs/hosting/manage-hosting-resources ）。
-- 削除・アカウントの無効化・オフラインキャッシュは、未検証であることを示す。失敗したときに成功と表示しない。
 
 ## 文書の書き方と改訂
 
