@@ -166,8 +166,11 @@ test.describe("縦向き", () => {
 
     await input(page).click();
     await setVisualViewport(page, 280, 387);
-    await expect(page.getByRole("main").getByRole("listitem")).not.toHaveCount(
-      0,
+    // 画面全体を見えている範囲に重ねたので、担当のタブがその上端に出る。
+    await expectWithin(
+      [page.getByRole("group", { name: "担当で絞り込み" })],
+      280,
+      387,
     );
     await input(page).blur();
     await setVisualViewport(page, 667);

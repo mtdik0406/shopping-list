@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import "@fontsource/zen-maru-gothic/700.css";
-import { computed, nextTick, shallowRef, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppToast from "./shared/components/AppToast.vue";
 import ErrorNotice from "./shared/components/ErrorNotice.vue";
@@ -9,8 +17,9 @@ import AppTabBar from "./app/components/AppTabBar.vue";
 import { useKeyboardInset } from "./app/composables/keyboard-inset";
 
 const route = useRoute();
+const router = useRouter();
 // 失敗の通知は、出した画面を離れたら消す。
-useRouter().afterEach((to, from, failure) => {
+router.afterEach((to, from, failure) => {
   if (!failure && to.path !== from.path) clearError();
 });
 
@@ -29,32 +38,52 @@ const shellStyle = computed(() =>
  * 下部の入力欄を使う間は、画面全体を見えている範囲に重ね、画面の中身はその中でスクロールさせる。
  * 中身のスクロールの位置は、重ねる前と後で引き継ぐ。
  */
+const footer = useTemplateRef("footer");
+const main = useTemplateRef("main");
 const footerFocused = shallowRef(false);
 const fitted = computed(
   () => footerFocused.value && keyboard.value.visibleHeight !== undefined,
 );
-const main = useTemplateRef("main");
-let scrollBeforeFocus = 0;
 
-function onFooterFocusIn() {
-  if (!footerFocused.value) scrollBeforeFocus = window.scrollY;
-  footerFocused.value = true;
+// 焦点のある部品が消えても focusout は届かないことがあるので、見えている範囲が変わるたびにも確かめ直す。
+function syncFooterFocus() {
+  footerFocused.value = footer.value?.contains(document.activeElement) ?? false;
 }
+watch(keyboard, syncFooterFocus);
 
 function onFooterFocusOut(event: FocusEvent) {
-  const footer = event.currentTarget as HTMLElement;
-  if (!footer.contains(event.relatedTarget as Node | null)) {
-    footerFocused.value = false;
-  }
+  const next = event.relatedTarget;
+  footerFocused.value =
+    next instanceof Node && (footer.value?.contains(next) ?? false);
 }
+
+// キーボードが出ていない間の、画面のスクロールの位置。キーボードが出るときに iOS が動かした分は含めない。
+let windowScroll = 0;
+function recordWindowScroll() {
+  if (keyboard.value.visibleHeight === undefined) windowScroll = window.scrollY;
+}
+onMounted(() => {
+  window.addEventListener("scroll", recordWindowScroll, { passive: true });
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("scroll", recordWindowScroll);
+});
 
 watch(fitted, async (on) => {
   const scroller = main.value;
   if (!scroller) return;
-  const top = on ? scrollBeforeFocus : scroller.scrollTop;
+  const top = on ? windowScroll : scroller.scrollTop;
   await nextTick();
   if (on) scroller.scrollTop = top;
   else window.scrollTo(0, top);
+});
+
+// 重ねている間に画面を移ったら、次の画面は先頭から表示する。
+router.afterEach((to, from, failure) => {
+  if (failure || to.path === from.path) return;
+  if (main.value) main.value.scrollTop = 0;
+  windowScroll = 0;
+  syncFooterFocus();
 });
 </script>
 
@@ -68,9 +97,10 @@ watch(fitted, async (on) => {
     <div class="app-error"><ErrorNotice :layer="0" /></div>
     <div ref="main" class="app-main"><RouterView /></div>
     <div
+      ref="footer"
       class="app-footer"
       :class="{ 'app-footer-bare': !route.meta.tabBar }"
-      @focusin="onFooterFocusIn"
+      @focusin="syncFooterFocus"
       @focusout="onFooterFocusOut"
     >
       <div id="app-footer-action" class="app-footer-action" />
@@ -125,6 +155,9 @@ watch(fitted, async (on) => {
   height: var(--visible-height);
   min-height: 0;
   overflow: hidden;
+
+  /* フッターは、失敗の通知の行を除いた高さに収める。 */
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
 }
 
 .app-shell-fitted .app-main {
@@ -135,7 +168,7 @@ watch(fitted, async (on) => {
 .app-shell-fitted .app-footer {
   display: flex;
   flex-direction: column;
-  max-height: var(--visible-height);
+  min-height: 0;
   padding-bottom: 0;
 }
 
