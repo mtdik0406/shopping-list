@@ -218,7 +218,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 
 **実機の前の設定の確認**（2026-12-09、開発用、7dbad46 のデプロイ、読み取りのみ）：食い違いはなかった。
 
-- 認証（P02-08）：デプロイされたJSの`authDomain`はHostingの既定のドメイン（`web.app`）で、その`/__/auth/handler`は200を返した。Authenticationの承認済みドメインにそのドメインがあり、Googleのログインは有効。GoogleのOAuthクライアントのリダイレクトURIにそのドメインの`/__/auth/handler`があるか（redirect-best-practices）は未確認。
+- 認証（P02-08）：デプロイされたJSの`authDomain`はHostingの既定のドメイン（`web.app`）で、その`/__/auth/handler`は200を返した。Authenticationの承認済みドメインにそのドメインがあり、Googleのログインは有効。GoogleのOAuthクライアントのリダイレクトURIにそのドメインの`/__/auth/handler`がある（redirect-best-practices。2026-12-09、そのURIで認可のエンドポイントを開くとログインの画面に進み、登録していない`firebaseapp.com`の同じパスでは`redirect_uri_mismatch`になった）。
 - PWA：manifest・service worker・アイコンは200で配信され、`Cache-Control`は`firebase.json`のとおり（`/assets/**`は`immutable`、ほかは`no-cache`）。
 
 ## PoC-04：削除・データライフサイクル
