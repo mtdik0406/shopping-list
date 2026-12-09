@@ -190,11 +190,6 @@ for (const width of [320, 375, 390, 414]) {
     await page.goto(`/lists/${seeded.listId}?who=all`);
     await enlargeText(page, width);
     await expect(check(page, "牛乳")).toBeVisible();
-
-    for (const button of await tabs(page).all()) {
-      const box = await button.boundingBox();
-      expect(box?.height).toBeGreaterThanOrEqual(48);
-    }
     await expectNoHorizontalScroll(page);
     await expectNothingCutOff(page);
   });

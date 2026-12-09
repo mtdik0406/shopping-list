@@ -41,12 +41,8 @@ export async function expectNothingCutOff(page: Page) {
     const found: string[] = [];
     const describe = (el: Element) =>
       `${el.tagName.toLowerCase()}「${(el.getAttribute("aria-label") ?? el.textContent).trim().slice(0, 20)}」`;
-    const shown = (el: Element) => {
-      const style = getComputedStyle(el);
-      const box = el.getBoundingClientRect();
-      // 読み上げ専用の要素は 1px に縮めて隠すので除く。
-      return style.visibility !== "hidden" && box.width > 1 && box.height > 1;
-    };
+    const shown = (el: Element) =>
+      el.checkVisibility({ visibilityProperty: true });
     const hides = (value: string) => value === "hidden" || value === "clip";
     for (const el of document.querySelectorAll("body *")) {
       if (!shown(el)) continue;
@@ -62,8 +58,12 @@ export async function expectNothingCutOff(page: Page) {
       "button, a[href], input, select, textarea, [role=button]",
     )) {
       if (!shown(el)) continue;
-      // ラベルを持つチェックボックスは、ラベルも押せる領域になる。
-      const label = el instanceof HTMLInputElement ? el.labels?.[0] : undefined;
+      // チェックボックスとラジオボタンは、ラベルも押せる領域になる。
+      const label =
+        el instanceof HTMLInputElement &&
+        (el.type === "checkbox" || el.type === "radio")
+          ? el.labels?.[0]
+          : undefined;
       const box = (label ?? el).getBoundingClientRect();
       if (box.left < -0.5 || box.right > width + 0.5)
         found.push(`画面の外：${describe(el)}`);
