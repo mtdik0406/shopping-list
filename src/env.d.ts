@@ -15,3 +15,6 @@ interface ImportMeta {
 
 /** 開発用のビルド（APP_VARIANT=dev）か。vite.config.ts の define で置き換える。 */
 declare const __DEV_TIMING__: boolean;
+
+/** 画面の見出しに出すアプリの名前。開発用のビルドでは開発用と分かる名前。vite.config.ts の define で置き換える。 */
+declare const __APP_NAME__: string;

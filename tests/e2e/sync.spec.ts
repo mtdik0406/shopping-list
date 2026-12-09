@@ -235,6 +235,37 @@ test("ui.md 6.2・S-12 オフラインでは入力欄と編集シートを灰色
   });
 });
 
+test("商品を削除した後に、オフラインの帯を出さない", async ({ page }) => {
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  await page.goto(`/lists/${seeded.listId}`);
+  await expect(check(page, "牛乳")).toBeVisible();
+  // 削除の確定直後に、キャッシュだけの結果が一瞬届く。帯は1フレームで消えることがあるので、DOM に入ったことを記録する。
+  await page.evaluate(() => {
+    const seen = { offline: false };
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      if (document.body.textContent.includes("オフライン")) seen.offline = true;
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+
+  await itemBody(page, "牛乳").click();
+  const sheet = page.getByRole("dialog", { name: "商品を編集" });
+  await sheet.getByRole("button", { name: "商品を削除" }).click();
+  await sheet.getByRole("button", { name: "削除する" }).click();
+  await expect(check(page, "牛乳")).toHaveCount(0);
+
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { seen: { offline: boolean } }).seen.offline,
+    ),
+  ).toBe(false);
+});
+
 test("ADR 0022 開いているタブの起動は、ほかのタブから見え、閉じると見えなくなる", async ({
   page,
   context,
