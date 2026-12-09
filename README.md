@@ -14,7 +14,7 @@
 - 買い物を終えたリストを履歴に残し、残った商品を次のリストへ引き継ぐ
 - オフラインでも、保存済みのリストを見てチェックを付けられる
 
-MVPを開発中。目的・提供価値・中核機能は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と [docs/validation.md](docs/validation.md) にある。
+目的・提供価値・中核機能は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と [docs/validation.md](docs/validation.md) にある。
 
 ## 必要なもの
 
@@ -66,10 +66,10 @@ firebase.json    Firebase（Hosting・Emulator）の設定
 
 [docs/README.md](docs/README.md) に、文書の一覧と、どの事実をどこに書くかをまとめている。
 
-## 開発への参加
+## 開発の進め方
 
 進め方・承認ゲート・PRの運用は [docs/development.md](docs/development.md)、AIエージェントへの指示は [AGENTS.md](AGENTS.md) にある。
 
 ## ライセンス
 
-ライセンスは付けていない。
+[MIT License](LICENSE)
