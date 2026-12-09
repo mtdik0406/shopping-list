@@ -1,3 +1,4 @@
+import { withPadding } from "../../../.storybook/decorators";
 import { argRef } from "../../../.storybook/args";
 import preview from "../../../.storybook/preview";
 import AppTextField from "./AppTextField.vue";
@@ -13,11 +14,7 @@ const meta = preview.meta({
     },
     template: '<AppTextField v-bind="args" v-model="value" />',
   }),
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
 });
 
 export const Empty = meta.story();
