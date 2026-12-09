@@ -168,8 +168,9 @@ function onFocusout(event: FocusEvent) {
   background: var(--color-surface);
 }
 
+/* キーボードで見えている範囲が狭いときは、その半分に収め、残りに入力欄を置く。--visible-height は App.vue が置く。 */
 .panel {
-  max-height: 236px;
+  max-height: min(236px, calc(var(--visible-height, 100dvh) / 2));
   padding: var(--space-1) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--color-separator);
   overflow-y: auto;

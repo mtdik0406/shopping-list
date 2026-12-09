@@ -1,16 +1,28 @@
 <script setup lang="ts">
 import "@fontsource/zen-maru-gothic/700.css";
+import { computed, useTemplateRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AppToast from "./shared/components/AppToast.vue";
 import ErrorNotice from "./shared/components/ErrorNotice.vue";
 import { clearError } from "./shared/components/error-notice";
 import AppTabBar from "./app/components/AppTabBar.vue";
+import { useKeyboardInset } from "./app/composables/keyboard-inset";
 
 const route = useRoute();
 // 失敗の通知は、出した画面を離れたら消す。
 useRouter().afterEach((to, from, failure) => {
   if (!failure && to.path !== from.path) clearError();
 });
+
+const keyboard = useKeyboardInset(useTemplateRef("layoutViewport"));
+const footerStyle = computed(() =>
+  keyboard.value.visibleHeight === undefined
+    ? undefined
+    : {
+        "--keyboard-inset": `${String(keyboard.value.inset)}px`,
+        "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
+      },
+);
 </script>
 
 <template>
@@ -18,13 +30,21 @@ useRouter().afterEach((to, from, failure) => {
     <!-- 画面の失敗は、どの画面でも同じ場所（画面の上）に出す。モーダルの中の失敗は、そのモーダルに出す。 -->
     <div class="app-error"><ErrorNotice :layer="0" /></div>
     <RouterView />
-    <div class="app-footer" :class="{ 'app-footer-bare': !route.meta.tabBar }">
+    <div
+      class="app-footer"
+      :class="{
+        'app-footer-bare': !route.meta.tabBar,
+        'app-footer-lifted': footerStyle !== undefined,
+      }"
+      :style="footerStyle"
+    >
       <div id="app-footer-action" class="app-footer-action" />
       <AppToast :layer="0" />
       <!-- 画面の下に固定する入力欄（買い物画面の QuickAddBar）。トーストはその直上に出る。 -->
       <div id="app-footer-bar" />
       <AppTabBar v-if="route.meta.tabBar" />
     </div>
+    <div ref="layoutViewport" class="layout-viewport" aria-hidden="true" />
   </div>
 </template>
 
@@ -59,5 +79,24 @@ useRouter().afterEach((to, from, failure) => {
 
 .app-footer-bare {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+/*
+ * 下部の入力欄を使っている間は、キーボードに隠れないよう、見えている範囲の下端に置く。
+ * ほかの画面の入力でキーボードを出したときは、下部タブを持ち上げない。
+ */
+.app-footer-lifted:focus-within {
+  bottom: var(--keyboard-inset);
+  padding-bottom: 0;
+}
+
+.layout-viewport {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 </style>
