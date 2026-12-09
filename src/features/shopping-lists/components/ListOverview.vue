@@ -59,12 +59,14 @@ function create() {
   }
   emit("create");
 }
+
+const appName = __APP_NAME__;
 </script>
 
 <template>
   <main class="list-overview">
     <p class="list-overview-date">{{ formatCalendarDate(props.today) }}</p>
-    <h1 class="list-overview-title">買い物リスト</h1>
+    <h1 class="list-overview-title">{{ appName }}</h1>
     <slot name="status" />
     <div class="list-overview-tabs" role="group" aria-label="リストの種類">
       <button

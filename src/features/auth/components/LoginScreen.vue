@@ -2,11 +2,13 @@
 import AppButton from "@/shared/components/AppButton.vue";
 
 defineEmits<{ signIn: [] }>();
+
+const appName = __APP_NAME__;
 </script>
 
 <template>
   <main class="login">
-    <h1 class="login-title">買い物リスト</h1>
+    <h1 class="login-title">{{ appName }}</h1>
     <AppButton variant="primary" @click="$emit('signIn')">
       Googleでログイン
     </AppButton>
