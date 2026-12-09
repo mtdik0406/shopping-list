@@ -1,6 +1,6 @@
 # 技術検証計画と判定台帳 — 家族共有型・買い物リストPWA
 
-- 版: v0.9.18
+- 版: v0.9.19
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - **実行状態：PoC-02、PoC-01（段階1・段階2）、PoC-04のうち、Emulatorで確かめられる項目だけを実施した。ほかのPoCは未実施。テストの成功、費用0円は保証しない。30日以内の削除は、基盤の仕様により達成できない（PoC-04）。**
 - 共通原則: Emulatorの結果は実機の挙動を証明しない。Firebaseの公式の仕様の記述だけで、アプリ固有の競合・削除処理を合格にしない。
@@ -232,7 +232,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 - アカウントの削除：
   - Firestore：`PASS`。一般メンバーは脱退の後、管理者はグループの削除の後にだけ`users`を消せ、呼び名と`users`は残らない。
   - Authentication：Auth Emulatorで、削除するとアカウントが消え、同じ端末はトークンを更新できないことを確かめた。再認証の要求（ログインからの経過時間を作れない）は`NOT_RUN`。画面が削除の前にログインし直しを求めることは、PoC-03 P03-16 で確かめる。
-- 所属がなくなった端末のデータ：Emulator（Chromium・WebKit）で、外された（開いている間・閉じている間）・抜けた後に、Firestoreの永続キャッシュ（IndexedDB）に商品名が残らなかった（`PASS`、2026-12-08、`tests/e2e/members.spec.ts`）。グループの削除の後と、複数のタブを開いたままのときは`NOT_RUN`。実機はPoC-03。
+- 所属がなくなった端末のデータ：Emulator（Chromium・WebKit）で、外された（開いている間・閉じている間）・抜けた後に、Firestoreの永続キャッシュ（IndexedDB）に商品名が残らなかった（`PASS`、2026-12-08、`tests/e2e/members.spec.ts`）。グループの削除の後（ほかのメンバーの端末が開いている間・閉じている間）も残らなかった（`PASS`、2026-12-09、`tests/e2e/deletion.spec.ts`）。複数のタブを開いたままのときは`NOT_RUN`。実機はPoC-03。
 - 保持仕様（公式資料、2026-12-08 確認）：
   - Google Cloud のデータ削除：稼働中のシステムからはおおむね2か月、バックアップからは6か月以内（最長約180日）で消す。30日以内とは書かれていない（https://docs.cloud.google.com/docs/security/deletion 、Cloud Data Processing Addendum 6.1 https://cloud.google.com/terms/data-processing-addendum ）。
   - Firebase Authentication：利用者の削除後、稼働中のシステムとバックアップから180日以内に消す。ログの IP アドレスは数週間保持する（https://firebase.google.com/support/privacy ）。
@@ -275,7 +275,7 @@ Spark+Web SDKだけで安全に成立しない場合は、代替設計を人間�
 | 04     | 画面反映1秒目標                                | 03       | 開発用Firebase・実機：NOT_RUN／本番：NOT_RUN                                                                                                       | 条件付実測                                                         |
 | 05     | Spark無料運用                                  | 05       | NOT_RUN                                                                                                                                            | 使用量見積/監視/課金承認                                           |
 | 06     | アカウント削除・30日目標                       | 04       | Emulator：Firestore PASS／30日目標：FAIL（NFR-006 の制約）／開発用Firebase・実機：NOT_RUN／本番：NOT_RUN／削除の前のIDトークン：受け入れ（PoC-04） | データ/ログ保持確認                                                |
-| 07     | 権限剥奪・キャッシュ                           | 02/03/04 | PoC-02・04 Emulator：PASS（グループの削除の後と複数のタブでの端末のデータの消去は NOT_RUN）／開発用Firebase・実機：NOT_RUN／本番：NOT_RUN          | サーバー拒否/再接続時無効化                                        |
+| 07     | 権限剥奪・キャッシュ                           | 02/03/04 | PoC-02・04 Emulator：PASS（複数のタブでの端末のデータの消去は NOT_RUN）／開発用Firebase・実機：NOT_RUN／本番：NOT_RUN                              | サーバー拒否/再接続時無効化                                        |
 | 08     | 定番商品の同時登録・名称変更・購入先変更の重複 | 01       | Emulator：PASS／開発用Firebase・実機：試さない（同時の操作は受け入れ。PoC-01）／本番：NOT_RUN                                                      | 重複0件/拒否通知                                                   |
 | 09     | 利用中リストの削除と遅延操作                   | 01/04    | PoC-01 Emulator：PASS／開発用Firebase・実機：NOT_RUN／本番：NOT_RUN／PoC-04：P01-08による                                                          | 削除後更新0件/残存0件/通知                                         |
 | 10     | Web SDK+Rulesのグループライフサイクル          | 02/04    | PoC-02・04 Emulator：PASS／開発用Firebase・実機：NOT_RUN／本番：NOT_RUN／本番での同時の操作：受け入れ（PoC-02）                                    | 参加と取消の競合/招待の一意性/参加成立時の無効化/再割当/削除完了性 |
