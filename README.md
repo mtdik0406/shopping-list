@@ -66,10 +66,6 @@ firebase.json    Firebase（Hosting・Emulator）の設定
 
 [docs/README.md](docs/README.md) に、文書の一覧と、どの事実をどこに書くかをまとめている。
 
-## 開発の進め方
-
-進め方・承認ゲート・PRの運用は [docs/development.md](docs/development.md)、AIエージェントへの指示は [AGENTS.md](AGENTS.md) にある。
-
 ## ライセンス
 
 [MIT License](LICENSE)
