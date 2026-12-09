@@ -23,6 +23,8 @@ import { OFFLINE_REASON, useOffline } from "../providers/connectivity";
 import { useItemActions } from "../composables/item-actions";
 import { useListActions } from "../composables/list-actions";
 import { useQuickAdd } from "../composables/quick-add";
+import { isSavedList } from "../providers/prefetch";
+import { measureListShown } from "../providers/render-timing";
 import { useSessionStore } from "../providers/session";
 import { useShoppingList } from "../composables/shopping-list";
 import {
@@ -55,6 +57,11 @@ const unsentIds = computed(() => unsentItems(listId.value));
 const shoppingList = useShoppingList(target, offline);
 const { members, stores, staples, store, state, readyList, activeList } =
   shoppingList;
+// 保存済みかは、開いた時点で決める。開くと保存済みになる。
+if (__DEV_TIMING__)
+  measureListShown(listId.value, isSavedList(viewerUid, listId.value), () =>
+    state.value.type === "ready" ? state.value.items : undefined,
+  );
 
 const viewKey = computed(() =>
   resolveViewKey(route.query.who, shoppingList.partnerUid.value),

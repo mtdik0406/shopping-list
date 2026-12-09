@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, defineAsyncComponent, onBeforeUnmount, ref } from "vue";
 import { useRouter } from "vue-router";
 import type {
   GroupOverview,
@@ -20,6 +20,10 @@ import { useSessionStore } from "../providers/session";
 
 const session = useSessionStore();
 const router = useRouter();
+// 開発用のビルドだけに含める（validation.md PoC-03）。
+const RenderTimingLink = __DEV_TIMING__
+  ? defineAsyncComponent(() => import("../components/RenderTimingLink.vue"))
+  : undefined;
 
 const overview = ref<GroupOverview>();
 const members = ref<readonly Member[]>();
@@ -117,7 +121,9 @@ function logout() {
     @logout="confirmingLogout = true"
     @delete-account="router.push({ name: 'account-delete' })"
     @data="router.push({ name: 'data' })"
-  />
+  >
+    <component :is="RenderTimingLink" v-if="RenderTimingLink" />
+  </SettingsScreen>
   <NicknameSheet
     v-model:open="editingNickname"
     :current="nickname ?? ''"

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
@@ -28,7 +29,18 @@ const appName = variant === "dev" ? "買い物リスト（開発）" : "買い�
 const appShortName = variant === "dev" ? "開発 買い物リスト" : "買い物リスト";
 const TITLE = /<title>[^<]*<\/title>/;
 
+// 画面反映の時間の計測（validation.md PoC-03）は開発用のビルドだけに含める。本番用のビルドに、次のファイルのコードが
+// 入っていたら失敗にする。ファイルの名前が変わると確かめが空振りするので、ないときも失敗にする。
+const devTiming = variant === "dev";
+const DEV_TIMING_SOURCES = [
+  "src/app/providers/render-timing.ts",
+  "src/app/pages/RenderTimingPage.vue",
+  "src/app/components/RenderTimingLink.vue",
+  "src/features/shopping-lists/domain/render-timing.ts",
+].map((source) => fileURLToPath(new URL(`./${source}`, import.meta.url)));
+
 export default defineConfig({
+  define: { __DEV_TIMING__: JSON.stringify(devTiming) },
   server: authEmulatorProxy,
   preview: authEmulatorProxy,
   plugins: [
@@ -38,6 +50,25 @@ export default defineConfig({
       transformIndexHtml(html) {
         if (!TITLE.test(html)) throw new Error("index.html に <title> がない");
         return html.replace(TITLE, `<title>${appName}</title>`);
+      },
+    },
+    {
+      name: "dev-timing-excluded",
+      apply: "build",
+      generateBundle(_, bundle) {
+        if (devTiming) return;
+        for (const source of DEV_TIMING_SOURCES)
+          if (!existsSync(source)) this.error(`${source} がない`);
+        for (const file of Object.values(bundle))
+          if (file.type === "chunk")
+            for (const [id, module] of Object.entries(file.modules))
+              if (
+                DEV_TIMING_SOURCES.includes(id.split("?")[0] ?? "") &&
+                module.renderedLength > 0
+              )
+                this.error(
+                  `本番用のビルドに開発用の計測が入っている：${file.fileName}（${id}）`,
+                );
       },
     },
     VitePWA({

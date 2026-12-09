@@ -8,6 +8,7 @@ import {
   prefetchWhileMember,
   useSessionStore,
 } from "./app/providers/session";
+import { installRenderTiming } from "./app/providers/render-timing";
 import { router } from "./app/router";
 import "./shared/styles/tokens.css";
 import "./shared/styles/base.css";
@@ -17,3 +18,4 @@ createApp(App).use(pinia).use(router).mount("#app");
 prefetchWhileMember(useSessionStore(pinia));
 followForgettingElsewhere();
 registerServiceWorker(registerSW);
+if (__DEV_TIMING__) installRenderTiming();
