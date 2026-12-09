@@ -45,6 +45,9 @@ export const Default = meta.story();
 
 export const Typed = meta.story({ args: { text: "牛" } });
 
+/** 追加を送り、まだリストに届いていない定番は候補に出さない。 */
+export const Sent = meta.story({ args: { sentKeys: new Set(["牛乳"]) } });
+
 export const WithError = meta.story({
   args: { text: "牛乳", error: "追加できませんでした" },
 });

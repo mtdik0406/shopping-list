@@ -1,14 +1,11 @@
+import { withPadding } from "../../../../.storybook/decorators";
 import preview from "../../../../.storybook/preview";
 import MemberAvatar from "./MemberAvatar.vue";
 
 const meta = preview.meta({
   title: "買い物リスト/MemberAvatar",
   component: MemberAvatar,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { label: { type: "self" } },
 });
 

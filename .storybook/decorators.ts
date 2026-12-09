@@ -11,3 +11,8 @@ export const withScreenToast: Decorator = (story) => ({
     </div>
   `,
 });
+
+export const withPadding: Decorator = (story) => ({
+  components: { story },
+  template: '<div style="padding: var(--space-4)"><story /></div>',
+});

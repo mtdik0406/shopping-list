@@ -1,3 +1,4 @@
+import { withPadding } from "../../../.storybook/decorators";
 import preview from "../../../.storybook/preview";
 import StoreIcon from "./StoreIcon.vue";
 import { STORE_ICONS } from "./store-icons";
@@ -5,11 +6,7 @@ import { STORE_ICONS } from "./store-icons";
 const meta = preview.meta({
   title: "共通部品/StoreIcon",
   component: StoreIcon,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { iconKey: "cart" },
 });
 

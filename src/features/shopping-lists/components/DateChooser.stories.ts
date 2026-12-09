@@ -1,3 +1,4 @@
+import { withPadding } from "../../../../.storybook/decorators";
 import { argRef } from "../../../../.storybook/args";
 import preview from "../../../../.storybook/preview";
 import DateChooser from "./DateChooser.vue";
@@ -7,11 +8,7 @@ const today = { year: 2026, month: 12, day: 9 };
 const meta = preview.meta({
   title: "買い物リスト/DateChooser",
   component: DateChooser,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { today, modelValue: { year: 2026, month: 12, day: 10 } },
   render: (args) => ({
     components: { DateChooser },

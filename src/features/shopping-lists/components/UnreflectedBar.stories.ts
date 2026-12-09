@@ -1,3 +1,4 @@
+import { withPadding } from "../../../../.storybook/decorators";
 import preview from "../../../../.storybook/preview";
 import UnreflectedBar from "./UnreflectedBar.vue";
 import type { UnreflectedCheck } from "../domain/unreflected";
@@ -11,11 +12,7 @@ const checks: UnreflectedCheck[] = [
 const meta = preview.meta({
   title: "買い物リスト/UnreflectedBar",
   component: UnreflectedBar,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { checks },
 });
 

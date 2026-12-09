@@ -1,3 +1,4 @@
+import { withPadding } from "../../../.storybook/decorators";
 import { argRef } from "../../../.storybook/args";
 import preview from "../../../.storybook/preview";
 import StoreChoice from "./StoreChoice.vue";
@@ -12,11 +13,7 @@ const stores = [
 const meta = preview.meta({
   title: "共通部品/StoreChoice",
   component: StoreChoice,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { label: "購入先", stores, modelValue: "s1" },
   render: (args) => ({
     components: { StoreChoice },

@@ -1,14 +1,11 @@
+import { withPadding } from "../../../../.storybook/decorators";
 import preview from "../../../../.storybook/preview";
 import ListCard from "./ListCard.vue";
 
 const meta = preview.meta({
   title: "買い物リスト/ListCard",
   component: ListCard,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: {
     name: "12月10日（木）",
     storeName: "スーパー",

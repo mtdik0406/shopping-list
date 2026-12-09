@@ -1,3 +1,4 @@
+import { withPadding } from "../../../../.storybook/decorators";
 import preview from "../../../../.storybook/preview";
 import SyncStatus from "./SyncStatus.vue";
 import type { SyncRecord, SyncState } from "../domain/sync-record";
@@ -36,11 +37,7 @@ function record(
 const meta = preview.meta({
   title: "買い物リスト/SyncStatus",
   component: SyncStatus,
-  decorators: [
-    () => ({
-      template: '<div style="padding: var(--space-4)"><story /></div>',
-    }),
-  ],
+  decorators: [withPadding],
   args: { state: idle },
 });
 
