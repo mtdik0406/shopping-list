@@ -1,6 +1,6 @@
 # アーキテクチャ — 家族共有型・買い物リストPWA
 
-- 版: v0.9.24
+- 版: v0.9.25
 - 状態: **PoCの実施状況は`validation.md`。実装可能性を保証しない**
 - 上位の文書: `product.md`、`requirements.md`、`acceptance.md`
 - 要件との関係: 要件と食い違うときは要件を優先する。要件を変えるときは`development.md`「承認ゲート」に従う。
@@ -74,7 +74,7 @@ groups/{groupId}
 
 `invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件以下に保つ（ADR 0010）。Googleメールの取得方法とプロフィール変更時の扱いも検証。
 
-`stores`: name（前後の空白を除いて保存する）、iconKey（12種の識別子：cart/pill/bread/fish/veg/home/tool/shirt/cafe/gift/store/book、未設定はnull＝store表示。FR-011）、revision（参照を作るたびに1つ進める）。名前の重複の判定は`requirements.md`第5章に従い、名前のSHA-256を文書IDにした索引 `storeNames/{key}`（storeId）で一意にする。リスト・定番商品が参照する購入先の削除は拒否する。Rulesはクエリで参照の不在を確かめられないので、削除はトランザクションで購入先を読んでから参照をクエリで探し、参照を作る書き込みは購入先の`revision`を進める。購入先の削除でRulesが確かめられない点と、それにより残るリスクはADR 0013。
+`stores`: name（前後の空白を除いて保存する）、iconKey（アイコンの識別子。値は`src/shared/components/store-icons.ts`、未設定はnull＝store表示。FR-011）、revision（参照を作るたびに1つ進める）。名前の重複の判定は`requirements.md`第5章に従い、名前のSHA-256を文書IDにした索引 `storeNames/{key}`（storeId）で一意にする。リスト・定番商品が参照する購入先の削除は拒否する。Rulesはクエリで参照の不在を確かめられないので、削除はトランザクションで購入先を読んでから参照をクエリで探し、参照を作る書き込みは購入先の`revision`を進める。購入先の削除でRulesが確かめられない点と、それにより残るリスクはADR 0013。
 
 `staples`: storeId、name、nameKey、usualQty（範囲と既定値は`requirements.md`第5章。FR-013）。文書IDは `storeId + '/' + nameKey` のSHA-256とし、同じ購入先で正規化後の名前が同じ定番を2件にしない（ADR 0012）。名称変更・購入先変更でIDが変わるときは、新しいIDの文書へ移す。担当者は持たない。購入先ごとに定番を選んでリストへ追加できる（追加時の数量の初期値＝usualQty）。定番を変更・削除しても、リストに追加済みの商品は変わらない。リストの商品からの定番登録（FR-036）はusualQty=1で作成する。
 
