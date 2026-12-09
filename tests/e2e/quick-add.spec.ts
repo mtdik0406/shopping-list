@@ -11,12 +11,12 @@ import {
   itemDoc,
   listDoc,
   memberDoc,
-  stapleDoc,
   storeDoc,
 } from "../support/firestore/documents";
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
 import { signUp } from "./support/groups";
+import { seedStaples } from "./support/staples";
 
 let env: RulesTestEnvironment;
 
@@ -49,16 +49,11 @@ async function setUp(page: Page) {
   const listId = randomAutoId();
   await setAsAdmin(env, p.store(store), storeDoc("スーパー"));
   await setAsAdmin(env, p.store(drugstore), storeDoc("ドラッグストア"));
-  for (const [storeId, name, usualQty] of [
-    [store, "牛乳", 2],
-    [store, "納豆", 1],
-    [drugstore, "シャンプー", 1],
-  ] as const)
-    await setAsAdmin(
-      env,
-      p.staple(await sha256Hex(`${storeId}/${name}`)),
-      stapleDoc({ storeId, name, nameKey: name, usualQty }),
-    );
+  await seedStaples(env, groupId, [
+    { storeId: store, name: "牛乳", usualQty: 2 },
+    { storeId: store, name: "納豆", usualQty: 1 },
+    { storeId: drugstore, name: "シャンプー", usualQty: 1 },
+  ]);
   await setAsAdmin(env, p.list(listId), listDoc("11月23日（月）", store));
   await page.goto(`/lists/${listId}`);
   await expect(page.getByText("商品なし")).toBeVisible();
