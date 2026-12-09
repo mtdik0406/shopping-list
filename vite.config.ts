@@ -20,7 +20,7 @@ const authEmulatorProxy = authEmulator
     }
   : {};
 
-// 開発用プロジェクトへのデプロイ（deploy-dev.yml）では、ホーム画面とタブで本番用と見分けられる名前にする。
+// 開発用プロジェクトへのデプロイ（deploy-dev.yml）では、ホーム画面・タブ・画面の見出しで本番用と見分けられる名前にする。
 // ホーム画面の名前は端末が末尾を切ることがあるので、見分ける語を先頭に置く。
 const variant = process.env.APP_VARIANT ?? "";
 if (variant !== "" && variant !== "dev")
@@ -41,7 +41,10 @@ const DEV_TIMING_SOURCES = [
 ].map((source) => fileURLToPath(new URL(`./${source}`, import.meta.url)));
 
 export default defineConfig({
-  define: { __DEV_TIMING__: JSON.stringify(devTiming) },
+  define: {
+    __APP_NAME__: JSON.stringify(appName),
+    __DEV_TIMING__: JSON.stringify(devTiming),
+  },
   server: authEmulatorProxy,
   preview: authEmulatorProxy,
   plugins: [
