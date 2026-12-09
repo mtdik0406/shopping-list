@@ -33,15 +33,8 @@ const keyboard = useKeyboardInset(useTemplateRef("layoutViewport"));
  */
 const footer = useTemplateRef("footer");
 const footerHeight = useElementHeight(footer);
-const toast = useTemplateRef("toast");
-const toastHeight = useElementHeight(computed(() => toast.value?.box ?? null));
 const shellStyle = computed(() => ({
   "--app-footer-height": `${String(footerHeight.value)}px`,
-  // トーストは入力欄との間を空けて出す（AppToast）。
-  "--app-toast-cover":
-    toastHeight.value > 0
-      ? `calc(${String(toastHeight.value)}px + var(--space-2))`
-      : "0px",
   ...(keyboard.value.visibleHeight === undefined
     ? {}
     : {
@@ -114,7 +107,7 @@ router.afterEach((to, from, failure) => {
       @focusout="onFooterFocusOut"
     >
       <div id="app-footer-action" class="app-footer-action" />
-      <AppToast ref="toast" :layer="0" />
+      <AppToast :layer="0" />
       <!-- 画面の下に固定する入力欄（買い物画面の QuickAddBar）。トーストはその直上に出る。 -->
       <div id="app-footer-bar" class="app-footer-bar" />
       <AppTabBar v-if="route.meta.tabBar" />
@@ -139,14 +132,9 @@ router.afterEach((to, from, failure) => {
   padding: 0;
 }
 
-/*
- * 画面の中身のうち、下に固定したフッターとその上のトーストに隠れる高さ。行を見える位置まで動かすときに使う。
- * トーストを出している間は、末尾の行もトーストの上まで動かせるよう、その高さだけ中身の下を空ける。
- */
+/* 画面の中身のうち、下に固定したフッターに隠れる高さ。行を見える位置まで動かすときに使う。 */
 .app-main {
-  --app-footer-cover: calc(var(--app-footer-height) + var(--app-toast-cover));
-
-  padding-bottom: var(--app-toast-cover);
+  --app-footer-cover: var(--app-footer-height);
 }
 
 .app-footer {
@@ -181,7 +169,7 @@ router.afterEach((to, from, failure) => {
 }
 
 .app-shell-fitted .app-main {
-  --app-footer-cover: var(--app-toast-cover);
+  --app-footer-cover: 0px;
 
   min-height: 0;
   overflow-y: auto;

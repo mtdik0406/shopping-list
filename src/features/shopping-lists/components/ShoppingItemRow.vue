@@ -90,7 +90,9 @@ const checkLabel = computed(() =>
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   scroll-margin-top: calc(var(--row-scroll-margin-top, 0px) + var(--space-2));
-  scroll-margin-bottom: calc(var(--app-footer-cover, 0px) + var(--space-2));
+  scroll-margin-bottom: calc(
+    var(--app-footer-cover, 0px) + var(--toast-space, 0px) + var(--space-2)
+  );
 }
 
 .row-done {

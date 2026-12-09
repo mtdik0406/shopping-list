@@ -164,21 +164,16 @@ watch(
     unrevealed = flash?.itemId;
     reveal();
   },
+  { flush: "post" },
 );
 watch(() => ready.value?.items, reveal, { flush: "post" });
 
 function reveal() {
-  const id = unrevealed;
-  if (id === undefined) return;
-  // 同時に出るトーストの高さは、次の描画で測られて余白に入るので、その後の描画の前に動かす。
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      const row = root.value?.querySelector(`[data-item-id="${id}"]`);
-      if (!row || unrevealed !== id) return;
-      unrevealed = undefined;
-      row.scrollIntoView({ block: "nearest" });
-    });
-  });
+  if (unrevealed === undefined) return;
+  const row = root.value?.querySelector(`[data-item-id="${unrevealed}"]`);
+  if (!row) return;
+  unrevealed = undefined;
+  row.scrollIntoView({ block: "nearest" });
 }
 
 function assigneeOf(item: ListItem) {
@@ -371,8 +366,11 @@ function assigneeOf(item: ListItem) {
 </template>
 
 <style scoped>
+/* 入力欄の上に出るトースト（1行、取り消し付き）の高さ。末尾の行も、トーストに隠れない位置まで動かせるよう、その分を空ける。 */
 .shopping {
-  padding: 0 var(--space-4) var(--space-6);
+  --toast-space: calc(var(--tap-min) + var(--space-4));
+
+  padding: 0 var(--space-4) calc(var(--toast-space) + var(--space-2));
 }
 
 .top {

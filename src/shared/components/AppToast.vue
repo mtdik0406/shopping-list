@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue";
+import { computed } from "vue";
 import { currentToast, dismissToast, toastLayer } from "./toast";
 
 const props = defineProps<{
@@ -10,10 +10,6 @@ const props = defineProps<{
 }>();
 
 const active = computed(() => props.layer === toastLayer.value);
-
-// 下部のトーストは画面の中身に重なるので、呼び出し側がその高さを測れるようにする。
-const box = useTemplateRef<HTMLElement>("box");
-defineExpose({ box });
 
 // 押したときに入力欄からフォーカスを移さない。移すと買い物画面の候補が閉じて、押す前にトーストの位置がずれる。
 function runAction(): void {
@@ -34,7 +30,7 @@ function runAction(): void {
     }"
     role="status"
   >
-    <div v-if="currentToast" :key="currentToast.id" ref="box" class="toast">
+    <div v-if="currentToast" :key="currentToast.id" class="toast">
       <span class="toast-message">{{ currentToast.message }}</span>
       <button
         v-if="currentToast.action"
