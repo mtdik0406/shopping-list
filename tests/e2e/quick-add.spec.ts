@@ -219,6 +219,72 @@ test("Enter を続けて押しても、1回だけ追加する", async ({ page })
   expect(await s.item("卵")).toMatchObject({ quantity: 1 });
 });
 
+// 変換中の keydown にアプリが反応して追加する退行を捕まえる。CDP では、変換中の Enter を文字付きで送るとフォームを送信するので、
+// 変換中はフォームを送信しないというブラウザの振る舞いは確かめられない。WebKit では変換中の入力を起こせない（どちらも実機は PoC-03 P03-10）。
+test("日本語の変換を確定する Enter では追加しない", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "変換中の入力は CDP で起こす");
+  await setUp(page);
+  await page.evaluate(() => {
+    const added: string[] = [];
+    Object.assign(window, { addedToasts: added });
+    const collect = (text: string | null) => {
+      for (const match of (text ?? "").matchAll(/\S+ を追加/g))
+        added.push(match[0]);
+    };
+    new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "characterData") collect(record.target.textContent);
+        for (const node of record.addedNodes) collect(node.textContent);
+      }
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+  });
+
+  // 変換中の入力は入力欄の値に入らないので、変換中の Enter で追加するなら「納豆」を追加する。
+  // 追加を送ると、その定番は候補から消える。
+  await input(page).fill("納豆");
+  const panel = page.getByRole("region", { name: "スーパーの定番" });
+  const natto = panel.getByRole("button", { name: "納豆" });
+  await expect(natto).toBeVisible();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", {
+    text: "まき",
+    selectionStart: 2,
+    selectionEnd: 2,
+  });
+  // 変換中の Enter は、文字を伴わない keyCode 229・isComposing の keydown になる。
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+  });
+  await expect(natto).toBeVisible();
+  await cdp.send("Input.insertText", { text: "巻き" });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+  });
+  await expect(input(page)).toHaveValue("納豆巻き");
+
+  await input(page).press("Enter");
+  await expect(page.getByText("納豆巻き を追加")).toBeVisible();
+  await expect(rows(page)).toHaveText(named("納豆巻き"));
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { addedToasts: string[] }).addedToasts,
+    ),
+  ).toEqual(["納豆巻き を追加"]);
+});
+
 test("P01-10 相手が後から変えた商品は取り消さず、理由を出す", async ({
   page,
 }) => {

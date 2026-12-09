@@ -17,6 +17,7 @@ import { signUp } from "./support/groups";
 import {
   enlargeText,
   expectNoHorizontalScroll,
+  expectNothingCutOff,
   openMore,
 } from "./support/screens";
 
@@ -150,7 +151,7 @@ test("一覧を開いている間に除外されると、S-35 を出す（ADR 00
 });
 
 for (const width of [320, 375, 390, 414]) {
-  test(`画面幅 ${String(width)}px・文字200%で、一覧と作成のシートに横スクロールがない`, async ({
+  test(`画面幅 ${String(width)}px・文字200%で、一覧と作成のシートに横スクロールがなく、一覧の文言と押せる領域が欠けない`, async ({
     page,
   }) => {
     await signInWithStores(page);
@@ -160,6 +161,7 @@ for (const width of [320, 375, 390, 414]) {
     await enlargeText(page, width);
     await expect(cards(page)).toHaveCount(1);
     await expectNoHorizontalScroll(page);
+    await expectNothingCutOff(page);
 
     await createButton(page).click();
     const sheet = page.getByRole("dialog", { name: "リストを作成" });
