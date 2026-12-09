@@ -8,6 +8,7 @@ import {
   check,
   enlargeText,
   expectNoHorizontalScroll,
+  expectNothingCutOff,
 } from "./support/screens";
 import { inNewDevice } from "./support/session";
 
@@ -177,21 +178,24 @@ test("ないリストを開くと「リストがありません」を出し、�
   await expect(page).toHaveURL(/\/lists$/);
 });
 
-test("画面幅 320px・文字200%で、買い物画面に横スクロールがない", async ({
-  page,
-}) => {
-  const a = await signUp(env, page);
-  const seeded = await seed(a.groupId, [
-    { name: "ほうれん草のおひたし用", quantity: 9, assigneeUid: a.uid },
-    { name: "牛乳", quantity: 1, assigneeUid: FORMER_UID },
-  ]);
-  await page.goto(`/lists/${seeded.listId}?who=all`);
-  await enlargeText(page, 320);
-  await expect(check(page, "牛乳")).toBeVisible();
+for (const width of [320, 375, 390, 414]) {
+  test(`画面幅 ${String(width)}px・文字200%で、買い物画面に横スクロールがなく、文言と押せる領域が欠けない`, async ({
+    page,
+  }) => {
+    const a = await signUp(env, page);
+    const seeded = await seed(a.groupId, [
+      { name: "ほうれん草のおひたし用", quantity: 9, assigneeUid: a.uid },
+      { name: "牛乳", quantity: 1, assigneeUid: FORMER_UID },
+    ]);
+    await page.goto(`/lists/${seeded.listId}?who=all`);
+    await enlargeText(page, width);
+    await expect(check(page, "牛乳")).toBeVisible();
 
-  for (const button of await tabs(page).all()) {
-    const box = await button.boundingBox();
-    expect(box?.height).toBeGreaterThanOrEqual(48);
-  }
-  await expectNoHorizontalScroll(page);
-});
+    for (const button of await tabs(page).all()) {
+      const box = await button.boundingBox();
+      expect(box?.height).toBeGreaterThanOrEqual(48);
+    }
+    await expectNoHorizontalScroll(page);
+    await expectNothingCutOff(page);
+  });
+}

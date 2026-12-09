@@ -1,5 +1,5 @@
 import type { RulesTestEnvironment } from "@firebase/rules-unit-testing";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 import { Timestamp } from "firebase/firestore";
 import {
   createEnv,
@@ -222,6 +222,56 @@ test("Enter を続けて押しても、1回だけ追加する", async ({ page })
   await expect(page.getByText("卵 を追加")).toBeVisible();
   await expect(input(page)).toHaveValue("");
   expect(await s.item("卵")).toMatchObject({ quantity: 1 });
+});
+
+// WebKit では変換中の入力を起こせず、合成したイベントではフォームを送信しないので、確かめられない（実機は PoC-03 P03-10）。
+test("日本語の変換を確定する Enter では追加しない", async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== "chromium", "変換中の入力は CDP で起こす");
+  const s = await setUp(page);
+  // 追加は押した直後にトランザクションの読み取りを送るので、送ったまま終わっていない要求がないことで、追加が残っていないとみなす。
+  const commits: string[] = [];
+  const pending = new Set<Request>();
+  page.on("request", (request) => {
+    if (!request.url().includes("/documents:")) return;
+    pending.add(request);
+    if (request.url().includes("/documents:commit"))
+      commits.push(request.url());
+  });
+  page.on("requestfinished", (request) => pending.delete(request));
+  page.on("requestfailed", (request) => pending.delete(request));
+
+  await input(page).fill("卵");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", {
+    text: "やき",
+    selectionStart: 2,
+    selectionEnd: 2,
+  });
+  // 変換中の Enter は、keyCode 229・isComposing の keydown になる。
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 229,
+  });
+  await cdp.send("Input.insertText", { text: "焼き" });
+  await cdp.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+  });
+  await expect(input(page)).toHaveValue("卵焼き");
+
+  await input(page).press("Enter");
+  await expect(page.getByText("卵焼き を追加")).toBeVisible();
+  await expect.poll(() => pending.size).toBe(0);
+  expect(commits).toHaveLength(1);
+  expect(await s.item("卵")).toBeUndefined();
+  expect(await s.item("卵焼き")).toBeDefined();
 });
 
 test("P01-10 相手が後から変えた商品は取り消さず、理由を出す", async ({
