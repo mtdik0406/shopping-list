@@ -54,9 +54,7 @@ export function useItemActions(
     // 終了済みのリストの行は押せないので、拒否は知らせない。
     if (!result.ok) return;
     if (__DEV_TIMING__)
-      measureCheck(listId.value, item.id, !item.purchased, () =>
-        state.value.type === "ready" ? state.value.items : undefined,
-      );
+      measureCheck(listId.value, item.id, !item.purchased, state);
     // 所属がないための拒否は、帯ではなく S-35 で伝える（ui.md 6.1）。
     void trackCheck(
       {

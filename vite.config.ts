@@ -36,7 +36,8 @@ const DEV_TIMING_SOURCES = [
   "src/app/providers/render-timing.ts",
   "src/app/pages/RenderTimingPage.vue",
   "src/app/components/RenderTimingLink.vue",
-  "src/features/shopping-lists/domain/render-timing.ts",
+  "src/app/composables/render-timing-summary.ts",
+  "src/app/components/RenderTimingScreen.vue",
 ].map((source) => fileURLToPath(new URL(`./${source}`, import.meta.url)));
 
 export default defineConfig({

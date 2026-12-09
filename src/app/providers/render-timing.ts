@@ -1,17 +1,33 @@
 import { type Ref, ref, watch } from "vue";
+import { isSavedList } from "./prefetch";
+import type { UserUid } from "@/features/groups/domain/user-uid";
+import type { ScreenState } from "@/features/shopping-lists/components/ShoppingScreen.vue";
 import type { ListItem } from "@/features/shopping-lists/domain/item";
 import type { ListId } from "@/features/shopping-lists/domain/list";
-import type {
-  NetworkCondition,
-  TimingKind,
-  TimingSample,
-} from "@/features/shopping-lists/domain/render-timing";
 
-// 開発用のビルドだけに含める（validation.md PoC-03、vite.config.ts）。
+// 画面反映の時間の計測。開発用のビルドだけに含める（validation.md PoC-03、vite.config.ts）。
+
+/** list：保存済みリストの表示。check：購入チェック。 */
+export type TimingKind = "list" | "check";
+
+/** 回線は端末から判定できないので、測る人が選ぶ。 */
+export type NetworkCondition = "normal" | "slow";
+
+export interface TimingSample {
+  readonly kind: TimingKind;
+  readonly itemCount: number;
+  readonly network: NetworkCondition;
+  /** 起動してから、そのリストを初めて開いた・チェックしたときの計測。 */
+  readonly first: boolean;
+  readonly ms: number;
+}
+
 // 端末を再起動して測る初回の値も残すため、localStorage に置く。商品名・リスト名は残さない。
 const STORAGE_KEY = "dev-render-timing";
 // 反映されないまま待つ上限。超えたら記録しない。
 const GIVE_UP_MS = 30_000;
+// event.timeStamp がこれより古ければ、原点が performance.now() と違うとみなす。押してから処理が始まるまでの遅れより十分長くする。
+const MAX_EVENT_AGE_MS = 10_000;
 
 interface Stored {
   network: NetworkCondition;
@@ -19,8 +35,8 @@ interface Stored {
 }
 
 let stored: Ref<Stored> | undefined;
-let firstSeen: Set<string> | undefined;
-let pointer: { time: number; target: EventTarget | null } | undefined;
+let seen: Set<string> | undefined;
+let pointer: { time: number; target: Node } | undefined;
 let clickStart: number | undefined;
 let pendingOpen: { listId: ListId; start: number } | undefined;
 
@@ -36,6 +52,7 @@ function isSample(value: unknown): value is TimingSample {
   );
 }
 
+// 読めない記録は捨て、次に記録したときに上書きする。開発用の計測の値で、読めない値は集計に使えず、測り直すしかないため。
 function load(): Stored {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
@@ -62,26 +79,45 @@ function save() {
   }
 }
 
+/** 起動してから、そのリストでその種類の計測を始めるのが初めてか。記録するかに関わらず、見たものとして扱う。 */
+function firstSight(kind: TimingKind, listId: ListId): boolean {
+  seen ??= new Set();
+  const key = `${kind}/${listId}`;
+  const first = !seen.has(key);
+  seen.add(key);
+  return first;
+}
+
 // event.timeStamp と performance.now() は同じ時刻の原点のはずだが、実機では確かめていない。
 // 外れた値なら、受け取った時点で代える（押してから処理が始まるまでの遅れは数えない）。
 function eventTime(event: Event): number {
   const now = performance.now();
   return event.timeStamp > 0 &&
     event.timeStamp <= now &&
-    now - event.timeStamp < 10_000
+    now - event.timeStamp < MAX_EVENT_AGE_MS
     ? event.timeStamp
     : now;
 }
 
 /**
- * 操作開始は pointerdown の時刻とする。利用者が触れた時点から数えるので、押している間の時間も含む（目標に対して厳しい側）。
- * pointerdown のないクリック（キーボード）は click の時刻とする。
+ * 操作開始は、click の対象が pointerdown の対象を含むなら pointerdown の時刻とする。利用者が触れた時点から数えるので、
+ * 押している間の時間も含む（目標に対して厳しい側）。pointerdown のないクリック（キーボード）は click の時刻とする。
  */
 export function installRenderTiming() {
   document.addEventListener(
     "pointerdown",
     (event) => {
-      pointer = { time: eventTime(event), target: event.target };
+      pointer =
+        event.target instanceof Node
+          ? { time: eventTime(event), target: event.target }
+          : undefined;
+    },
+    { capture: true, passive: true },
+  );
+  document.addEventListener(
+    "pointercancel",
+    () => {
+      pointer = undefined;
     },
     { capture: true, passive: true },
   );
@@ -89,7 +125,11 @@ export function installRenderTiming() {
     "click",
     (event) => {
       clickStart =
-        pointer?.target === event.target ? pointer.time : eventTime(event);
+        pointer &&
+        event.target instanceof Node &&
+        event.target.contains(pointer.target)
+          ? pointer.time
+          : eventTime(event);
       pointer = undefined;
       // click の処理の中で同期に読む値なので、処理が終わったら捨てる。
       setTimeout(() => {
@@ -116,17 +156,13 @@ function afterPaint(): Promise<number> {
 
 function record(
   kind: TimingKind,
-  listId: ListId,
+  first: boolean,
   itemCount: number,
   start: number,
   end: number,
 ) {
   const ms = end - start;
   if (!(ms >= 0 && ms <= GIVE_UP_MS)) return;
-  firstSeen ??= new Set();
-  const key = `${kind}/${listId}`;
-  const first = !firstSeen.has(key);
-  firstSeen.add(key);
   const current = state().value;
   current.samples.push({
     kind,
@@ -138,65 +174,85 @@ function record(
   save();
 }
 
-/** 一覧でリストのカードを押したときに呼ぶ。 */
-export function startListOpen(listId: ListId) {
-  pendingOpen =
-    clickStart === undefined ? undefined : { listId, start: clickStart };
-}
+const shownItems = (screen: Readonly<Ref<ScreenState>>) =>
+  screen.value.type === "ready" ? screen.value.items : undefined;
 
-/** 買い物画面の setup で呼ぶ。保存済みのリストを開いたときだけ、商品を表示するまでを測る。 */
-export function measureListShown(
-  listId: ListId,
-  saved: boolean,
-  items: () => readonly ListItem[] | undefined,
+/** 表示中の商品が done を満たしたら、描いた時点で onDone を呼ぶ。GIVE_UP_MS を過ぎたらやめる。 */
+function whenShown(
+  screen: Readonly<Ref<ScreenState>>,
+  done: (items: readonly ListItem[]) => boolean,
+  onDone: (items: readonly ListItem[], end: number) => void,
 ) {
-  const open = pendingOpen;
-  pendingOpen = undefined;
-  if (open?.listId !== listId || !saved) return;
-  const shown = (value: readonly ListItem[]) =>
+  const finish = (items: readonly ListItem[]) => {
     void afterPaint().then((end) => {
-      record("list", listId, value.length, open.start, end);
+      onDone(items, end);
     });
-  const now = items();
-  if (now !== undefined) {
-    shown(now);
+  };
+  const now = shownItems(screen);
+  if (now !== undefined && done(now)) {
+    finish(now);
     return;
   }
+  const timer = setTimeout(() => {
+    stop();
+  }, GIVE_UP_MS);
   const stop = watch(
-    items,
-    (value) => {
-      if (value === undefined) return;
+    () => shownItems(screen),
+    (items) => {
+      if (items === undefined || !done(items)) return;
       stop();
-      shown(value);
+      clearTimeout(timer);
+      finish(items);
     },
     { flush: "post" },
   );
 }
 
-/** 購入チェックの click の処理の中で呼ぶ。その商品の表示が変わるまでを測る。 */
+/** 一覧でリストのカードを押したときに、click の処理の中で呼ぶ。 */
+export function startListOpen(listId: ListId) {
+  pendingOpen =
+    clickStart === undefined ? undefined : { listId, start: clickStart };
+}
+
+/**
+ * 買い物画面の setup で呼ぶ。カードを押して保存済みのリストを開いたときだけ、商品を表示するまでを測る。
+ * 保存済みかは呼んだ時点で決める（開いて商品が届くと保存済みになる）。
+ */
+export function measureListShown(
+  viewerUid: UserUid,
+  listId: ListId,
+  screen: Readonly<Ref<ScreenState>>,
+) {
+  const first = firstSight("list", listId);
+  const open = pendingOpen;
+  pendingOpen = undefined;
+  if (open?.listId !== listId || !isSavedList(viewerUid, listId)) return;
+  whenShown(
+    screen,
+    () => true,
+    (items, end) => {
+      record("list", first, items.length, open.start, end);
+    },
+  );
+}
+
+/** 購入チェックの click の処理の中で呼ぶ。その商品の表示が purchased に変わるまでを測る。 */
 export function measureCheck(
   listId: ListId,
   itemId: ListItem["id"],
   purchased: boolean,
-  items: () => readonly ListItem[] | undefined,
+  screen: Readonly<Ref<ScreenState>>,
 ) {
+  const first = firstSight("check", listId);
   const start = clickStart;
   if (start === undefined) return;
-  const timer = setTimeout(() => {
-    stop();
-  }, GIVE_UP_MS);
-  const stop = watch(
-    () => items()?.find((item) => item.id === itemId)?.purchased,
-    (value) => {
-      if (value !== purchased) return;
-      stop();
-      clearTimeout(timer);
-      const count = items()?.length ?? 0;
-      void afterPaint().then((end) => {
-        record("check", listId, count, start, end);
-      });
+  whenShown(
+    screen,
+    (items) =>
+      items.find((item) => item.id === itemId)?.purchased === purchased,
+    (items, end) => {
+      record("check", first, items.length, start, end);
     },
-    { flush: "post" },
   );
 }
 
