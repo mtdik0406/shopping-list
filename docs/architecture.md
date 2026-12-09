@@ -66,23 +66,68 @@ groups/{groupId}
     items/{itemId}
 ```
 
-`users`: currentGroupId(nullまたは1件)、createdAt。アカウントの削除では文書を消す（ADR 0021）。呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない。脱退・グループの削除で消す（ADR 0021）。`currentGroupId`は1利用者1グループを守るための印とする。グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。**Rulesのアクセス呼び出し回数は本番で計測する**。
-
-`allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。文書IDがUIDで、項目は使わない。登録と削除の手順は`operations.md`。リポジトリにはUIDを書かない。
-
-`groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。`members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。membersにはメールアドレスの項目を持たない（FR-006）。最大2人と1利用者1グループは、必ずサーバー側で検証する。役割は、クライアントの入力だけでは変更できない。
-
-`invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。管理者は招待の文書を読めるので、有効な間はURLを再表示できる。期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。宛先を削除する時点はFR-006に従う。有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件以下に保つ（ADR 0010）。Googleメールの取得方法とプロフィール変更時の扱いも検証。
-
-`stores`: name（前後の空白を除いて保存する）、iconKey（アイコンの識別子。値は`src/shared/components/store-icons.ts`、未設定はnull＝store表示。FR-011）、revision（参照を作るたびに1つ進める）。名前の重複の判定は`requirements.md`第5章に従い、名前のSHA-256を文書IDにした索引 `storeNames/{key}`（storeId）で一意にする。リスト・定番商品が参照する購入先の削除は拒否する。Rulesはクエリで参照の不在を確かめられないので、削除はトランザクションで購入先を読んでから参照をクエリで探し、参照を作る書き込みは購入先の`revision`を進める。購入先の削除でRulesが確かめられない点と、それにより残るリスクはADR 0013。
-
-`staples`: storeId、name、nameKey、usualQty（範囲と既定値は`requirements.md`第5章。FR-013）。文書IDは `storeId + '/' + nameKey` のSHA-256とし、同じ購入先で正規化後の名前が同じ定番を2件にしない（ADR 0012）。名称変更・購入先変更でIDが変わるときは、新しいIDの文書へ移す。担当者は持たない。購入先ごとに定番を選んでリストへ追加できる（追加時の数量の初期値＝usualQty）。定番を変更・削除しても、リストに追加済みの商品は変わらない。リストの商品からの定番登録（FR-036）はusualQty=1で作成する。
-
-`lists`: name、storeId、status(active/closed/deleting)、storeNameAtClose、closedAt、createdAt、updatedAt、revision。複数のリストがactiveになれる。商品の書き込みは、同じ書き込みでリストの`revision`を1つ進める。終了・削除もリストの文書を書くので、終了・削除と商品の書き込みの順序が決まり、終了・削除の後の商品の書き込みはRulesで拒否する（ADR 0011）。終了はオンラインでだけできる。終了時に参照する購入先の名前を固定し、終了後の変更をすべての経路で拒否する。履歴は手動で削除するまで保持し、再開できない。利用中リストも手動削除できる（FR-037）。削除は、statusをdeletingにしてから商品を消し、最後にリストを消す。削除後に届いた書き込みはRulesで拒否し、クライアントは未反映として通知する（RISK-09）。リストの削除でRulesが確かめられない点と、それにより残るリスクはADR 0011。購入予定日はリスト名の初期値を作るためだけに使い、保存しない。
-
-`items`: name、nameKey、quantity（範囲は`requirements.md`第5章）、assigneeUid、purchased(bool)、createdAt（このリストに初めて載った時刻。行は追加順にこの昇順で並べる。合算・購入状態の変更では変えず、名称変更で文書IDが変わるときは引き継ぐ）、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012。Rulesで確かめられない点と、それにより残るリスクも同じADR）。編集時の重複は拒否する。追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。合算で数量の上限を超える追加は拒否する。追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt。名称変更で移すときは元の商品のID movedFrom も持ち、Rulesが引き継いだcreatedAtを確かめる）で二重に適用しない。取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。履歴の商品は、担当者が脱退した後も変更しない。
-
-`SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。端末に記録し、送信はFirestore SDKの送信待ちだけが行う。**操作キューを2系統で並行して送信しない**。結果の決め方と、拒否を通知するまで保持する方法はADR 0016。記録の置き場所と、認証状態の変化の処理はADR 0022。
+- `users`: currentGroupId(nullまたは1件)、createdAt。
+  - アカウントの削除では文書を消す（ADR 0021）。
+  - 呼び名（FR-002/005）は相手に表示するため `members/{uid}.nickname` に持ち、`users` には複製しない。脱退・グループの削除で消す（ADR 0021）。
+  - `currentGroupId`は1利用者1グループを守るための印とする。
+  - グループの作成と参加では`groups.memberUids`と`currentGroupId`を1つのトランザクションで変更し、Rulesで前後関係を検証する。
+  - 除外では`users`を変えず、本人が次に開いたときに印を消す（ADR 0010）。
+  - **Rulesのアクセス呼び出し回数は本番で計測する**。
+- `allowedCreators`: グループを作成できる利用者の一覧（許可リスト）。
+  - 文書IDがUIDで、項目は使わない。
+  - 登録と削除の手順は`operations.md`。
+  - リポジトリにはUIDを書かない。
+- `groups`: adminUid、memberUids（所属の正本。管理者が先頭）、activeInvitationId（最後に作成した招待。参加でnullにする）、status(active/deleting/deleted)、createdAt（ADR 0010。削除の手順と、削除済みの印（statusとmemberUidsだけ）はADR 0021）。
+- `members`: uid、role(admin/member)、joinedAt、nickname（長さは`requirements.md`第5章）、invitationId（参加に使った招待。管理者はnull）。
+  - membersにはメールアドレスの項目を持たない（FR-006）。
+  - 最大2人と1利用者1グループは、必ずサーバー側で検証する。
+  - 役割は、クライアントの入力だけでは変更できない。
+- `invitations`: inviteeEmail（管理者が入力した宛先。前後の空白を除いて小文字にそろえ、Rulesも作成時にその形であることを確かめる）、createdAt（`request.time`と等しいことをRulesで確かめる）、status(active/revoked/consumed)、参加成立時刻。
+  - 招待の文書IDを不可推測な値にしてトークンとし、URLにgroupIdと一緒に含める。
+  - 管理者は招待の文書を読めるので、有効な間はURLを再表示できる。
+  - 期限は保存せず、`createdAt`から24時間とサーバーの時刻を比べて判定する（FR-004）。
+  - 参加できるのは、Googleでログインし、`request.auth.token.email` が確認済みで、小文字にそろえた値が inviteeEmail と一致する利用者だけとする（FR-005）。
+  - 参加は招待された本人が1つのトランザクションで行い、メンバーの追加・招待の使用済み・宛先の削除を同時に書く。
+  - 宛先を削除する時点はFR-006に従う。
+  - 有効な招待は、`activeInvitationId`と、前の招待に宛先が残っていれば作成を拒否するRulesで1件以下に保つ（ADR 0010）。
+  - Googleメールの取得方法とプロフィール変更時の扱いも検証。
+- `stores`: name（前後の空白を除いて保存する）、iconKey（アイコンの識別子。値は`src/shared/components/store-icons.ts`、未設定はnull＝store表示。FR-011）、revision（参照を作るたびに1つ進める）。
+  - 名前の重複の判定は`requirements.md`第5章に従い、名前のSHA-256を文書IDにした索引 `storeNames/{key}`（storeId）で一意にする。
+  - リスト・定番商品が参照する購入先の削除は拒否する。
+  - Rulesはクエリで参照の不在を確かめられないので、削除はトランザクションで購入先を読んでから参照をクエリで探し、参照を作る書き込みは購入先の`revision`を進める。
+  - 購入先の削除でRulesが確かめられない点と、それにより残るリスクはADR 0013。
+- `staples`: storeId、name、nameKey、usualQty（範囲と既定値は`requirements.md`第5章。FR-013）。
+  - 文書IDは `storeId + '/' + nameKey` のSHA-256とし、同じ購入先で正規化後の名前が同じ定番を2件にしない（ADR 0012）。
+  - 名称変更・購入先変更でIDが変わるときは、新しいIDの文書へ移す。
+  - 担当者は持たない。
+  - 購入先ごとに定番を選んでリストへ追加できる（追加時の数量の初期値＝usualQty）。
+  - 定番を変更・削除しても、リストに追加済みの商品は変わらない。
+  - リストの商品からの定番登録（FR-036）はusualQty=1で作成する。
+- `lists`: name、storeId、status(active/closed/deleting)、storeNameAtClose、closedAt、createdAt、updatedAt、revision。
+  - 複数のリストがactiveになれる。
+  - 商品の書き込みは、同じ書き込みでリストの`revision`を1つ進める。
+  - 終了・削除もリストの文書を書くので、終了・削除と商品の書き込みの順序が決まり、終了・削除の後の商品の書き込みはRulesで拒否する（ADR 0011）。
+  - 終了はオンラインでだけできる。
+  - 終了時に参照する購入先の名前を固定し、終了後の変更をすべての経路で拒否する。
+  - 履歴は手動で削除するまで保持し、再開できない。
+  - 利用中リストも手動削除できる（FR-037）。
+  - 削除は、statusをdeletingにしてから商品を消し、最後にリストを消す。
+  - 削除後に届いた書き込みはRulesで拒否し、クライアントは未反映として通知する（RISK-09）。
+  - リストの削除でRulesが確かめられない点と、それにより残るリスクはADR 0011。
+  - 購入予定日はリスト名の初期値を作るためだけに使い、保存しない。
+- `items`: name、nameKey、quantity（範囲は`requirements.md`第5章）、assigneeUid、purchased(bool)、createdAt（このリストに初めて載った時刻。行は追加順にこの昇順で並べる。合算・購入状態の変更では変えず、名称変更で文書IDが変わるときは引き継ぐ）、updatedAt、lastOpId（最後の操作ID。書き込んだ本人のUIDで始める）。
+  - 文書IDはnameKeyのSHA-256とし、同じリストで正規化後の名前が同じ商品を2件にしない（ADR 0012。Rulesで確かめられない点と、それにより残るリスクも同じADR）。
+  - 編集時の重複は拒否する。
+  - 追加時の同名商品は数量を合算し、担当を維持し、購入済みを解除する。
+  - 合算で数量の上限を超える追加は拒否する。
+  - 追加・合算の再送は、操作IDの文書 `lists/{listId}/ops/{opId}`（itemId、createdAt。名称変更で移すときは元の商品のID movedFrom も持ち、Rulesが引き継いだcreatedAtを確かめる）で二重に適用しない。
+  - 取り消しは、商品の最後の操作IDが自分の追加・合算のときだけ行う（ADR 0014）。
+  - 履歴の商品は、担当者が脱退した後も変更しない。
+- `SyncOperation`: 操作ID・対象商品・値・状態（送信待ち・確定・拒否・未反映・不明）・理由。
+  - 端末に記録し、送信はFirestore SDKの送信待ちだけが行う。
+  - **操作キューを2系統で並行して送信しない**。
+  - 結果の決め方と、拒否を通知するまで保持する方法はADR 0016。
+  - 記録の置き場所と、認証状態の変化の処理はADR 0022。
 
 ### 入力規則
 
@@ -118,7 +163,20 @@ groups/{groupId}
 
 Googleログインは、Redirectで行う。Hostingの認証ドメインとサードパーティストレージの制約は`validation.md` P02-08で確かめる。Authの永続化はLOCALとし、別のアカウントで再ログインしたときのキャッシュの隔離と、再接続時の所属の検証を必須とする。
 
-Security Rulesはdefault denyとする。group内のread/writeでは、membershipとgroupがactiveであることを検証する。例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。グループの文書は誰も消せない（ADR 0021）。管理者の操作はadminUidで判定する。グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。`users`の文書は、所属の印がない本人だけが消せる。招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。宛先と一致しない利用者には、招待の文書を読ませない。宛先を消した後（参加・取消の後）は、管理者だけが読める。ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
+- Security Rulesはdefault denyとする。
+- group内のread/writeでは、membershipとgroupがactiveであることを検証する。
+  - 例外として、グループの削除を始めた後（statusがdeleting）は、管理者だけがグループの文書を読んで削除済みの印に書き換え、配下を読んで消せる。
+  - グループの文書は誰も消せない（ADR 0021）。
+- 管理者の操作はadminUidで判定する。
+- グループの作成は、`allowedCreators`に自分のUIDの文書がある利用者に限る。クライアントには`allowedCreators`を読み書きさせない。
+- 所属の印（`users.currentGroupId`）は、指すグループの文書がないときや、自分が`memberUids`にないとき（除外・グループの削除の後など）も、本人が消せる（ほかの項目は変えない）。
+- `users`の文書は、所属の印がない本人だけが消せる。
+- 招待された利用者に許すのは、宛先が自分の確認済みのメールアドレスと一致する招待の参照と、その招待による自分の参加（自分をメンバーに加え、自分の`members`・`users`を書き、招待を使用済みにして宛先を消す）だけとする。
+  - 宛先との一致は、`sign_in_provider`が`google.com`、`email_verified`がtrue、`request.auth.token.email`を小文字にそろえた値がinviteeEmailと等しいことで判定する。
+  - 宛先と一致しない利用者には、招待の文書を読ませない。
+  - 宛先を消した後（参加・取消の後）は、管理者だけが読める。
+- ユーザーの自己申告でrole・groupIdを変更できないことを、攻撃テストで確かめる。
+- Rulesの `get` / `getAfter` の呼び出し回数の制限と、オフライン時のルールの再評価を検証する。
 
 PWAのService Workerは静的アセットを主に扱い、認証済みのFirestoreのレスポンスをCache Storageへ明示的に保存しない。所属がなくなったと分かったとき（除外・脱退・グループの削除）は、端末の操作記録と印を消し、Firestoreの永続キャッシュも消す。永続キャッシュはFirestoreを使っている間は消せないので、読み込み直し、次の起動でFirestoreを使う前に消す。消せなければ、起動のたびに消し直す。実機で消えるかは未確定（RISK-07）。クライアントのFirebase configは秘密鍵ではないが、管理者の秘密鍵とサービスアカウントキーは決して配信しない。App Checkは、濫用のリスクと利用できる条件を比べて検討するが、認可の代わりにはしない。
 
