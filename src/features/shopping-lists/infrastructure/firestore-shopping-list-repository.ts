@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import type {
+  ClosedListEntry,
   ListAccess,
   ListEntry,
   ServerState,
@@ -38,6 +39,7 @@ import {
   acceptsChanges,
   type ActiveList,
   type ClosedList,
+  isActiveList,
   type ListId,
 } from "../domain/list";
 import { errorCodeOf, isPermissionDenied } from "@/shared/firebase/error-code";
@@ -45,6 +47,7 @@ import { toObserveError } from "@/shared/firebase/observe-error";
 import { online, transact } from "@/shared/firebase/transaction";
 import { toNameKey } from "@/shared/domain/product-name";
 import { err, ok } from "@/shared/utils/result";
+import type { Observer, Unsubscribe } from "@/shared/utils/observer";
 import { sha256Hex } from "@/shared/utils/sha256";
 
 // PoC-01 で確かめた分け方（validation.md）。1回の書き込みの Rules の呼び出しが商品の数によらない。
@@ -110,6 +113,10 @@ function withClosedAt(
   if (list.status === "active") return { ...list, closedAt: null };
   const closedAt = estimatedTime(snapshot, "closedAt")?.toDate() ?? null;
   return closedAt === null ? null : { ...list, closedAt };
+}
+
+function isClosedEntry(entry: ListEntry): entry is ClosedListEntry {
+  return entry.status === "closed";
 }
 
 function createdAtMillis(snapshot: DocumentSnapshot): number {
@@ -191,31 +198,46 @@ export function firestoreShoppingListRepository(
     }
   }
 
+  // 状態で絞るのは、履歴を読まずに済ませるため（Issue #217）。
+  function observeWithStatus<T extends ListEntry>(
+    groupId: GroupId,
+    status: T["status"],
+    select: (entry: ListEntry) => entry is T,
+    observer: Observer<readonly T[]>,
+  ): Unsubscribe {
+    let answered = false;
+    return onSnapshot(
+      query(lists(groupId), where("status", "==", status)),
+      { includeMetadataChanges: true },
+      (snapshot) => {
+        // キャッシュが空なだけで「リストがない」と見せないよう、空のときはサーバーが一度応えるまで待つ。
+        if (!snapshot.metadata.fromCache) answered = true;
+        if (snapshot.empty && !answered) return;
+        observer.next(
+          [...snapshot.docs]
+            .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
+            .flatMap((d): ListEntry[] => {
+              const list = toList(d);
+              const entry = list && withClosedAt(d, list);
+              // 終了の時刻がない異常データは、履歴に並べられないので出さない。
+              return entry ? [{ ...entry, id: d.id as ListId }] : [];
+            })
+            .filter(select),
+        );
+      },
+      (error) => {
+        observer.error(toObserveError(error));
+      },
+    );
+  }
+
   return {
-    observeAll(groupId, observer) {
-      let answered = false;
-      return onSnapshot(
-        lists(groupId),
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          // キャッシュが空なだけで「リストがない」と見せないよう、空のときはサーバーが一度応えるまで待つ。
-          if (!snapshot.metadata.fromCache) answered = true;
-          if (snapshot.empty && !answered) return;
-          observer.next(
-            [...snapshot.docs]
-              .sort((a, b) => createdAtMillis(b) - createdAtMillis(a))
-              .flatMap((d): ListEntry[] => {
-                const list = toList(d);
-                const entry = list && withClosedAt(d, list);
-                // 終了の時刻がない異常データは、履歴に並べられないので出さない。
-                return entry ? [{ ...entry, id: d.id as ListId }] : [];
-              }),
-          );
-        },
-        (error) => {
-          observer.error(toObserveError(error));
-        },
-      );
+    observeActive(groupId, observer) {
+      return observeWithStatus(groupId, "active", isActiveList, observer);
+    },
+
+    observeClosed(groupId, observer) {
+      return observeWithStatus(groupId, "closed", isClosedEntry, observer);
     },
 
     observeList(groupId, listId, observer) {

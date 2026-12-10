@@ -4,9 +4,12 @@ import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import { finishPendingDeletions } from "@/features/shopping-lists/application/delete-list";
-import type { ListEntry } from "@/features/shopping-lists/application/shopping-list-repository";
+import type {
+  ActiveListEntry,
+  ClosedListEntry,
+  ListEntry,
+} from "@/features/shopping-lists/application/shopping-list-repository";
 import {
-  isActiveList,
   type ListId,
   type ListProgress,
   listProgress,
@@ -15,13 +18,16 @@ import type { StoreOption } from "@/features/stores/domain/store";
 import type { Unsubscribe } from "@/shared/utils/observer";
 
 /**
- * グループのリストと購入先と、利用中のリストごとの商品を、画面を開いている間だけ購読する。
- * 履歴の商品は、履歴を表示している間だけ購読する。履歴は増え続けるので、読む量を抑えるため。
+ * グループの利用中のリストと購入先と、利用中のリストごとの商品を、画面を開いている間だけ購読する。
+ * 履歴は増え続けるので、読む量を抑えるため、履歴のリストは一度表示してから購読し、
+ * 履歴の商品は表示している間だけ購読する（Issue #217）。
  */
 export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
   const session = useSessionStore();
   const stores = shallowRef<readonly StoreOption[]>();
-  const lists = shallowRef<readonly ListEntry[]>();
+  const lists = shallowRef<readonly ActiveListEntry[]>();
+  /** 履歴を一度も表示していないときと、読み込むまでは undefined。 */
+  const history = shallowRef<readonly ClosedListEntry[]>();
   const progress = shallowRef<ReadonlyMap<ListId, ListProgress>>(new Map());
   const failed = ref(false);
   const attempt = ref(0);
@@ -29,6 +35,7 @@ export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
   const result = {
     stores,
     lists,
+    history,
     progress,
     failed,
     reload: () => {
@@ -63,12 +70,12 @@ export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
     }
   }
 
-  function followProgress(entries: readonly ListEntry[]) {
-    const followed = new Set(
-      entries
-        .filter((l) => showHistory.value || isActiveList(l))
-        .map((l) => l.id),
-    );
+  function followProgress() {
+    const entries: readonly ListEntry[] = [
+      ...(lists.value ?? []),
+      ...(showHistory.value ? (history.value ?? []) : []),
+    ];
+    const followed = new Set(entries.map((l) => l.id));
     stopProgress(followed);
     for (const id of followed) {
       if (progressSubscriptions.has(id)) continue;
@@ -93,12 +100,28 @@ export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
     }
   }
 
+  // 一度表示したら、画面を閉じるまで購読を続け、切替の件数を出す。
+  let historyRequested = false;
+  let stopHistory: Unsubscribe | undefined;
+  function followHistory() {
+    historyRequested = true;
+    if (stopHistory) return;
+    stopHistory = services.lists.observeClosed(groupId, {
+      next: (value) => {
+        history.value = value;
+        followProgress();
+      },
+      error: (error) => void fail(error),
+    });
+  }
+
   watch(
     attempt,
     (_, __, onCleanup) => {
       failed.value = false;
       stores.value = undefined;
       lists.value = undefined;
+      history.value = undefined;
       progress.value = new Map();
       const unsubscribes = [
         services.members.observeMemberUids(groupId, {
@@ -109,28 +132,32 @@ export function useGroupLists(showHistory: Readonly<Ref<boolean>>) {
           next: (value) => (stores.value = value),
           error: (error) => void fail(error),
         }),
-        services.lists.observeAll(groupId, {
+        services.lists.observeActive(groupId, {
           next: (value) => {
             lists.value = value;
-            followProgress(value);
+            followProgress();
           },
           error: (error) => void fail(error),
         }),
       ];
+      if (historyRequested || showHistory.value) followHistory();
       // 途中で止まった削除を続ける（ADR 0011）。オフラインなどで失敗したら、次に開いたときに続ける。
       finishPendingDeletions(services.lists, groupId).catch(() => undefined);
       onCleanup(() => {
         unsubscribes.forEach((unsubscribe) => {
           unsubscribe();
         });
+        stopHistory?.();
+        stopHistory = undefined;
         stopProgress();
       });
     },
     { immediate: true },
   );
 
-  watch(showHistory, () => {
-    if (lists.value) followProgress(lists.value);
+  watch(showHistory, (shown) => {
+    if (shown) followHistory();
+    followProgress();
   });
 
   return result;
