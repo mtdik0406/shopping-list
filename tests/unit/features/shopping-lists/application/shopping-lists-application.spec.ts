@@ -48,7 +48,8 @@ const item = {
 
 function repository() {
   return {
-    observeAll: vi.fn(() => () => undefined),
+    observeActive: vi.fn(() => () => undefined),
+    observeClosed: vi.fn(() => () => undefined),
     observeList: vi.fn(() => () => undefined),
     observeItems: vi.fn(() => () => undefined),
     setPurchased: vi.fn((): Promise<Result<void, SetPurchasedError>> =>

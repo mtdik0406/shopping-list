@@ -70,7 +70,7 @@ afterAll(async () => {
   await env.cleanup();
 });
 
-// 履歴（終了済みのリスト）と、購入先の定番の数。リストの一覧の購読は履歴も読む。
+// 履歴（終了済みのリスト）と、購入先の定番の数。リストの一覧の購読は履歴を読まない（Issue #217）。
 const HISTORY = 5;
 const STAPLES = 10;
 
@@ -130,7 +130,7 @@ function shoppingScreen(db: Firestore, f: Fixture) {
     doc(db, group),
     collection(db, group, "members"),
     collection(db, group, "stores"),
-    collection(db, group, "lists"),
+    query(collection(db, group, "lists"), where("status", "==", "active")),
     collection(db, list, "items"),
     doc(db, list),
     query(collection(db, group, "staples"), where("storeId", "==", f.storeId)),
@@ -208,7 +208,7 @@ function newItem(name: string) {
 }
 
 describe.each([30, 100])("リストの商品が %i 品", (count) => {
-  const openReads = 1 + 2 + 1 + (1 + HISTORY) + count + 1 + STAPLES;
+  const openReads = 1 + 2 + 1 + 1 + count + 1 + STAPLES;
 
   it("起動：利用者の登録の確認と所属の読み取り（src/app/providers/session.ts）", async () => {
     await fixture(count);
@@ -224,6 +224,20 @@ describe.each([30, 100])("リストの商品が %i 品", (count) => {
     const screen = opened(shoppingScreen(freshDevice("A"), f));
     await screen.settle();
     expect(screen.take()).toBe(openReads);
+  });
+
+  it("履歴を開く：終了済みのリストを1件ずつ読む", async () => {
+    const f = await fixture(count);
+    const history = opened(
+      new Listeners([
+        query(
+          collection(freshDevice("A"), "groups", f.groupId, "lists"),
+          where("status", "==", "closed"),
+        ),
+      ]),
+    );
+    await history.settle();
+    expect(history.take()).toBe(HISTORY);
   });
 
   it.each([1, 2] as const)(
@@ -311,13 +325,13 @@ describe.each([30, 100])("リストの商品が %i 品", (count) => {
     expect(takeUsage()).toEqual({ reads: 1, writes: 0, deletes: 0 });
   });
 
-  it("終了：リストと購入先を読んでリストを書く。リストの一覧・リストの購読に1件ずつ届く", async () => {
+  it("終了：リストと購入先を読んでリストを書く。リストの購読に1件届き、利用中の一覧からは外れる", async () => {
     const o = await openScreens(count, 2);
     const closed = await o.repoA.close(o.groupId, o.listId);
     expect(closed.ok).toBe(true);
     const reads = await screenReads(o.screens);
     expect(takeUsage()).toEqual({ reads: 2, writes: 1, deletes: 0 });
-    expect(reads).toEqual([2, 2]);
+    expect(reads).toEqual([1, 1]);
   });
 
   it("リストの削除：商品と操作 ID（0件でも1回）を読んで消し、リストを消す", async () => {

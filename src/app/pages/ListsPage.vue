@@ -27,7 +27,6 @@ import type { ListEntry } from "@/features/shopping-lists/application/shopping-l
 import {
   displayedStoreName,
   groupHistoryByMonth,
-  isActiveList,
   type ListId,
   type ListTab,
   resolveListTab,
@@ -42,9 +41,14 @@ const session = useSessionStore();
 const route = useRoute();
 const router = useRouter();
 const tab = computed(() => resolveListTab(route.query.tab));
-const { stores, lists, progress, failed, reload } = useGroupLists(
-  computed(() => tab.value === "closed"),
-);
+const {
+  stores,
+  lists,
+  history: closedLists,
+  progress,
+  failed,
+  reload,
+} = useGroupLists(computed(() => tab.value === "closed"));
 if (session.auth.type === "signed-in") startSyncChecks(session.auth.user.uid);
 // 一覧ではオフライン・送信中の帯を出さず、カードの「未送信あり」で示す（ui.md S-10）。
 const listSyncState = computed(() => ({
@@ -94,15 +98,12 @@ function toCard(list: ListEntry): ListCardView {
 
 const cards = computed<readonly ListCardView[] | undefined>(() => {
   if (!lists.value || !stores.value) return undefined;
-  return lists.value.filter(isActiveList).map(toCard);
+  return lists.value.map(toCard);
 });
 
 const history = computed<readonly HistoryMonthView[] | undefined>(() => {
-  if (!lists.value || !stores.value) return undefined;
-  const closed = lists.value.flatMap((list) =>
-    isActiveList(list) ? [] : [list],
-  );
-  return groupHistoryByMonth(closed).map((month) => ({
+  if (!closedLists.value || !stores.value) return undefined;
+  return groupHistoryByMonth(closedLists.value).map((month) => ({
     ...month,
     lists: month.lists.map(toCard),
   }));

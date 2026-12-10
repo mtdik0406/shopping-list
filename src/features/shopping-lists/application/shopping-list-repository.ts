@@ -32,6 +32,9 @@ export type ListEntry =
   | (ActiveList & { readonly id: ListId; readonly closedAt: null })
   | (ClosedList & { readonly id: ListId; readonly closedAt: Date });
 
+export type ActiveListEntry = Extract<ListEntry, ActiveList>;
+export type ClosedListEntry = Extract<ListEntry, ClosedList>;
+
 export type CreateListError = { readonly code: "store-not-found" };
 
 /** 引き継ぐ元のリストが、削除された・削除中になった（FR-026・037）。 */
@@ -110,10 +113,15 @@ interface CachedItems {
 }
 
 export interface ShoppingListRepository {
-  /** グループのリストを、新しく作った順で購読する。 */
-  observeAll(
+  /** グループの利用中のリストを、新しく作った順で購読する。 */
+  observeActive(
     groupId: GroupId,
-    observer: Observer<readonly ListEntry[]>,
+    observer: Observer<readonly ActiveListEntry[]>,
+  ): Unsubscribe;
+  /** グループの終了済みのリスト（履歴）を、新しく作った順で購読する。 */
+  observeClosed(
+    groupId: GroupId,
+    observer: Observer<readonly ClosedListEntry[]>,
   ): Unsubscribe;
   observeList(
     groupId: GroupId,
