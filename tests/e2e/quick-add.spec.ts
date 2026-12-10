@@ -16,6 +16,7 @@ import {
 import { sha256Hex } from "../support/firestore/hash";
 import { paths, randomAutoId } from "../support/firestore/paths";
 import { signUp } from "./support/groups";
+import { seedList } from "./support/lists";
 import { seedStaples } from "./support/staples";
 
 let env: RulesTestEnvironment;
@@ -459,10 +460,13 @@ test("削除して同じ名前で追加し直された商品には、前に開�
 
   await sheet.getByRole("button", { name: "商品を削除" }).click();
   await readd("x2", Date.now() + 120_000);
+  // 削除は確定を待たずにシートを閉じるので、失敗は画面の上に焦点を移さずに出し、隠した行を戻す。
   await sheet.getByRole("button", { name: "削除する" }).click();
-  await expect(sheet.locator(":focus")).toContainText(
-    "商品が削除・追加し直されたため削除できませんでした",
-  );
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため削除できませんでした"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "すべて 1" })).toBeVisible();
   expect(await s.item("卵")).toMatchObject({
     lastOpId: `${PARTNER_UID}:x2`,
   });
@@ -482,4 +486,65 @@ test("取り消しは、追加を送ったリストに対して行う", async ({
   await page.getByRole("button", { name: "取り消す" }).click();
   await expect(page.getByText("取り消しました")).toBeVisible();
   expect(await s.item("卵")).toBeUndefined();
+});
+
+/** 行の上端と下端が、固定した部分とトーストに隠れず見えている。 */
+async function expectUncovered(page: Page, name: string) {
+  const row = rows(page).filter({ hasText: new RegExp(`^${name}`) });
+  await expect
+    .poll(() =>
+      row.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2;
+        return [r.top + 1, r.bottom - 1].every((y) =>
+          el.contains(document.elementFromPoint(x, y)),
+        );
+      }),
+    )
+    .toBe(true);
+}
+
+test("ui.md S-12 追加・合算した行が画面の外にあれば、見える位置まで動かす", async ({
+  page,
+}) => {
+  const { uid, groupId } = await signUp(env, page);
+  const names = Array.from(
+    { length: 20 },
+    (_, i) => `商品${String(i + 1).padStart(2, "0")}`,
+  );
+  const { listId } = await seedList(
+    env,
+    groupId,
+    names.map((name) => ({ name, assigneeUid: uid })),
+  );
+  await page.goto(`/lists/${listId}`);
+  await expect(rows(page)).toHaveCount(20);
+
+  // 新しい行は末尾に並ぶ。
+  await type(page, "卵");
+  await expect(page.getByText("卵 を追加")).toBeVisible();
+  await expectUncovered(page, "卵");
+
+  // 光っている間に、画面の外から購入済みへ移しても、移った先へは動かさない。
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await page
+    .getByRole("button", { name: /^卵、未購入/ })
+    .dispatchEvent("click");
+  await expect(
+    page.getByRole("button", { name: /^卵、購入済み/ }),
+  ).toBeAttached();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+      }),
+  );
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+  // 先頭の行へ合算する。
+  await type(page, "商品01");
+  await expect(page.getByText("商品01 ×2（合算）")).toBeVisible();
+  await expectUncovered(page, "商品01");
 });
