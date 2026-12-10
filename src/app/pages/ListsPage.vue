@@ -6,6 +6,7 @@ import { startListOpen } from "../providers/render-timing";
 import { appServices } from "../providers/services";
 import { useSessionStore } from "../providers/session";
 import { useStoreActions } from "../composables/store-actions";
+import { useOffline } from "../providers/connectivity";
 import {
   acknowledgeChecks,
   retryChecks,
@@ -96,9 +97,12 @@ function toCard(list: ListEntry): ListCardView {
   };
 }
 
+const offline = useOffline();
 const cards = computed<readonly ListCardView[] | undefined>(() => {
-  if (!lists.value || !stores.value) return undefined;
-  return lists.value.map(toCard);
+  // 利用中のリストがないと、購読はサーバーが応えるまで知らせないので、オフラインでは0件として出す。
+  const active = lists.value ?? (offline.value ? [] : undefined);
+  if (!active || !stores.value) return undefined;
+  return active.map(toCard);
 });
 
 const history = computed<readonly HistoryMonthView[] | undefined>(() => {
