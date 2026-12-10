@@ -1,4 +1,4 @@
-import { computed, type Ref, ref, watch } from "vue";
+import { computed, type Ref, ref, shallowRef, watch } from "vue";
 import { OFFLINE_REASON } from "../providers/connectivity";
 import { appServices } from "../providers/services";
 import type { ShoppingList, ShoppingListTarget } from "./shopping-list";
@@ -10,12 +10,17 @@ import {
   editListItem,
 } from "@/features/shopping-lists/application/edit-item";
 import { togglePurchased } from "@/features/shopping-lists/application/toggle-purchased";
-import type {
-  ItemChanges,
-  ItemId,
-  ItemIdentity,
-  ListItem,
+import {
+  isSameItem,
+  type ItemChanges,
+  type ItemId,
+  type ItemIdentity,
+  type ListItem,
 } from "@/features/shopping-lists/domain/item";
+import type {
+  ActiveList,
+  ClosedList,
+} from "@/features/shopping-lists/domain/list";
 import type { StoreId } from "@/features/stores/domain/store";
 import { clearError, showError } from "@/shared/components/error-notice";
 import { duplicateNameMessage } from "@/shared/components/name-error";
@@ -128,36 +133,65 @@ export function useItemActions(
     showError(SAVE_FAILED);
   }
 
+  // 削除のトランザクションは往復に時間がかかるので、確定を待たずに行を隠し、失敗したら戻す。
+  // 成功した後も、購読から消えるまで隠し続ける。同じ名前で追加し直された商品は、別の商品として出す。
+  const deleting = shallowRef<readonly ItemIdentity[]>([]);
+  const isDeleting = (item: ItemIdentity) =>
+    deleting.value.some((d) => isSameItem(d, item));
+  function stopDeleting(item: ItemIdentity) {
+    deleting.value = deleting.value.filter((d) => d !== item);
+  }
+  watch(state, (current) => {
+    if (current.type !== "ready") return;
+    for (const d of deleting.value)
+      if (!current.items.some((item) => isSameItem(d, item))) stopDeleting(d);
+  });
+  const shownState = computed(() => {
+    const current = state.value;
+    if (current.type !== "ready" || deleting.value.length === 0) return current;
+    return {
+      ...current,
+      items: current.items.filter((item) => !isDeleting(item)),
+    };
+  });
+
   async function deleteItem(confirmed: ItemIdentity) {
-    if (saving || state.value.type !== "ready") return;
-    saving = true;
+    // 保存を待つ間は、保存で商品が移るかもしれないので消さない。
+    if (saving || state.value.type !== "ready" || isDeleting(confirmed)) return;
     clearError();
+    deleting.value = [...deleting.value, confirmed];
+    editOpen.value = false;
+    const message = await deleteFailure(state.value.list, confirmed);
+    if (message === undefined) {
+      showToast("削除しました");
+      return;
+    }
+    stopDeleting(confirmed);
+    // シートはもう閉じていて、利用者は次の操作を始めているかもしれないので、画面に出し、焦点は移さない。
+    const [title, description] = message;
+    showError(title, description, { focus: false, layer: 0 });
+  }
+
+  async function deleteFailure(
+    list: ActiveList | ClosedList,
+    confirmed: ItemIdentity,
+  ): Promise<[string, string?] | undefined> {
     try {
       const result = await deleteListItem(
         services.lists,
         target(),
-        state.value.list,
+        list,
         confirmed,
       );
-      if (result.ok) {
-        editOpen.value = false;
-        showToast("削除しました");
-        return;
-      }
-      if (result.error.code === "item-replaced") {
-        showError("商品が削除・追加し直されたため削除できませんでした");
-        return;
-      }
-      if (result.error.code === "offline") {
-        showError(DELETE_FAILED, OFFLINE_REASON);
-        return;
-      }
+      if (result.ok) return undefined;
+      if (result.error.code === "item-replaced")
+        return ["商品が削除・追加し直されたため削除できませんでした"];
+      if (result.error.code === "offline")
+        return [DELETE_FAILED, OFFLINE_REASON];
     } catch {
       // 下で知らせる。
-    } finally {
-      saving = false;
     }
-    showError(DELETE_FAILED);
+    return [DELETE_FAILED];
   }
 
   const stapleActions = useStapleActions(() => staples.value);
@@ -204,6 +238,7 @@ export function useItemActions(
   }
 
   return {
+    shownState,
     editingItem,
     editOpen,
     registerUnavailableReason,

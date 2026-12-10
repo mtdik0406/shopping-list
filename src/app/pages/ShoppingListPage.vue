@@ -75,6 +75,7 @@ const { quickText, addError, flash, sentKeys, add } = useQuickAdd(
   offline,
 );
 const {
+  shownState,
   editingItem,
   editOpen,
   registerUnavailableReason,
@@ -110,7 +111,7 @@ const {
 
 <template>
   <ShoppingScreen
-    :state="state"
+    :state="shownState"
     :store-name="store?.name ?? null"
     :members="members ?? []"
     :viewer-uid="viewerUid"

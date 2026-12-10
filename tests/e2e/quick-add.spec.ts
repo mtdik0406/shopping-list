@@ -460,10 +460,13 @@ test("削除して同じ名前で追加し直された商品には、前に開�
 
   await sheet.getByRole("button", { name: "商品を削除" }).click();
   await readd("x2", Date.now() + 120_000);
+  // 削除は確定を待たずにシートを閉じるので、失敗は画面の上に焦点を移さずに出し、隠した行を戻す。
   await sheet.getByRole("button", { name: "削除する" }).click();
-  await expect(sheet.locator(":focus")).toContainText(
-    "商品が削除・追加し直されたため削除できませんでした",
-  );
+  await expect(sheet).toBeHidden();
+  await expect(
+    page.getByText("商品が削除・追加し直されたため削除できませんでした"),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "すべて 1" })).toBeVisible();
   expect(await s.item("卵")).toMatchObject({
     lastOpId: `${PARTNER_UID}:x2`,
   });
