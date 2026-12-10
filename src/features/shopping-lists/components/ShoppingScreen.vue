@@ -190,46 +190,36 @@ function assigneeOf(item: ListItem) {
     :aria-busy="props.state.type === 'loading'"
     :style="{ '--row-scroll-margin-top': `${String(stickyHeight)}px` }"
   >
-    <header class="top">
-      <button
-        type="button"
-        class="icon-button"
-        aria-label="リスト一覧へ戻る"
-        @click="emit('back')"
-      >
-        <ChevronLeft :size="24" aria-hidden="true" />
-      </button>
-      <slot v-if="ready" name="store-icon" />
-      <div class="title">
-        <h1 class="list-name">{{ ready?.list.name ?? "" }}</h1>
-        <span v-if="storeLine !== ''" class="store-name">{{ storeLine }}</span>
-      </div>
-      <button
-        v-if="ready"
-        type="button"
-        class="icon-button"
-        aria-label="その他"
-        @click="emit('more')"
-      >
-        <span class="more">
-          <Ellipsis :size="20" aria-hidden="true" />
-        </span>
-      </button>
-    </header>
-
-    <div v-if="unavailable" class="unavailable">
-      <p class="unavailable-text">{{ UNAVAILABLE_TEXT[unavailable] }}</p>
-      <AppButton
-        v-if="unavailable !== 'missing'"
-        variant="secondary"
-        @click="emit('reload')"
-      >
-        再読み込み
-      </AppButton>
-    </div>
-
-    <template v-else>
-      <div ref="sticky" class="sticky">
+    <div ref="sticky" class="sticky">
+      <header class="top">
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="リスト一覧へ戻る"
+          @click="emit('back')"
+        >
+          <ChevronLeft :size="24" aria-hidden="true" />
+        </button>
+        <slot v-if="ready" name="store-icon" />
+        <div class="title">
+          <h1 class="list-name">{{ ready?.list.name ?? "" }}</h1>
+          <span v-if="storeLine !== ''" class="store-name">{{
+            storeLine
+          }}</span>
+        </div>
+        <button
+          v-if="ready"
+          type="button"
+          class="icon-button"
+          aria-label="その他"
+          @click="emit('more')"
+        >
+          <span class="more">
+            <Ellipsis :size="20" aria-hidden="true" />
+          </span>
+        </button>
+      </header>
+      <template v-if="!unavailable">
         <slot name="status" />
         <div v-if="ready?.closedOn" class="status-bar">
           <Lock :size="20" aria-hidden="true" />
@@ -270,8 +260,21 @@ function assigneeOf(item: ListItem) {
             {{ progress.total }}
           </span>
         </div>
-      </div>
+      </template>
+    </div>
 
+    <div v-if="unavailable" class="unavailable">
+      <p class="unavailable-text">{{ UNAVAILABLE_TEXT[unavailable] }}</p>
+      <AppButton
+        v-if="unavailable !== 'missing'"
+        variant="secondary"
+        @click="emit('reload')"
+      >
+        再読み込み
+      </AppButton>
+    </div>
+
+    <template v-else>
       <ul v-if="!summary" class="rows" aria-hidden="true">
         <li v-for="n in 3" :key="n" class="skeleton" />
       </ul>
@@ -379,7 +382,7 @@ function assigneeOf(item: ListItem) {
   align-items: center;
   min-height: 56px;
   margin: 0 calc(-1 * var(--space-2));
-  padding: var(--space-5) 0 var(--space-1);
+  padding: var(--space-5) 0 var(--space-2);
 }
 
 .icon-button {
@@ -436,7 +439,7 @@ function assigneeOf(item: ListItem) {
   top: 0;
   z-index: 1;
   margin: 0 calc(-1 * var(--space-4));
-  padding: var(--space-1) var(--space-4) var(--space-1);
+  padding: 0 var(--space-4) var(--space-1);
   background: var(--color-bg);
 }
 
