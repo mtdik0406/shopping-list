@@ -33,7 +33,11 @@ const checkLabel = computed(() =>
 </script>
 
 <template>
-  <li class="row" :class="{ 'row-done': props.item.purchased }">
+  <li
+    class="row"
+    :data-item-id="props.item.id"
+    :class="{ 'row-done': props.item.purchased }"
+  >
     <button
       type="button"
       class="check"
@@ -85,6 +89,10 @@ const checkLabel = computed(() =>
   border: 1px solid var(--color-separator);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+  scroll-margin-top: calc(var(--row-scroll-margin-top, 0px) + var(--space-2));
+  scroll-margin-bottom: calc(
+    var(--app-footer-cover, 0px) + var(--toast-space, 0px) + var(--space-2)
+  );
 }
 
 .row-done {

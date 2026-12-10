@@ -15,6 +15,7 @@ import ErrorNotice from "./shared/components/ErrorNotice.vue";
 import { clearError } from "./shared/components/error-notice";
 import AppTabBar from "./app/components/AppTabBar.vue";
 import { useKeyboardInset } from "./app/composables/keyboard-inset";
+import { useElementHeight } from "./shared/components/element-height";
 
 const route = useRoute();
 const router = useRouter();
@@ -24,14 +25,6 @@ router.afterEach((to, from, failure) => {
 });
 
 const keyboard = useKeyboardInset(useTemplateRef("layoutViewport"));
-const shellStyle = computed(() =>
-  keyboard.value.visibleHeight === undefined
-    ? undefined
-    : {
-        "--visible-top": `${String(keyboard.value.offsetTop)}px`,
-        "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
-      },
-);
 
 /*
  * iOS は、キーボードを出すと、入力欄を見せるために見えている範囲を画面の下へ動かすので、
@@ -39,6 +32,16 @@ const shellStyle = computed(() =>
  * 中身のスクロールの位置は、重ねる前と後で引き継ぐ。
  */
 const footer = useTemplateRef("footer");
+const footerHeight = useElementHeight(footer);
+const shellStyle = computed(() => ({
+  "--app-footer-height": `${String(footerHeight.value)}px`,
+  ...(keyboard.value.visibleHeight === undefined
+    ? {}
+    : {
+        "--visible-top": `${String(keyboard.value.offsetTop)}px`,
+        "--visible-height": `${String(keyboard.value.visibleHeight)}px`,
+      }),
+}));
 const main = useTemplateRef("main");
 const footerFocused = shallowRef(false);
 const fitted = computed(
@@ -129,6 +132,11 @@ router.afterEach((to, from, failure) => {
   padding: 0;
 }
 
+/* 画面の中身のうち、下に固定したフッターに隠れる高さ。行を見える位置まで動かすときに使う。 */
+.app-main {
+  --app-footer-cover: var(--app-footer-height);
+}
+
 .app-footer {
   position: sticky;
   bottom: 0;
@@ -161,6 +169,8 @@ router.afterEach((to, from, failure) => {
 }
 
 .app-shell-fitted .app-main {
+  --app-footer-cover: 0px;
+
   min-height: 0;
   overflow-y: auto;
 }

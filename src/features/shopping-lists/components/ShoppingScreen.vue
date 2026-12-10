@@ -6,7 +6,7 @@ import {
   Lock,
   ShoppingBasket,
 } from "@lucide/vue";
-import { computed } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import ShoppingItemRow from "./ShoppingItemRow.vue";
 import { labelAssignee, type Member } from "../domain/assignee";
 import type { ItemId, ListItem } from "../domain/item";
@@ -27,6 +27,7 @@ import {
 } from "../domain/shopping-view";
 import type { UserUid } from "@/features/groups/domain/user-uid";
 import AppButton from "@/shared/components/AppButton.vue";
+import { useElementHeight } from "@/shared/components/element-height";
 
 export type ScreenState =
   | { readonly type: "loading" }
@@ -151,6 +152,30 @@ const unavailable = computed(() => {
     : undefined;
 });
 
+// 光らせた行が画面の外にあれば、上に固定した部分の下まで動かす。
+const stickyHeight = useElementHeight(useTemplateRef("sticky"));
+const root = useTemplateRef("root");
+// 動かす前の光らせる行。追加の結果より後に行が描かれることがあるので、行が出るまで待つ。
+// 一度動かしたら、行を作り直しても（チェックで別の一覧へ移るなど）動かさない。
+let unrevealed: ItemId | undefined;
+watch(
+  () => props.flash,
+  (flash) => {
+    unrevealed = flash?.itemId;
+    reveal();
+  },
+  { flush: "post" },
+);
+watch(() => ready.value?.items, reveal, { flush: "post" });
+
+function reveal() {
+  if (unrevealed === undefined) return;
+  const row = root.value?.querySelector(`[data-item-id="${unrevealed}"]`);
+  if (!row) return;
+  unrevealed = undefined;
+  row.scrollIntoView({ block: "nearest" });
+}
+
 function assigneeOf(item: ListItem) {
   return props.viewKey === "all"
     ? labelAssignee(item.assigneeUid, props.viewerUid, props.members)
@@ -159,7 +184,12 @@ function assigneeOf(item: ListItem) {
 </script>
 
 <template>
-  <main class="shopping" :aria-busy="props.state.type === 'loading'">
+  <main
+    ref="root"
+    class="shopping"
+    :aria-busy="props.state.type === 'loading'"
+    :style="{ '--row-scroll-margin-top': `${String(stickyHeight)}px` }"
+  >
     <header class="top">
       <button
         type="button"
@@ -199,7 +229,7 @@ function assigneeOf(item: ListItem) {
     </div>
 
     <template v-else>
-      <div class="sticky">
+      <div ref="sticky" class="sticky">
         <slot name="status" />
         <div v-if="ready?.closedOn" class="status-bar">
           <Lock :size="20" aria-hidden="true" />
@@ -336,8 +366,11 @@ function assigneeOf(item: ListItem) {
 </template>
 
 <style scoped>
+/* 入力欄の上に出るトースト（1行、取り消し付き）の高さ。末尾の行も、トーストに隠れない位置まで動かせるよう、その分を空ける。 */
 .shopping {
-  padding: 0 var(--space-4) var(--space-6);
+  --toast-space: calc(var(--tap-min) + var(--space-4));
+
+  padding: 0 var(--space-4) calc(var(--toast-space) + var(--space-2));
 }
 
 .top {
