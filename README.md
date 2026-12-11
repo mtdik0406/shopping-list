@@ -16,6 +16,28 @@
 
 目的・提供価値・中核機能は [docs/product.md](docs/product.md)、MVPの範囲と期待する動作は [docs/requirements.md](docs/requirements.md) にある。実装と検証の状況は GitHub の Issue と [docs/validation.md](docs/validation.md) にある。
 
+![2台の端末で、追加した商品と購入チェックが相手の画面にも反映される様子](docs/images/demo.gif)
+
+## 目的
+
+紙の買い物リストを置き換え、買い物の準備・購入チェック・次回の準備までをスマートフォンで済ませる。2人で担当を分けて買い物をし、通信のない店内でもチェックできることを重視した。
+
+## 設計の要点
+
+- 層と依存の向き：機能ごとに domain・application・infrastructure・components に分け、業務ルールは domain に純粋関数で置く。参照の向きは dependency-cruiser で検査する（[ADR 0008](docs/adr/0008-domain-placement-and-dependencies.md)・[0020](docs/adr/0020-application-layers-and-repositories.md)）
+- 同時編集：追加・合算に操作 ID を付け、送り直しても二重に適用しない（[ADR 0014](docs/adr/0014-operation-ids-and-undo.md)）
+- オフライン：購入チェックだけをオフラインで受け付け、拒否された操作は利用者に知らせるまで保持する（[ADR 0016](docs/adr/0016-offline-operation-record.md)）
+- 権限：Security Rules で判定し、Emulator 上の試験で確かめる。Rules で拒否しない書き込みは残るリスクとして記録した（[ADR 0017](docs/adr/0017-rules-residual-risks.md)）
+
+全体の構成は [docs/architecture.md](docs/architecture.md)、設計の判断は [docs/adr/](docs/adr/) にある。
+
+## 開発プロセス
+
+- 要件（FR・NFR・AC）を決めてから実装し、不確かな点は PoC で確かめてから決める（[docs/requirements.md](docs/requirements.md)・[docs/validation.md](docs/validation.md)）
+- 1つの Issue を1つの PR にし、CI（静的な検査・単体の試験・Security Rules の試験・E2E）が通ったものを merge する
+- 設計の判断は ADR に残す
+- AI エージェント（Claude Code・Codex）で開発する。承認が要る操作は利用者が判断し、完了の条件は hook で検査する（[AGENTS.md](AGENTS.md)・[docs/development.md](docs/development.md)「承認ゲート」）
+
 ## 必要なもの
 
 - Node.js（版は `.nvmrc`）
