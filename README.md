@@ -33,7 +33,7 @@
 
 ## 開発プロセス
 
-- 要件（FR・NFR・AC）を決めてから実装し、不確かな点は PoC で確かめてから決める（[docs/requirements.md](docs/requirements.md)・[docs/validation.md](docs/validation.md)）
+- 要件（FR・NFR・AC）を決めてから実装し、不確かな点は PoC で確かめてから決める（[docs/requirements.md](docs/requirements.md)・[docs/acceptance.md](docs/acceptance.md)・[docs/validation.md](docs/validation.md)）
 - 1つの Issue を1つの PR にし、CI（静的な検査・単体の試験・Security Rules の試験・E2E）が通ったものを merge する
 - 設計の判断は ADR に残す
 - AI エージェント（Claude Code・Codex）で開発する。承認が要る操作は利用者が判断し、完了の条件は hook で検査する（[AGENTS.md](AGENTS.md)・[docs/development.md](docs/development.md)「承認ゲート」）
