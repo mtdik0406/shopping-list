@@ -126,7 +126,8 @@ test("AC-16 チェックした後にリストの最後から終え、相手の�
     await mergeAsAdmin(env, paths(a.groupId).store(seeded.storeId), {
       name: "新しい店",
     });
-    await page.getByRole("button", { name: "履歴 1" }).click();
+    // 履歴は開くまで読まないので、件数を出さない（Issue #217）。
+    await page.getByRole("button", { name: "履歴", exact: true }).click();
     await expect(page).toHaveURL(/\?tab=closed$/);
     await expect(
       page.getByRole("heading", { name: /^\d{4}年\d{1,2}月$/ }),
@@ -313,7 +314,7 @@ test("終了を待つ間に画面を離れたら、終えた直後の表示を�
   await expect(page).toHaveURL(/\/lists$/);
   // 終了の結果を受け取り、一覧にも終えたリストが届いてから、終えた直後の表示がないことを確かめる。
   await releaseCommits();
-  await expect(page.getByRole("button", { name: "履歴 1" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "利用中 0" })).toBeVisible();
   await expect(
     page.getByRole("dialog", { name: "おつかれさまでした" }),
   ).toHaveCount(0);

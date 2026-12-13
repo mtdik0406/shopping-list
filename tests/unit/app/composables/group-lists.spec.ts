@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
-import { effectScope, ref } from "vue";
+import { effectScope, nextTick, ref } from "vue";
 import { itemId, storeId, uid } from "../../ids";
 import { useGroupLists } from "@/app/composables/group-lists";
 import { useSessionStore } from "@/app/providers/session";
@@ -13,7 +13,8 @@ import type { Observer } from "@/shared/utils/observer";
 
 const services = vi.hoisted(() => ({
   lists: {
-    observeAll: vi.fn(),
+    observeActive: vi.fn(),
+    observeClosed: vi.fn(() => () => undefined),
     observeItems: vi.fn(),
     finishPendingDeletions: vi.fn(() => Promise.resolve()),
   },
@@ -32,18 +33,43 @@ const entry: ListEntry = {
   closedAt: null,
 };
 
+function signIn() {
+  setActivePinia(createPinia());
+  const session = useSessionStore();
+  session.auth = {
+    type: "signed-in",
+    user: { uid: "a" as UserUid },
+  } as typeof session.auth;
+  session.membership = { type: "member", groupId: "g1" as GroupId };
+}
+
+describe("履歴の購読", () => {
+  it("履歴を表示するまで購読せず、表示した後は利用中に戻しても続ける", async () => {
+    signIn();
+    services.lists.observeActive.mockImplementation(() => () => undefined);
+    services.lists.observeClosed.mockClear();
+    const showHistory = ref(false);
+    const scope = effectScope();
+    scope.run(() => useGroupLists(showHistory));
+    expect(services.lists.observeClosed).not.toHaveBeenCalled();
+
+    showHistory.value = true;
+    await nextTick();
+    showHistory.value = false;
+    await nextTick();
+    showHistory.value = true;
+    await nextTick();
+    expect(services.lists.observeClosed).toHaveBeenCalledTimes(1);
+    scope.stop();
+  });
+});
+
 describe("一覧の進捗の購読", () => {
   it("購読がエラーになったら解除し、次に一覧が届いたときに購読し直す", () => {
-    setActivePinia(createPinia());
-    const session = useSessionStore();
-    session.auth = {
-      type: "signed-in",
-      user: { uid: "a" as UserUid },
-    } as typeof session.auth;
-    session.membership = { type: "member", groupId: "g1" as GroupId };
+    signIn();
 
     let listsObserver: Observer<readonly ListEntry[]> | undefined;
-    services.lists.observeAll.mockImplementation(
+    services.lists.observeActive.mockImplementation(
       (_: GroupId, observer: Observer<readonly ListEntry[]>) => {
         listsObserver = observer;
         return () => undefined;

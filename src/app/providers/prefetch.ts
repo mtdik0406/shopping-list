@@ -2,10 +2,7 @@ import { appServices } from "./services";
 import { startSyncChecks } from "./sync-checks";
 import type { GroupId } from "@/features/groups/domain/group-id";
 import type { UserUid } from "@/features/groups/domain/user-uid";
-import {
-  isActiveList,
-  type ListId,
-} from "@/features/shopping-lists/domain/list";
+import type { ListId } from "@/features/shopping-lists/domain/list";
 import type { Unsubscribe } from "@/shared/utils/observer";
 
 let following: string | undefined;
@@ -46,11 +43,9 @@ export function followGroup(
   const unsubscribes = [
     members.observeMembers(groupId, ignore),
     stores.observeAll(groupId, ignore),
-    lists.observeAll(groupId, {
+    lists.observeActive(groupId, {
       next: (entries) => {
-        const active = new Set(
-          entries.filter((l) => isActiveList(l)).map((l) => l.id),
-        );
+        const active = new Set(entries.map((l) => l.id));
         for (const [id, unsubscribe] of items) {
           if (active.has(id)) continue;
           unsubscribe();

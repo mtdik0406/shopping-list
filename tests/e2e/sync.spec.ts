@@ -116,6 +116,28 @@ test("AC-20・21 保存済みのリストは再読み込みしてもオフライ
   ).toHaveCount(0);
 });
 
+test("利用中のリストがないとき、オフラインで開いても「利用中のリストなし」を出す", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  const a = await signUp(env, page);
+  const seeded = await seed(a.groupId, [{ name: "牛乳", assigneeUid: a.uid }]);
+  await seeded.closeAsPartner();
+  await page.goto("/lists");
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
+
+  // 利用中のリストの購読は、空の結果をサーバーが応えるまで知らせない（Issue #217）。
+  await blockEmulator(context);
+  await page.reload();
+  // 画面のモジュールを読み終えてから、ブラウザをオフラインと判定させる。
+  await expect(page.getByRole("button", { name: /^利用中/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await context.setOffline(true);
+  await expect(page.getByText("利用中のリストなし")).toBeVisible();
+});
+
 test("AC-23 前の起動のチェックが相手の終了の後に届くと、反映されていないことを示す", async ({
   page,
   context,
